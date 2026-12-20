@@ -8,6 +8,7 @@ import { AboutPage, ContactPage, FeaturesPage } from './pages/PublicPages';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
+import AiRoutes from './modules/ai/AiRoutes';
 import {
   AdminPage,
   ModulePlaceholderPage,
@@ -49,7 +50,7 @@ export default function App() {
               />
               <Route
                 path="/ai/*"
-                element={<ModulePlaceholderPage moduleKey="ai" />}
+                element={<AiRoutes />}
               />
               <Route
                 path="/mentor/*"

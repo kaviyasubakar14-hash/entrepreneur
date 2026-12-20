@@ -11,20 +11,10 @@ Everything for the AI Co-Founder module lives inside `src/modules/ai/`:
 - `aiService.js` — Backend `/api/ai/*` client, `localStorage` helpers, and Web Speech API voice detection
 - `aiContent.js` — Multilingual copy (`en`, `ta`, `te`, `kn`), verified portal references, and Demo Mode samples
 
-> Note: `src/dev/` is only a local standalone dev harness so `src/App.jsx`, `src/main.jsx`, and global CSS were **not** created or modified. Do not copy `src/dev/` into your main app.
+> Note: `src/dev/` is only a local standalone dev harness. The main app mounts `<AiRoutes />` at `/ai/*` in `src/App.jsx`; do not copy `src/dev/` into the main app.
 
-## 2. Mount Routes in Your `App.jsx`
-Make sure `react-router-dom` and `lucide-react` are installed, then mount `/ai/*` inside your main router:
-
-```jsx
-import { Routes, Route } from 'react-router-dom';
-import AiRoutes from './modules/ai/AiRoutes';
-
-// Inside your <BrowserRouter> / <Routes>:
-<Route path="/ai/*" element={<AiRoutes />} />
-```
-
-Reserved routes automatically handled:
+## 2. Routes
+The AI module is mounted inside the authenticated app shell in `src/App.jsx`. It handles:
 - `/ai/chat`
 - `/ai/idea-analysis`
 - `/ai/business-plan`
