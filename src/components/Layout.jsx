@@ -1,0 +1,788 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  Bell,
+  Briefcase,
+  ChevronDown,
+  LogOut,
+  Menu,
+  Moon,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Truck,
+  User,
+  Users,
+  X,
+} from 'lucide-react';
+import { ROLE_LABELS, useApp } from '../store';
+import { useLanguage } from '../context/LanguageContext';
+import LanguageSelector from './LanguageSelector';
+import { Badge, Button, UdyoraLogo } from './UI';
+
+function getInitials(name = '') {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || '')
+      .join('') || 'U'
+  );
+}
+
+export function ProtectedRoute({ children, allowedRoles }) {
+  const { currentUser } = useApp();
+  const location = useLocation();
+
+  if (!currentUser) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
+    return children;
+  }
+
+  return children;
+}
+
+export function PublicLayout({ children }) {
+  const { settings, updateSettings } = useApp();
+  const { t } = useTranslation();
+  const { translationError, clearTranslationError } = useLanguage();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  const navItems = [
+    { to: '/', label: t('nav.home'), end: true },
+    { to: '/features', label: t('nav.features') },
+    { to: '/about', label: t('nav.about') },
+    { to: '/contact', label: t('nav.contact') },
+  ];
+
+  return (
+    <div className="flex min-h-screen flex-col" style={{ backgroundColor: 'var(--bg)' }}>
+      <header
+        className="sticky top-0 z-30 border-b backdrop-blur-sm"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--surface) 92%, transparent)',
+          borderColor: 'var(--border)',
+        }}
+      >
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
+          <Link to="/" className="shrink-0" aria-label="Udyora home">
+            <UdyoraLogo />
+          </Link>
+
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
+            {navItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className="rounded-lg px-3.5 py-2 text-sm font-medium transition-colors whitespace-nowrap"
+                style={({ isActive }) => ({
+                  color: isActive ? 'var(--primary)' : 'var(--text-muted)',
+                  backgroundColor: isActive ? 'var(--soft-green)' : 'transparent',
+                })}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          {/* Desktop right controls: LanguageSelector BEFORE Dark Mode toggle */}
+          <div className="hidden items-center gap-2 md:flex">
+            <LanguageSelector />
+
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label={
+                settings.theme === 'dark' ? t('nav.switchThemeLight') : t('nav.switchThemeDark')
+              }
+              className="rounded-lg border p-2 transition-opacity hover:opacity-80 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            <Link to="/login">
+              <Button variant="ghost" size="sm">
+                {t('nav.login')}
+              </Button>
+            </Link>
+            <Link to="/register">
+              <Button size="sm">{t('nav.register')}</Button>
+            </Link>
+          </div>
+
+          {/* Mobile right controls */}
+          <div className="flex items-center gap-1.5 md:hidden">
+            <LanguageSelector />
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label={
+                settings.theme === 'dark' ? t('nav.switchThemeLight') : t('nav.switchThemeDark')
+              }
+              className="rounded-lg border p-2 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
+              className="rounded-lg border p-2 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text)',
+              }}
+            >
+              {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            </button>
+          </div>
+        </div>
+
+        {translationError && (
+          <div
+            role="status"
+            className="flex items-center justify-between border-t px-4 py-2 text-xs sm:px-6 lg:px-8"
+            style={{
+              backgroundColor: 'var(--warning-bg)',
+              color: 'var(--warning)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            <span>{translationError}</span>
+            <button
+              type="button"
+              onClick={clearTranslationError}
+              className="ml-3 font-semibold underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {mobileMenuOpen && (
+          <div
+            className="border-t px-4 py-4 md:hidden"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            <nav className="flex flex-col gap-1" aria-label="Mobile navigation">
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className="rounded-lg px-3.5 py-2.5 text-sm font-medium"
+                  style={({ isActive }) => ({
+                    color: isActive ? 'var(--primary)' : 'var(--text)',
+                    backgroundColor: isActive ? 'var(--soft-green)' : 'transparent',
+                  })}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+            <div className="mt-4 flex flex-col gap-2 border-t pt-4">
+              <Link to="/login">
+                <Button variant="secondary" className="w-full">
+                  {t('nav.login')}
+                </Button>
+              </Link>
+              <Link to="/register">
+                <Button className="w-full">{t('nav.register')}</Button>
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="flex-1">{children || <Outlet />}</main>
+
+      <footer
+        className="border-t"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="grid gap-10 md:grid-cols-4">
+            <div className="space-y-3 md:col-span-2">
+              <UdyoraLogo />
+              <p className="max-w-sm text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {t('footer.description')}
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
+                {t('footer.prototypeNote')}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              <h3
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text)' }}
+              >
+                {t('footer.platformHeading')}
+              </h3>
+              <ul className="space-y-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+                <li>
+                  <Link to="/" className="hover:underline">
+                    {t('nav.home')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/features" className="hover:underline">
+                    {t('nav.features')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/about" className="hover:underline">
+                    {t('nav.about')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/contact" className="hover:underline">
+                    {t('nav.contact')}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <h3
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--text)' }}
+              >
+                {t('footer.accessHeading')}
+              </h3>
+              <ul className="space-y-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+                <li>
+                  <Link to="/register" className="hover:underline">
+                    {t('footer.createAccount')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/login" className="hover:underline">
+                    {t('footer.signIn')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/profile" className="hover:underline">
+                    {t('nav.profile')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/settings" className="hover:underline">
+                    {t('nav.settings')}
+                  </Link>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div
+            className="mt-10 flex flex-col gap-2 border-t pt-6 text-xs sm:flex-row sm:items-center sm:justify-between"
+            style={{ borderColor: 'var(--border)', color: 'var(--text-subtle)' }}
+          >
+            <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
+            <p>{t('footer.reservedPaths')}</p>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export function AppShell({ children }) {
+  const {
+    currentUser,
+    logout,
+    settings,
+    updateSettings,
+    notifications,
+    unreadCount,
+    markAllNotificationsRead,
+    markNotificationRead,
+  } = useApp();
+  const { t } = useTranslation();
+  const { currentLanguage } = useLanguage();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const notifRef = useRef(null);
+  const profileRef = useRef(null);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+    setNotifOpen(false);
+    setProfileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (notifRef.current && !notifRef.current.contains(event.target)) {
+        setNotifOpen(false);
+      }
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  const moduleLinks = [
+    { to: '/founder', label: t('nav.founderHub'), icon: Briefcase },
+    { to: '/ai', label: t('nav.aiGuidance'), icon: Sparkles },
+    { to: '/mentor', label: t('nav.mentorHub'), icon: Users },
+    { to: '/distributor', label: t('nav.distributorHub'), icon: Truck },
+  ];
+
+  const accountLinks = [
+    { to: '/profile', label: t('nav.profile'), icon: User },
+    { to: '/settings', label: t('nav.settings'), icon: Settings },
+    ...(currentUser?.role === 'admin'
+      ? [{ to: '/admin', label: t('nav.admin'), icon: ShieldCheck }]
+      : []),
+  ];
+
+  const currentPageLabel = (() => {
+    const p = location.pathname;
+    if (p.startsWith('/founder')) return t('nav.founderHub');
+    if (p.startsWith('/ai')) return t('nav.aiGuidance');
+    if (p.startsWith('/mentor')) return t('nav.mentorHub');
+    if (p.startsWith('/distributor')) return t('nav.distributorHub');
+    if (p.startsWith('/admin')) return t('nav.admin');
+    if (p.startsWith('/profile')) return t('nav.profile');
+    if (p.startsWith('/settings')) return t('nav.settings');
+    return t('nav.workspace');
+  })();
+
+  const renderSidebarContent = () => (
+    <div className="flex h-full flex-col">
+      <div className="flex h-16 items-center justify-between border-b px-5">
+        <Link to="/" className="shrink-0">
+          <UdyoraLogo />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(false)}
+          aria-label="Close sidebar"
+          className="rounded-lg p-1.5 lg:hidden cursor-pointer"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+        <div className="space-y-1">
+          <p
+            className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--text-subtle)' }}
+          >
+            {t('nav.modules')}
+          </p>
+          {moduleLinks.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
+                style={({ isActive }) => ({
+                  backgroundColor: isActive ? 'var(--soft-green)' : 'transparent',
+                  color: isActive ? 'var(--primary)' : 'var(--text-muted)',
+                })}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </div>
+
+        <div className="space-y-1">
+          <p
+            className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--text-subtle)' }}
+          >
+            {t('nav.account')}
+          </p>
+          {accountLinks.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
+                style={({ isActive }) => ({
+                  backgroundColor: isActive ? 'var(--soft-green)' : 'transparent',
+                  color: isActive ? 'var(--primary)' : 'var(--text-muted)',
+                })}
+              >
+                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </NavLink>
+            );
+          })}
+        </div>
+      </div>
+
+      {currentUser && (
+        <div className="border-t p-3">
+          <div
+            className="flex items-center gap-3 rounded-lg p-2.5"
+            style={{ backgroundColor: 'var(--surface-subtle)' }}
+          >
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold"
+              style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-text)' }}
+            >
+              {getInitials(currentUser.fullName)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium" style={{ color: 'var(--text)' }}>
+                {currentUser.fullName}
+              </p>
+              <p className="truncate text-xs" style={{ color: 'var(--text-subtle)' }}>
+                {ROLE_LABELS[currentUser.role]} · {currentUser.city}
+              </p>
+            </div>
+          </div>
+          <div className="mt-2 flex items-center justify-between px-1">
+            <Link
+              to="/"
+              className="text-xs font-medium hover:underline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {t('nav.publicSite')}
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium cursor-pointer hover:opacity-80"
+              style={{ color: 'var(--danger)' }}
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {t('nav.signOut')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen" style={{ backgroundColor: 'var(--bg)' }}>
+      {/* Desktop Sidebar */}
+      <aside
+        className="hidden w-64 shrink-0 border-r lg:fixed lg:inset-y-0 lg:flex lg:flex-col"
+        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+      >
+        {renderSidebarContent()}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div
+            className="absolute inset-0 bg-black/40"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside
+            className="relative flex h-full w-72 max-w-[82vw] flex-col border-r popover-shadow"
+            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+          >
+            {renderSidebarContent()}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+        <header
+          className="sticky top-0 z-20 flex h-16 items-center justify-between border-b px-4 sm:px-6 lg:px-8"
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--surface) 94%, transparent)',
+            borderColor: 'var(--border)',
+          }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label={t('nav.openMenu')}
+              className="rounded-lg border p-2 lg:hidden cursor-pointer"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <div className="min-w-0">
+              <p
+                className="truncate text-sm font-semibold sm:text-base"
+                style={{ color: 'var(--text)' }}
+              >
+                {currentPageLabel}
+              </p>
+              <p className="hidden text-xs sm:block" style={{ color: 'var(--text-subtle)' }}>
+                Udyora · {currentLanguage.nativeName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Language selector BEFORE dark mode toggle */}
+            <LanguageSelector />
+
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label={
+                settings.theme === 'dark' ? t('nav.switchThemeLight') : t('nav.switchThemeDark')
+              }
+              className="rounded-lg border p-2 transition-opacity hover:opacity-80 cursor-pointer"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--border)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="h-4 w-4" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* Notifications popover */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((prev) => !prev);
+                  setProfileOpen(false);
+                }}
+                aria-label={t('nav.notifications')}
+                className="relative rounded-lg border p-2 transition-opacity hover:opacity-80 cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--surface)',
+                  borderColor: 'var(--border)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <Bell className="h-4 w-4" />
+                {unreadCount > 0 && (
+                  <span
+                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
+                    style={{ backgroundColor: 'var(--primary)' }}
+                  />
+                )}
+              </button>
+
+              {notifOpen && (
+                <div
+                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border popover-shadow z-30"
+                  style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                >
+                  <div className="flex items-center justify-between border-b px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                        {t('nav.notifications')}
+                      </p>
+                      {unreadCount > 0 && <Badge tone="green">{unreadCount}</Badge>}
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllNotificationsRead}
+                        className="text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--primary)' }}
+                      >
+                        {t('nav.markAllRead')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y">
+                    {notifications.length === 0 ? (
+                      <p
+                        className="px-4 py-8 text-center text-sm"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {t('nav.noNotifications')}
+                      </p>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => markNotificationRead(n.id)}
+                          className="w-full px-4 py-3 text-left transition-colors hover:opacity-90 cursor-pointer"
+                          style={{
+                            backgroundColor: n.read ? 'transparent' : 'var(--surface-subtle)',
+                          }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                              {n.title}
+                            </p>
+                            <span
+                              className="shrink-0 text-[11px]"
+                              style={{ color: 'var(--text-subtle)' }}
+                            >
+                              {n.time}
+                            </span>
+                          </div>
+                          <p
+                            className="mt-1 text-xs leading-relaxed"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            {n.message}
+                          </p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Profile Menu */}
+            {currentUser && (
+              <div className="relative" ref={profileRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProfileOpen((prev) => !prev);
+                    setNotifOpen(false);
+                  }}
+                  className="flex items-center gap-2 rounded-lg border px-2 py-1.5 transition-opacity hover:opacity-90 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  <span
+                    className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--primary)',
+                      color: 'var(--primary-text)',
+                    }}
+                  >
+                    {getInitials(currentUser.fullName)}
+                  </span>
+                  <span
+                    className="hidden max-w-[120px] truncate text-sm font-medium sm:block"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    {currentUser.fullName.split(' ')[0]}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5" style={{ color: 'var(--text-subtle)' }} />
+                </button>
+
+                {profileOpen && (
+                  <div
+                    className="absolute right-0 mt-2 w-56 rounded-xl border p-1.5 popover-shadow z-30"
+                    style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+                  >
+                    <div className="border-b px-3 py-2.5">
+                      <p className="truncate text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                        {currentUser.fullName}
+                      </p>
+                      <p className="truncate text-xs" style={{ color: 'var(--text-subtle)' }}>
+                        {ROLE_LABELS[currentUser.role]} · +91 {currentUser.mobile}
+                      </p>
+                    </div>
+                    <div className="py-1">
+                      <Link
+                        to="/profile"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:opacity-80"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        <User className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                        {t('nav.profile')}
+                      </Link>
+                      <Link
+                        to="/settings"
+                        className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:opacity-80"
+                        style={{ color: 'var(--text)' }}
+                      >
+                        <Settings className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                        {t('nav.settings')}
+                      </Link>
+                      {currentUser.role === 'admin' && (
+                        <Link
+                          to="/admin"
+                          className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:opacity-80"
+                          style={{ color: 'var(--text)' }}
+                        >
+                          <ShieldCheck className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                          {t('nav.admin')}
+                        </Link>
+                      )}
+                    </div>
+                    <div className="border-t pt-1">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium cursor-pointer hover:opacity-80"
+                        style={{ color: 'var(--danger)' }}
+                      >
+                        <LogOut className="h-4 w-4" />
+                        {t('nav.signOut')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {children || <Outlet />}
+        </main>
+      </div>
+    </div>
+  );
+}

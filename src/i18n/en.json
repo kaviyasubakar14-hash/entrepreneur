@@ -1,0 +1,278 @@
+{
+  "nav": {
+    "home": "Home",
+    "features": "Features",
+    "about": "About",
+    "contact": "Contact",
+    "login": "Login",
+    "register": "Register",
+    "getStarted": "Get Started",
+    "dashboard": "Dashboard",
+    "profile": "Profile",
+    "settings": "Settings",
+    "admin": "Admin",
+    "signOut": "Sign out",
+    "workspace": "Workspace",
+    "modules": "Platform Modules",
+    "account": "Account",
+    "notifications": "Notifications",
+    "noNotifications": "You are all caught up.",
+    "markAllRead": "Mark all read",
+    "aiGuidance": "AI Guidance",
+    "founderHub": "Founder Hub",
+    "mentorHub": "Mentor Hub",
+    "distributorHub": "Distributor Hub",
+    "publicSite": "Public site",
+    "language": "Language",
+    "switchThemeLight": "Switch to light mode",
+    "switchThemeDark": "Switch to dark mode",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
+  },
+  "footer": {
+    "description": "A calm, structured platform helping first-time entrepreneurs start, manage, and grow their businesses through AI guidance, funding clarity, mentors, and distribution partners.",
+    "prototypeNote": "Frontend prototype · Authentication and preferences are stored locally in your browser using localStorage.",
+    "platformHeading": "Platform",
+    "accessHeading": "Access",
+    "createAccount": "Create account",
+    "signIn": "Sign in",
+    "copyright": "© {{year}} Udyora. Shared Platform Foundation.",
+    "reservedPaths": "Reserved module paths: /founder/* · /ai/* · /mentor/* · /distributor/*"
+  },
+  "home": {
+    "badge": "Built for first-time entrepreneurs",
+    "heroTitle": "A clearer path to start, manage, and grow your business.",
+    "heroSubtitle": "Udyora brings together AI guidance, funding clarity, verified mentors, and regional distributors inside one calm, structured platform designed for emerging founders across India.",
+    "getStarted": "Get Started",
+    "login": "Login",
+    "pillRoleDashboards": "Role-based dashboards",
+    "pillLanguages": "5 regional languages",
+    "pillVerified": "Verified partner ecosystem",
+    "overviewEyebrow": "Platform overview",
+    "overviewTitle": "Connected business roles",
+    "roles": {
+      "founders": {
+        "title": "Founders",
+        "detail": "Business profile, AI guidance & funding readiness"
+      },
+      "mentors": {
+        "title": "Mentors",
+        "detail": "Verified advisor profiles & guidance workflow"
+      },
+      "distributors": {
+        "title": "Distributors",
+        "detail": "Regional coverage, categories & retail network"
+      },
+      "ai": {
+        "title": "AI Assistant",
+        "detail": "Structured next steps for new entrepreneurs"
+      }
+    },
+    "featuresEyebrow": "Core capabilities",
+    "featuresTitle": "Everything a new venture needs in one foundation",
+    "exploreFeatures": "Explore all features",
+    "features": {
+      "ai": {
+        "title": "AI Business Guidance",
+        "description": "Structured step-by-step recommendations for validating ideas, pricing products, and planning operations."
+      },
+      "funding": {
+        "title": "Funding Information",
+        "description": "Clear visibility into MSME schemes, grants, and early-stage capital readiness tailored to your stage."
+      },
+      "mentors": {
+        "title": "Verified Mentors",
+        "description": "Connect with experienced operators and advisors reviewed through Udyora’s admin verification workflow."
+      },
+      "distributors": {
+        "title": "Distribution Network",
+        "description": "Reach regional distributors and retail partners aligned with your product category and target geography."
+      }
+    },
+    "howEyebrow": "How Udyora works",
+    "howTitle": "Designed to move from idea to steady execution",
+    "steps": {
+      "s1": {
+        "title": "Create your role-based account",
+        "description": "Register as a Founder, Mentor, or Distributor with your location, preferred language, and role details."
+      },
+      "s2": {
+        "title": "Enter a focused workspace",
+        "description": "Sign in with your mobile number or email and jump directly to the workspace assigned to your role."
+      },
+      "s3": {
+        "title": "Receive guidance & clarity",
+        "description": "Prepare funding checklists, review AI-assisted next actions, and manage key business details."
+      },
+      "s4": {
+        "title": "Collaborate & grow",
+        "description": "Work with verified mentors and distribution partners in English, Tamil, Telugu, Kannada, or Hindi."
+      }
+    },
+    "aboutEyebrow": "About Udyora",
+    "aboutTitle": "Practical support without clutter or guesswork",
+    "aboutBody": "Starting a business for the first time often means piecing together fragmented advice, unclear funding rules, and hard-to-reach distribution channels. Udyora provides a shared foundation where founders, mentors, and distributors work on a dependable, transparent platform — accessible in English, Tamil, Telugu, Kannada, and Hindi.",
+    "aboutLink": "Read more about our mission",
+    "ctaTitle": "Ready to set up your workspace?",
+    "ctaBody": "Create a prototype account in under a minute and explore the Founder, Mentor, or Distributor experience locally in your browser.",
+    "ctaContact": "Contact Team"
+  },
+  "roles": {
+    "founder": {
+      "label": "Founder",
+      "desc": "Entrepreneur starting & scaling a business",
+      "loginTagline": "Entrepreneur Sign In",
+      "registerTagline": "Entrepreneur Registration"
+    },
+    "mentor": {
+      "label": "Mentor",
+      "desc": "Guide emerging entrepreneurs",
+      "loginTagline": "Mentor Sign In",
+      "registerTagline": "Mentor Registration"
+    },
+    "distributor": {
+      "label": "Distributor",
+      "desc": "Connect products to retail",
+      "loginTagline": "Distributor Sign In",
+      "registerTagline": "Distributor Registration"
+    }
+  },
+  "login": {
+    "heading": "Sign in to Udyora",
+    "subtitle": "Use your email address or mobile number and password to open your role workspace.",
+    "stepRole": "1. Select your role",
+    "stepDetails": "2. Login details",
+    "identifierLabel": "Email address or mobile number",
+    "identifierPlaceholder": "name@example.com or 10-digit mobile",
+    "passwordLabel": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "rememberMe": "Remember me",
+    "forgotPassword": "Forgot password?",
+    "submit": "Sign In",
+    "noAccount": "Don't have an account?",
+    "registerLink": "Register",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "errors": {
+      "identifierRequired": "Please enter your registered email address or 10-digit mobile number.",
+      "passwordRequired": "Please enter your password.",
+      "accountNotFound": "No account found with that email address or mobile number.",
+      "wrongPassword": "Incorrect password. Please try again."
+    },
+    "reset": {
+      "title": "Reset password",
+      "description": "Prototype flow: verify your registered mobile number to set a new password in localStorage.",
+      "mobileLabel": "Registered mobile number",
+      "mobilePlaceholder": "10-digit mobile number",
+      "newPasswordLabel": "New password",
+      "newPasswordPlaceholder": "Enter new password",
+      "newPasswordHint": "Minimum 6 characters",
+      "confirmPasswordLabel": "Confirm new password",
+      "confirmPasswordPlaceholder": "Confirm new password",
+      "close": "Close",
+      "submit": "Update Password",
+      "invalidMobile": "Enter a valid 10-digit mobile number.",
+      "shortPassword": "New password must be at least 6 characters.",
+      "mismatch": "Passwords do not match.",
+      "notFound": "No registered account matches this mobile number.",
+      "success": "Password updated locally in localStorage. You can now sign in with the new password."
+    }
+  },
+  "register": {
+    "heading": "Register for Udyora",
+    "subtitle": "Choose your role and complete your details. This frontend prototype saves your account locally in your browser using localStorage.",
+    "stepRole": "1. Select your role",
+    "pendingNotePrefix": "New {{role}} accounts start with",
+    "pendingBadge": "pending",
+    "pendingNoteSuffix": "verification status until reviewed in the Admin console.",
+    "stepPersonal": "2. Personal & login details",
+    "fullName": "Full name",
+    "fullNamePlaceholder": "e.g., Kavitha Murugan",
+    "mobile": "Mobile number",
+    "mobilePlaceholder": "10-digit mobile number",
+    "email": "Email address",
+    "emailPlaceholder": "name@example.com",
+    "password": "Password",
+    "passwordPlaceholder": "Create a password",
+    "passwordHint": "Minimum 6 characters",
+    "confirmPassword": "Confirm password",
+    "confirmPasswordPlaceholder": "Re-enter password",
+    "stepLocation": "3. Location & preferred language",
+    "state": "State",
+    "district": "District",
+    "districtPlaceholder": "e.g., Bengaluru Urban",
+    "city": "City",
+    "cityPlaceholder": "e.g., Bengaluru",
+    "preferredLanguage": "Preferred language",
+    "stepRoleDetails": "4. {{role}} details",
+    "founder": {
+      "businessName": "Business name (optional)",
+      "businessNamePlaceholder": "e.g., Cauvery Fresh Foods",
+      "businessStage": "Business stage",
+      "stages": {
+        "idea": "Idea",
+        "early": "Early Stage",
+        "operating": "Operating",
+        "scaling": "Scaling"
+      },
+      "industry": "Industry / sector",
+      "industryPlaceholder": "e.g., Food Processing, Retail, Textiles",
+      "fundingRange": "Funding requirement range",
+      "ranges": {
+        "under5": "Under ₹5L",
+        "5to25": "₹5L – ₹25L",
+        "25to100": "₹25L – ₹1Cr",
+        "above100": "Above ₹1Cr",
+        "bootstrapped": "Bootstrapped for now"
+      }
+    },
+    "mentor": {
+      "expertise": "Area of expertise",
+      "expertisePlaceholder": "e.g., Finance, GTM, Retail Operations",
+      "experienceYears": "Years of experience",
+      "experiencePlaceholder": "e.g., 10",
+      "organization": "Organization / affiliation (optional)",
+      "organizationPlaceholder": "e.g., Independent Advisor",
+      "availability": "Weekly availability",
+      "availOptions": {
+        "weekends": "Weekends (2–4 hrs/week)",
+        "evenings": "Weekday Evenings",
+        "flexible": "Flexible / By Appointment"
+      }
+    },
+    "distributor": {
+      "companyName": "Company / agency name",
+      "companyPlaceholder": "e.g., Kaveri Trade Links",
+      "region": "Distribution region",
+      "regionPlaceholder": "e.g., South Karnataka, North Tamil Nadu",
+      "categories": "Product categories",
+      "categoriesPlaceholder": "e.g., Packaged Foods, Home Care",
+      "networkSize": "Retail network size",
+      "networkPlaceholder": "e.g., 250 retail outlets"
+    },
+    "haveAccount": "Already have an account?",
+    "loginLink": "Login",
+    "submit": "Register",
+    "errors": {
+      "fullNameRequired": "Full name is required.",
+      "mobileInvalid": "Enter a valid 10-digit mobile number.",
+      "emailInvalid": "Enter a valid email address.",
+      "passwordShort": "Password must be at least 6 characters.",
+      "passwordMismatch": "Passwords do not match.",
+      "stateRequired": "Select your state.",
+      "districtRequired": "District is required.",
+      "cityRequired": "City is required.",
+      "industryRequired": "Specify your industry or sector.",
+      "expertiseRequired": "Specify your primary area of expertise.",
+      "experienceRequired": "Enter years of experience.",
+      "companyRequired": "Company or agency name is required.",
+      "regionRequired": "Distribution region is required.",
+      "duplicateMobile": "An account with this mobile number already exists.",
+      "duplicateEmail": "An account with this email address already exists."
+    }
+  },
+  "translation": {
+    "translating": "Translating...",
+    "error": "Dynamic translation is currently unavailable. Showing default text."
+  }
+}

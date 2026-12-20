@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f7f8f5;
+  --surface: #ffffff;
+  --surface-subtle: #f1f4f0;
+  --soft-green: #e8efe9;
+  --primary: #315c49;
+  --primary-hover: #26493a;
+  --primary-text: #ffffff;
+  --secondary: #789783;
+  --text: #24332b;
+  --text-muted: #58695f;
+  --text-subtle: #74847b;
+  --border: #dfe5df;
+  --border-strong: #c8d2c9;
+  --danger: #b4423a;
+  --danger-bg: #f9ebe9;
+  --warning: #8f6314;
+  --warning-bg: #faf2e1;
+  --info: #2d5a7b;
+  --info-bg: #e9f1f7;
+  --success: #2a5f46;
+  --success-bg: #e6f1eb;
+  --shadow-popover: 0 12px 32px -12px rgba(24, 38, 30, 0.16), 0 2px 6px rgba(24, 38, 30, 0.05);
+}
+
+html.dark {
+  --bg: #111613;
+  --surface: #18201c;
+  --surface-subtle: #1e2823;
+  --soft-green: #22332a;
+  --primary: #5b9277;
+  --primary-hover: #6aa387;
+  --primary-text: #0f1713;
+  --secondary: #83a38f;
+  --text: #e9efe9;
+  --text-muted: #a6b4ac;
+  --text-subtle: #829289;
+  --border: #2a3730;
+  --border-strong: #394a41;
+  --danger: #e07b73;
+  --danger-bg: #321d1b;
+  --warning: #dfb35c;
+  --warning-bg: #302615;
+  --info: #7ab0d8;
+  --info-bg: #192833;
+  --success: #79ba97;
+  --success-bg: #1a2d24;
+  --shadow-popover: 0 16px 36px -12px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+@layer base {
+  html {
+    font-family: 'Inter', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 16px;
+    scroll-behavior: smooth;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  html[data-font-size='sm'] {
+    font-size: 14.5px;
+  }
+
+  html[data-font-size='md'] {
+    font-size: 16px;
+  }
+
+  html[data-font-size='lg'] {
+    font-size: 17.5px;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Tamil', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Devanagari', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  /* Accessible focus outline */
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--secondary);
+}
+
+/* Reusable semantic helper classes for Tailwind v4 compatibility */
+.surface-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.popover-shadow {
+  box-shadow: var(--shadow-popover);
+}
+
+.register-form-surface {
+  background-color: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(200, 210, 201, 0.95);
+  box-shadow: 0 24px 60px -18px rgba(10, 20, 15, 0.42), 0 4px 16px rgba(10, 20, 15, 0.14);
+}
+
+html.dark .register-form-surface {
+  background-color: rgba(24, 32, 28, 0.95);
+  border: 1px solid rgba(57, 74, 65, 0.95);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.72), 0 4px 16px rgba(0, 0, 0, 0.4);
+}

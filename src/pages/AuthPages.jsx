@@ -1,0 +1,1012 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Briefcase, KeyRound, Truck, Users } from 'lucide-react';
+import registerBgFounder from '../assets/registerbg.jpg';
+import registerBgMentor from '../assets/registerbgm.jpg';
+import registerBgDistributor from '../assets/registerbgd.jpg';
+import {
+  Alert,
+  Button,
+  Field,
+  Input,
+  Modal,
+  Select,
+} from '../components/UI';
+import {
+  INDIAN_STATES,
+  ROLE_HOME_ROUTE,
+  normalizeMobile,
+  useApp,
+} from '../store';
+import { useLanguage } from '../context/LanguageContext';
+
+const REMEMBERED_ID_KEY = 'udyora_remembered_identifier';
+
+const ROLE_OPTIONS = [
+  {
+    id: 'founder',
+    icon: Briefcase,
+    bgImage: registerBgFounder,
+    bgPosition: 'object-center',
+    bgFilter: 'brightness(1.38) contrast(1.06) saturate(1.12)',
+    scrim:
+      'linear-gradient(180deg, rgba(14, 24, 19, 0.52) 0%, rgba(18, 32, 25, 0.22) 32%, rgba(18, 32, 25, 0.20) 75%, rgba(14, 24, 19, 0.36) 100%)',
+    blur: '',
+  },
+  {
+    id: 'mentor',
+    icon: Users,
+    bgImage: registerBgMentor,
+    bgPosition: 'object-[50%_20%]',
+    bgFilter: 'brightness(1.0) contrast(1.02) saturate(1.02)',
+    scrim:
+      'linear-gradient(135deg, rgba(16, 28, 22, 0.72) 0%, rgba(28, 50, 39, 0.58) 50%, rgba(14, 24, 19, 0.76) 100%)',
+    blur: 'backdrop-blur-[1.5px]',
+  },
+  {
+    id: 'distributor',
+    icon: Truck,
+    bgImage: registerBgDistributor,
+    bgPosition: 'object-center',
+    bgFilter: 'brightness(1.02) contrast(1.02) saturate(1.04)',
+    scrim:
+      'linear-gradient(135deg, rgba(16, 28, 22, 0.76) 0%, rgba(28, 50, 39, 0.62) 50%, rgba(14, 24, 19, 0.80) 100%)',
+    blur: 'backdrop-blur-[2px]',
+  },
+];
+
+export function RegisterPage() {
+  const { register, updateSettings } = useApp();
+  const { t } = useTranslation();
+  const { languageName, languages, setLanguage } = useLanguage();
+  const navigate = useNavigate();
+
+  const [form, setForm] = useState({
+    fullName: '',
+    mobile: '',
+    email: '',
+    password: '',
+    confirmPassword: '',
+    role: 'founder',
+    state: 'Karnataka',
+    district: '',
+    city: '',
+    language: languageName || 'English',
+    // Role-specific details
+    businessName: '',
+    businessStage: 'Idea',
+    industry: '',
+    fundingRange: 'Under ₹5L',
+    expertise: '',
+    experienceYears: '',
+    organization: '',
+    availability: 'Weekends (2–4 hrs/week)',
+    companyName: '',
+    region: '',
+    categories: '',
+    networkSize: '',
+  });
+
+  // Store error keys (not hardcoded English strings) so messages re-translate live when language changes
+  const [errorKeys, setErrorKeys] = useState({});
+  const [formErrorKey, setFormErrorKey] = useState('');
+
+  // Keep form language synced if user changes top-navbar LanguageSelector
+  useEffect(() => {
+    setForm((prev) =>
+      prev.language === languageName ? prev : { ...prev, language: languageName }
+    );
+  }, [languageName]);
+
+  const update = (key, value) => {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    if (errorKeys[key]) {
+      setErrorKeys((prev) => ({ ...prev, [key]: '' }));
+    }
+    if (key === 'language') {
+      setLanguage(value);
+      updateSettings({ language: value });
+    }
+  };
+
+  const validate = () => {
+    const next = {};
+    if (!form.fullName.trim()) next.fullName = 'register.errors.fullNameRequired';
+    if (normalizeMobile(form.mobile).length !== 10) {
+      next.mobile = 'register.errors.mobileInvalid';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      next.email = 'register.errors.emailInvalid';
+    }
+    if (form.password.length < 6) {
+      next.password = 'register.errors.passwordShort';
+    }
+    if (form.confirmPassword !== form.password) {
+      next.confirmPassword = 'register.errors.passwordMismatch';
+    }
+    if (!form.state) next.state = 'register.errors.stateRequired';
+    if (!form.district.trim()) next.district = 'register.errors.districtRequired';
+    if (!form.city.trim()) next.city = 'register.errors.cityRequired';
+
+    if (form.role === 'founder') {
+      if (!form.industry.trim()) next.industry = 'register.errors.industryRequired';
+    } else if (form.role === 'mentor') {
+      if (!form.expertise.trim()) next.expertise = 'register.errors.expertiseRequired';
+      if (!form.experienceYears || Number(form.experienceYears) < 1) {
+        next.experienceYears = 'register.errors.experienceRequired';
+      }
+    } else if (form.role === 'distributor') {
+      if (!form.companyName.trim()) next.companyName = 'register.errors.companyRequired';
+      if (!form.region.trim()) next.region = 'register.errors.regionRequired';
+    }
+
+    return next;
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setFormErrorKey('');
+    const nextErrors = validate();
+    setErrorKeys(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
+    const details =
+      form.role === 'founder'
+        ? {
+            businessName: form.businessName.trim() || 'Not specified yet',
+            businessStage: form.businessStage,
+            industry: form.industry.trim(),
+            fundingRange: form.fundingRange,
+          }
+        : form.role === 'mentor'
+        ? {
+            expertise: form.expertise.trim(),
+            experienceYears: String(form.experienceYears).trim(),
+            organization: form.organization.trim(),
+            availability: form.availability,
+          }
+        : {
+            companyName: form.companyName.trim(),
+            region: form.region.trim(),
+            categories: form.categories.trim() || 'General Trade',
+            networkSize: form.networkSize.trim() || 'Growing network',
+          };
+
+    const result = register({
+      fullName: form.fullName,
+      mobile: form.mobile,
+      email: form.email,
+      password: form.password,
+      role: form.role,
+      state: form.state,
+      district: form.district,
+      city: form.city,
+      language: form.language,
+      details,
+    });
+
+    if (!result.ok) {
+      setFormErrorKey(
+        result.errorCode ? `register.errors.${result.errorCode}` : result.error
+      );
+      return;
+    }
+
+    navigate(ROLE_HOME_ROUTE[result.user.role] || '/profile', { replace: true });
+  };
+
+  const activeRole =
+    ROLE_OPTIONS.find((option) => option.id === form.role) || ROLE_OPTIONS[0];
+  const activeRoleLabel = t(`roles.${form.role}.label`);
+
+  return (
+    <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-hidden">
+      {/* Crossfading role-specific background photos */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        {ROLE_OPTIONS.map((option) => (
+          <img
+            key={option.id}
+            src={option.bgImage}
+            alt=""
+            style={{ filter: option.bgFilter }}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-in-out ${option.bgPosition} ${
+              form.role === option.id ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ))}
+        {/* Role-tuned protective scrim keeps each photo vibrant while maintaining contrast */}
+        <div
+          className={`absolute inset-0 transition-all duration-500 ${activeRole.blur}`}
+          style={{ background: activeRole.scrim }}
+        />
+      </div>
+
+      {/* Foreground content */}
+      <div className="relative z-10 mx-auto max-w-3xl px-4 py-10 sm:px-6 md:py-14">
+        <div className="mb-7 space-y-2.5">
+          <span
+            className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white"
+            style={{
+              backgroundColor: 'rgba(18, 32, 25, 0.55)',
+              borderColor: 'rgba(255, 255, 255, 0.35)',
+              backdropFilter: 'blur(8px)',
+            }}
+          >
+            {t(`roles.${form.role}.registerTagline`)}
+          </span>
+          <h1
+            className="text-2xl font-semibold text-white sm:text-3xl"
+            style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)' }}
+          >
+            {t('register.heading')}
+          </h1>
+          <p
+            className="max-w-2xl text-sm leading-relaxed sm:text-[0.95rem]"
+            style={{
+              color: '#F4F8F5',
+              textShadow: '0 1px 6px rgba(0, 0, 0, 0.55)',
+            }}
+          >
+            {t('register.subtitle')}
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="register-form-surface rounded-2xl p-5 backdrop-blur-md sm:p-8 space-y-7"
+          noValidate
+        >
+          {formErrorKey && (
+            <Alert tone="error" onClose={() => setFormErrorKey('')}>
+              {t(formErrorKey)}
+            </Alert>
+          )}
+
+          {/* Role Selector */}
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('register.stepRole')}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {ROLE_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const selected = form.role === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => update('role', option.id)}
+                    className="flex flex-col items-start rounded-xl border p-4 text-left transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: selected ? 'var(--soft-green)' : 'var(--surface)',
+                      borderColor: selected ? 'var(--primary)' : 'var(--border)',
+                    }}
+                  >
+                    <Icon
+                      className="h-5 w-5"
+                      style={{ color: selected ? 'var(--primary)' : 'var(--text-muted)' }}
+                    />
+                    <span
+                      className="mt-2.5 text-sm font-semibold"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      {t(`roles.${option.id}.label`)}
+                    </span>
+                    <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t(`roles.${option.id}.desc`)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {form.role !== 'founder' && (
+              <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
+                {t('register.pendingNotePrefix', { role: activeRoleLabel })}{' '}
+                <strong>{t('register.pendingBadge')}</strong>{' '}
+                {t('register.pendingNoteSuffix')}
+              </p>
+            )}
+          </section>
+
+          {/* Personal & Account Details */}
+          <section className="space-y-4 border-t pt-6">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('register.stepPersonal')}
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label={t('register.fullName')}
+                htmlFor="reg-name"
+                required
+                error={errorKeys.fullName ? t(errorKeys.fullName) : ''}
+              >
+                <Input
+                  id="reg-name"
+                  placeholder={t('register.fullNamePlaceholder')}
+                  value={form.fullName}
+                  error={errorKeys.fullName}
+                  onChange={(e) => update('fullName', e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t('register.mobile')}
+                htmlFor="reg-mobile"
+                required
+                error={errorKeys.mobile ? t(errorKeys.mobile) : ''}
+              >
+                <Input
+                  id="reg-mobile"
+                  inputMode="numeric"
+                  placeholder={t('register.mobilePlaceholder')}
+                  value={form.mobile}
+                  error={errorKeys.mobile}
+                  onChange={(e) => update('mobile', e.target.value)}
+                />
+              </Field>
+            </div>
+
+            <Field
+              label={t('register.email')}
+              htmlFor="reg-email"
+              required
+              error={errorKeys.email ? t(errorKeys.email) : ''}
+            >
+              <Input
+                id="reg-email"
+                type="email"
+                placeholder={t('register.emailPlaceholder')}
+                value={form.email}
+                error={errorKeys.email}
+                onChange={(e) => update('email', e.target.value)}
+              />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label={t('register.password')}
+                htmlFor="reg-password"
+                required
+                error={errorKeys.password ? t(errorKeys.password) : ''}
+                hint={t('register.passwordHint')}
+              >
+                <Input
+                  id="reg-password"
+                  type="password"
+                  placeholder={t('register.passwordPlaceholder')}
+                  value={form.password}
+                  error={errorKeys.password}
+                  onChange={(e) => update('password', e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t('register.confirmPassword')}
+                htmlFor="reg-confirm"
+                required
+                error={errorKeys.confirmPassword ? t(errorKeys.confirmPassword) : ''}
+              >
+                <Input
+                  id="reg-confirm"
+                  type="password"
+                  placeholder={t('register.confirmPasswordPlaceholder')}
+                  value={form.confirmPassword}
+                  error={errorKeys.confirmPassword}
+                  onChange={(e) => update('confirmPassword', e.target.value)}
+                />
+              </Field>
+            </div>
+          </section>
+
+          {/* Location & Language */}
+          <section className="space-y-4 border-t pt-6">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('register.stepLocation')}
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field
+                label={t('register.state')}
+                htmlFor="reg-state"
+                required
+                error={errorKeys.state ? t(errorKeys.state) : ''}
+              >
+                <Select
+                  id="reg-state"
+                  value={form.state}
+                  error={errorKeys.state}
+                  onChange={(e) => update('state', e.target.value)}
+                >
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field
+                label={t('register.district')}
+                htmlFor="reg-district"
+                required
+                error={errorKeys.district ? t(errorKeys.district) : ''}
+              >
+                <Input
+                  id="reg-district"
+                  placeholder={t('register.districtPlaceholder')}
+                  value={form.district}
+                  error={errorKeys.district}
+                  onChange={(e) => update('district', e.target.value)}
+                />
+              </Field>
+              <Field
+                label={t('register.city')}
+                htmlFor="reg-city"
+                required
+                error={errorKeys.city ? t(errorKeys.city) : ''}
+              >
+                <Input
+                  id="reg-city"
+                  placeholder={t('register.cityPlaceholder')}
+                  value={form.city}
+                  error={errorKeys.city}
+                  onChange={(e) => update('city', e.target.value)}
+                />
+              </Field>
+            </div>
+
+            <Field label={t('register.preferredLanguage')} htmlFor="reg-language" required>
+              <Select
+                id="reg-language"
+                value={form.language}
+                onChange={(e) => update('language', e.target.value)}
+              >
+                {languages.map((lang) => (
+                  <option key={lang.code} value={lang.name}>
+                    {lang.code === 'en' ? lang.nativeName : `${lang.nativeName} (${lang.name})`}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </section>
+
+          {/* Role-specific details */}
+          <section className="space-y-4 border-t pt-6">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('register.stepRoleDetails', { role: activeRoleLabel })}
+            </h2>
+
+            {form.role === 'founder' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label={t('register.founder.businessName')} htmlFor="f-bname">
+                  <Input
+                    id="f-bname"
+                    placeholder={t('register.founder.businessNamePlaceholder')}
+                    value={form.businessName}
+                    onChange={(e) => update('businessName', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.founder.businessStage')} htmlFor="f-stage">
+                  <Select
+                    id="f-stage"
+                    value={form.businessStage}
+                    onChange={(e) => update('businessStage', e.target.value)}
+                  >
+                    <option value="Idea">{t('register.founder.stages.idea')}</option>
+                    <option value="Early Stage">{t('register.founder.stages.early')}</option>
+                    <option value="Operating">{t('register.founder.stages.operating')}</option>
+                    <option value="Scaling">{t('register.founder.stages.scaling')}</option>
+                  </Select>
+                </Field>
+                <Field
+                  label={t('register.founder.industry')}
+                  htmlFor="f-industry"
+                  required
+                  error={errorKeys.industry ? t(errorKeys.industry) : ''}
+                >
+                  <Input
+                    id="f-industry"
+                    placeholder={t('register.founder.industryPlaceholder')}
+                    value={form.industry}
+                    error={errorKeys.industry}
+                    onChange={(e) => update('industry', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.founder.fundingRange')} htmlFor="f-funding">
+                  <Select
+                    id="f-funding"
+                    value={form.fundingRange}
+                    onChange={(e) => update('fundingRange', e.target.value)}
+                  >
+                    <option value="Under ₹5L">{t('register.founder.ranges.under5')}</option>
+                    <option value="₹5L – ₹25L">{t('register.founder.ranges.5to25')}</option>
+                    <option value="₹25L – ₹1Cr">{t('register.founder.ranges.25to100')}</option>
+                    <option value="Above ₹1Cr">{t('register.founder.ranges.above100')}</option>
+                    <option value="Bootstrapped for now">
+                      {t('register.founder.ranges.bootstrapped')}
+                    </option>
+                  </Select>
+                </Field>
+              </div>
+            )}
+
+            {form.role === 'mentor' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label={t('register.mentor.expertise')}
+                  htmlFor="m-expertise"
+                  required
+                  error={errorKeys.expertise ? t(errorKeys.expertise) : ''}
+                >
+                  <Input
+                    id="m-expertise"
+                    placeholder={t('register.mentor.expertisePlaceholder')}
+                    value={form.expertise}
+                    error={errorKeys.expertise}
+                    onChange={(e) => update('expertise', e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label={t('register.mentor.experienceYears')}
+                  htmlFor="m-exp"
+                  required
+                  error={errorKeys.experienceYears ? t(errorKeys.experienceYears) : ''}
+                >
+                  <Input
+                    id="m-exp"
+                    type="number"
+                    min="1"
+                    max="60"
+                    placeholder={t('register.mentor.experiencePlaceholder')}
+                    value={form.experienceYears}
+                    error={errorKeys.experienceYears}
+                    onChange={(e) => update('experienceYears', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.mentor.organization')} htmlFor="m-org">
+                  <Input
+                    id="m-org"
+                    placeholder={t('register.mentor.organizationPlaceholder')}
+                    value={form.organization}
+                    onChange={(e) => update('organization', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.mentor.availability')} htmlFor="m-avail">
+                  <Select
+                    id="m-avail"
+                    value={form.availability}
+                    onChange={(e) => update('availability', e.target.value)}
+                  >
+                    <option value="Weekends (2–4 hrs/week)">
+                      {t('register.mentor.availOptions.weekends')}
+                    </option>
+                    <option value="Weekday Evenings">
+                      {t('register.mentor.availOptions.evenings')}
+                    </option>
+                    <option value="Flexible / By Appointment">
+                      {t('register.mentor.availOptions.flexible')}
+                    </option>
+                  </Select>
+                </Field>
+              </div>
+            )}
+
+            {form.role === 'distributor' && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label={t('register.distributor.companyName')}
+                  htmlFor="d-company"
+                  required
+                  error={errorKeys.companyName ? t(errorKeys.companyName) : ''}
+                >
+                  <Input
+                    id="d-company"
+                    placeholder={t('register.distributor.companyPlaceholder')}
+                    value={form.companyName}
+                    error={errorKeys.companyName}
+                    onChange={(e) => update('companyName', e.target.value)}
+                  />
+                </Field>
+                <Field
+                  label={t('register.distributor.region')}
+                  htmlFor="d-region"
+                  required
+                  error={errorKeys.region ? t(errorKeys.region) : ''}
+                >
+                  <Input
+                    id="d-region"
+                    placeholder={t('register.distributor.regionPlaceholder')}
+                    value={form.region}
+                    error={errorKeys.region}
+                    onChange={(e) => update('region', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.distributor.categories')} htmlFor="d-cat">
+                  <Input
+                    id="d-cat"
+                    placeholder={t('register.distributor.categoriesPlaceholder')}
+                    value={form.categories}
+                    onChange={(e) => update('categories', e.target.value)}
+                  />
+                </Field>
+                <Field label={t('register.distributor.networkSize')} htmlFor="d-net">
+                  <Input
+                    id="d-net"
+                    placeholder={t('register.distributor.networkPlaceholder')}
+                    value={form.networkSize}
+                    onChange={(e) => update('networkSize', e.target.value)}
+                  />
+                </Field>
+              </div>
+            )}
+          </section>
+
+          <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {t('register.haveAccount')}{' '}
+              <Link
+                to="/login"
+                className="font-semibold underline underline-offset-2 hover:opacity-85"
+                style={{ color: 'var(--primary)' }}
+              >
+                {t('register.loginLink')}
+              </Link>
+            </p>
+            <Button type="submit" size="lg" className="w-full sm:w-auto">
+              {t('register.submit')}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function LoginPage() {
+  const { login, resetPasswordByMobile } = useApp();
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const [selectedRole, setSelectedRole] = useState('founder');
+  const [identifier, setIdentifier] = useState(() => {
+    try {
+      return window.localStorage.getItem(REMEMBERED_ID_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [rememberMe, setRememberMe] = useState(() => {
+    try {
+      return Boolean(window.localStorage.getItem(REMEMBERED_ID_KEY));
+    } catch {
+      return false;
+    }
+  });
+  const [password, setPassword] = useState('');
+  const [errorKey, setErrorKey] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
+
+  // Forgot password modal state
+  const [fpMobile, setFpMobile] = useState('');
+  const [fpPassword, setFpPassword] = useState('');
+  const [fpConfirm, setFpConfirm] = useState('');
+  const [fpMessage, setFpMessage] = useState({ type: '', key: '' });
+
+  const activeRole =
+    ROLE_OPTIONS.find((option) => option.id === selectedRole) || ROLE_OPTIONS[0];
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    setErrorKey('');
+    const trimmed = identifier.trim();
+    const isEmail = trimmed.includes('@');
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+    const isValidMobile = normalizeMobile(trimmed).length === 10;
+
+    if (!trimmed || (isEmail ? !isValidEmail : !isValidMobile)) {
+      setErrorKey('login.errors.identifierRequired');
+      return;
+    }
+    if (!password) {
+      setErrorKey('login.errors.passwordRequired');
+      return;
+    }
+
+    const result = login(trimmed, password);
+    if (!result.ok) {
+      setErrorKey(result.errorCode ? `login.errors.${result.errorCode}` : result.error);
+      return;
+    }
+
+    // Never store passwords — only remember non-sensitive email/mobile identifier when opted in
+    try {
+      if (rememberMe) {
+        window.localStorage.setItem(REMEMBERED_ID_KEY, trimmed);
+      } else {
+        window.localStorage.removeItem(REMEMBERED_ID_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const intended = location.state?.from;
+    const roleHome = ROLE_HOME_ROUTE[result.user.role] || '/profile';
+    navigate(intended && intended !== '/login' ? intended : roleHome, { replace: true });
+  };
+
+  const handleForgotSubmit = (e) => {
+    e.preventDefault();
+    setFpMessage({ type: '', key: '' });
+    if (normalizeMobile(fpMobile).length !== 10) {
+      setFpMessage({ type: 'error', key: 'login.reset.invalidMobile' });
+      return;
+    }
+    if (fpPassword.length < 6) {
+      setFpMessage({ type: 'error', key: 'login.reset.shortPassword' });
+      return;
+    }
+    if (fpPassword !== fpConfirm) {
+      setFpMessage({ type: 'error', key: 'login.reset.mismatch' });
+      return;
+    }
+
+    const result = resetPasswordByMobile(fpMobile, fpPassword);
+    if (!result.ok) {
+      setFpMessage({
+        type: 'error',
+        key: result.errorCode ? `login.reset.${result.errorCode}` : result.error,
+      });
+      return;
+    }
+
+    setFpMessage({ type: 'success', key: 'login.reset.success' });
+    setIdentifier(normalizeMobile(fpMobile));
+    setPassword('');
+    setFpPassword('');
+    setFpConfirm('');
+  };
+
+  return (
+    <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-hidden">
+      {/* Crossfading role-specific background photos */}
+      <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+        {ROLE_OPTIONS.map((option) => (
+          <img
+            key={option.id}
+            src={option.bgImage}
+            alt=""
+            style={{ filter: option.bgFilter }}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-in-out ${option.bgPosition} ${
+              selectedRole === option.id ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
+        ))}
+        {/* Role-tuned protective scrim keeps each photo vibrant while maintaining contrast */}
+        <div
+          className={`absolute inset-0 transition-all duration-500 ${activeRole.blur}`}
+          style={{ background: activeRole.scrim }}
+        />
+      </div>
+
+      {/* Foreground content */}
+      <div className="relative z-10 mx-auto max-w-3xl px-4 py-10 sm:px-6 md:py-14">
+        <div className="mb-7 space-y-2.5">
+          <span
+            className="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-wider text-white"
+            style={{
+              backgroundColor: 'rgba(18, 32, 25, 0.55)',
+              borderColor: 'rgba(255, 255, 255, 0.35)',
+              backdropFilter: 'blur(8px)',
+            }}
+          >
+            {t(`roles.${selectedRole}.loginTagline`)}
+          </span>
+          <h1
+            className="text-2xl font-semibold text-white sm:text-3xl"
+            style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.55)' }}
+          >
+            {t('login.heading')}
+          </h1>
+          <p
+            className="max-w-2xl text-sm leading-relaxed sm:text-[0.95rem]"
+            style={{
+              color: '#F4F8F5',
+              textShadow: '0 1px 6px rgba(0, 0, 0, 0.55)',
+            }}
+          >
+            {t('login.subtitle')}
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleLogin}
+          className="register-form-surface rounded-2xl p-5 backdrop-blur-md sm:p-8 space-y-7"
+          noValidate
+        >
+          {errorKey && (
+            <Alert tone="error" onClose={() => setErrorKey('')}>
+              {t(errorKey)}
+            </Alert>
+          )}
+
+          {/* Role Selector — matches Register page style */}
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('login.stepRole')}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {ROLE_OPTIONS.map((option) => {
+                const Icon = option.icon;
+                const selected = selectedRole === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setSelectedRole(option.id)}
+                    className="flex flex-col items-start rounded-xl border p-4 text-left transition-colors cursor-pointer"
+                    style={{
+                      backgroundColor: selected ? 'var(--soft-green)' : 'var(--surface)',
+                      borderColor: selected ? 'var(--primary)' : 'var(--border)',
+                    }}
+                  >
+                    <Icon
+                      className="h-5 w-5"
+                      style={{ color: selected ? 'var(--primary)' : 'var(--text-muted)' }}
+                    />
+                    <span
+                      className="mt-2.5 text-sm font-semibold"
+                      style={{ color: 'var(--text)' }}
+                    >
+                      {t(`roles.${option.id}.label`)}
+                    </span>
+                    <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {t(`roles.${option.id}.desc`)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Login Details */}
+          <section className="space-y-4 border-t pt-6">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              {t('login.stepDetails')}
+            </h2>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t('login.identifierLabel')} htmlFor="login-identifier" required>
+                <Input
+                  id="login-identifier"
+                  placeholder={t('login.identifierPlaceholder')}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  autoComplete="username"
+                />
+              </Field>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="login-password"
+                    className="text-sm font-medium"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    {t('login.passwordLabel')}{' '}
+                    <span style={{ color: 'var(--danger)' }}>*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFpMobile(identifier.includes('@') ? '' : identifier);
+                      setFpMessage({ type: '', key: '' });
+                      setForgotOpen(true);
+                    }}
+                    className="text-xs font-semibold underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                    style={{ color: 'var(--primary)' }}
+                  >
+                    {t('login.forgotPassword')}
+                  </button>
+                </div>
+                <Input
+                  id="login-password"
+                  type="password"
+                  placeholder={t('login.passwordPlaceholder')}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-sm cursor-pointer select-none" style={{ color: 'var(--text-muted)' }}>
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="h-4 w-4 rounded accent-[#315C49] cursor-pointer"
+              />
+              <span>{t('login.rememberMe')}</span>
+            </label>
+          </section>
+
+          <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {t('login.noAccount')}{' '}
+              <Link
+                to="/register"
+                className="font-semibold underline underline-offset-2 hover:opacity-85"
+                style={{ color: 'var(--primary)' }}
+              >
+                {t('login.registerLink')}
+              </Link>
+            </p>
+            <Button type="submit" size="lg" className="w-full sm:w-auto">
+              {t('login.submit')}
+            </Button>
+          </div>
+        </form>
+      </div>
+
+      {/* Forgot Password Modal */}
+      <Modal
+        open={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+        title={t('login.reset.title')}
+        description={t('login.reset.description')}
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleForgotSubmit} className="space-y-4">
+          {fpMessage.key && (
+            <Alert tone={fpMessage.type === 'success' ? 'success' : 'error'}>
+              {t(fpMessage.key)}
+            </Alert>
+          )}
+          <Field label={t('login.reset.mobileLabel')} htmlFor="fp-mobile" required>
+            <Input
+              id="fp-mobile"
+              inputMode="numeric"
+              placeholder={t('login.reset.mobilePlaceholder')}
+              value={fpMobile}
+              onChange={(e) => setFpMobile(e.target.value)}
+            />
+          </Field>
+          <Field
+            label={t('login.reset.newPasswordLabel')}
+            htmlFor="fp-pass"
+            required
+            hint={t('login.reset.newPasswordHint')}
+          >
+            <Input
+              id="fp-pass"
+              type="password"
+              placeholder={t('login.reset.newPasswordPlaceholder')}
+              value={fpPassword}
+              onChange={(e) => setFpPassword(e.target.value)}
+            />
+          </Field>
+          <Field
+            label={t('login.reset.confirmPasswordLabel')}
+            htmlFor="fp-confirm"
+            required
+          >
+            <Input
+              id="fp-confirm"
+              type="password"
+              placeholder={t('login.reset.confirmPasswordPlaceholder')}
+              value={fpConfirm}
+              onChange={(e) => setFpConfirm(e.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setForgotOpen(false)}>
+              {t('login.reset.close')}
+            </Button>
+            <Button type="submit">
+              <KeyRound className="h-4 w-4" />
+              {t('login.reset.submit')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
