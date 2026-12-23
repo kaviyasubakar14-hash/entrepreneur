@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "dev": "node --watch index.js"
+    "dev": "node --watch index.js",
+    "start:ai": "node aiServer.mjs",
+    "dev:ai": "node --watch aiServer.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

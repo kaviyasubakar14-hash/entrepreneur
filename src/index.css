@@ -89,14 +89,12 @@ html.dark {
     border-color: var(--border);
   }
 
-  /* Accessible focus outline */
   :focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 }
 
-/* Subtle custom scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -115,7 +113,6 @@ html.dark {
   background: var(--secondary);
 }
 
-/* Reusable semantic helper classes for Tailwind v4 compatibility */
 .surface-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
