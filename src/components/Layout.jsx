@@ -372,8 +372,8 @@ export function AppShell({ children }) {
   const moduleLinks = [
     { to: '/founder', label: t('nav.founderHub'), icon: Briefcase },
     { to: '/ai', label: t('nav.aiGuidance'), icon: Sparkles },
-    { to: '/mentor', label: t('nav.mentorHub'), icon: Users },
-    { to: '/distributor', label: t('nav.distributorHub'), icon: Truck },
+    { to: '/mentor/discover', label: t('nav.mentorHub'), icon: Users },
+    { to: '/distributor/discover', label: t('nav.distributorHub'), icon: Truck },
   ];
 
   const accountLinks = [
