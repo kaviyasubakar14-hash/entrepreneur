@@ -9,6 +9,7 @@ import { LoginPage, RegisterPage } from './pages/AuthPages';
 import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
 import AiRoutes from './modules/ai/AiRoutes';
+import FounderDashboard from './modules/founder/FounderDashboard.jsx';
 import {
   AdminPage,
   ModulePlaceholderPage,
@@ -21,7 +22,6 @@ export default function App() {
       <AppProvider>
         <BrowserRouter>
           <Routes>
-            {/* Public Marketing & Auth Routes */}
             <Route element={<PublicLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/about" element={<AboutPage />} />
@@ -31,7 +31,6 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
             </Route>
 
-            {/* Shared Authenticated Application Shell */}
             <Route
               element={
                 <ProtectedRoute>
@@ -42,16 +41,8 @@ export default function App() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />
-
-              {/* Reserved Team Module Routes — swap elements with module routers as teams deliver */}
-              <Route
-                path="/founder/*"
-                element={<ModulePlaceholderPage moduleKey="founder" />}
-              />
-              <Route
-                path="/ai/*"
-                element={<AiRoutes />}
-              />
+              <Route path="/founder/*" element={<FounderDashboard />} />
+              <Route path="/ai/*" element={<AiRoutes />} />
               <Route
                 path="/mentor/*"
                 element={<ModulePlaceholderPage moduleKey="mentor" />}
@@ -62,7 +53,6 @@ export default function App() {
               />
             </Route>
 
-            {/* 404 Fallback */}
             <Route
               path="*"
               element={
