@@ -1,0 +1,287 @@
+[
+  {
+    "id": "pmegp",
+    "scheme_name": "PMEGP (Prime Minister's Employment Generation Programme)",
+    "scheme_name_ta": "PMEGP (பிரதமர் வேலைவாய்ப்பு உருவாக்கத் திட்டம்)",
+    "jurisdiction": "Central Government (KVIC / DIC / Coir Board)",
+    "category": ["manufacturing", "service", "rural", "urban", "women", "new_business"],
+    "tamil_keywords": "தொழில் கடன் மானியம் பிஎம்இஜிபி சிறு தொழில் உற்பத்தி சேவை",
+    "tanglish_keywords": "pmegp loan subsidy kvic dic manufacturing service business",
+    "description": "Credit-linked capital subsidy scheme for setting up new micro-enterprises in manufacturing and service sectors.",
+    "eligibility": "Individuals above 18 years setting up a NEW micro-enterprise (existing units are not eligible). Educational qualification of at least 8th standard pass is required for projects costing above ₹10 lakh in manufacturing or above ₹5 lakh in business/service sector.",
+    "benefits": "Margin money subsidy of 15% to 35% of project cost depending on urban/rural area and beneficiary category (higher subsidy for women, SC/ST, OBC, minorities, ex-servicemen, and rural units), subject to official KVIC project cost caps and bank appraisal.",
+    "benefits_ta": "புதிய சிறு உற்பத்தி அல்லது சேவைத் தொழில்களுக்கு நகர்ப்புறம்/கிராமப்புறம் மற்றும் பிரிவைப் பொறுத்து திட்டச் செலவில் 15% முதல் 35% வரை மானிய உதவி (பெண்கள் மற்றும் சிறப்புப் பிரிவினருக்கு கூடுதல் மானியம்; KVIC விதிமுறைகளுக்கு உட்பட்டது).",
+    "required_documents": [
+      "Aadhaar Card and PAN Card",
+      "Passport-size photograph",
+      "Project Report / Detailed Project Profile",
+      "Educational qualification certificate (8th pass or higher where applicable)",
+      "Special category / Caste / Women / Rural area certificate if claiming higher subsidy",
+      "Quotations for machinery/equipment and premises proof"
+    ],
+    "application_steps": [
+      "Register on the official KVIC PMEGP e-portal.",
+      "Prepare your project report and select your implementing agency (KVIC, KVIB, or District Industries Centre - DIC).",
+      "Submit the online application and upload KYC, educational, and project documents.",
+      "Attend the District Level Task Force Committee (DLTFC) / agency screening and bank interview.",
+      "Complete mandatory EDP (Entrepreneurship Development Programme) training before subsidy release."
+    ],
+    "official_source": "https://www.kviconline.gov.in/pmegpeportal/",
+    "verification_note": "Verify current project cost limits, beneficiary contribution (5%-10%), and district DIC quotas on kviconline.gov.in before applying.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "mudra",
+    "scheme_name": "Pradhan Mantri MUDRA Yojana (PMMY)",
+    "scheme_name_ta": "பிரதமர் முத்ரா கடன் திட்டம் (PMMY)",
+    "jurisdiction": "Central Government (Banks, NBFCs, MFIs via JanSamarth)",
+    "category": ["trading", "service", "manufacturing", "food", "retail", "women", "small_loan"],
+    "tamil_keywords": "முத்ரா கடன் வங்கி கடன் அடமானம் இல்லாத கடன் சிறு வணிகம் கடை",
+    "tanglish_keywords": "mudra loan shishu kishor tarun collateral free bank loan shop",
+    "description": "Collateral-free micro and small business loans for income-generating non-farm enterprises in trading, services, and manufacturing.",
+    "eligibility": "Any Indian citizen with a viable non-corporate, non-farm income-generating business plan (e.g., grocery shop, tailoring, tiffin/snacks, beauty parlour, repair shop, small manufacturing).",
+    "benefits": "Loans categorized into Shishu (up to ₹50,000), Kishor (₹50,001 to ₹5 lakh), Tarun (₹5 lakh to ₹10 lakh), and Tarun Plus (above ₹10 lakh up to ₹20 lakh for entrepreneurs who successfully repaid previous Tarun loans). No third-party collateral required; interest rates depend on the lending bank.",
+    "benefits_ta": "அடமானம் இல்லாத சிறு தொழில் கடன்: சிசு (₹50,000 வரை), கிஷோர் (₹50,001 முதல் ₹5 லட்சம் வரை), தருண் (₹5 லட்சம் முதல் ₹10 லட்சம் வரை), மற்றும் தருண் பிளஸ் (₹20 லட்சம் வரை — முந்தைய தருண் கடனை முழுமையாகத் திருப்பிச் செலுத்தியவர்களுக்கு). வட்டி விகிதம் வங்கியைப் பொறுத்தது.",
+    "required_documents": [
+      "Aadhaar Card, PAN Card, and Address Proof",
+      "Udyam Registration Certificate (recommended)",
+      "6 to 12 months bank account statement",
+      "Simple business summary / cash flow estimate and machinery/stock quotations",
+      "Passport-size photographs and existing business/shop proof if operational"
+    ],
+    "application_steps": [
+      "Prepare a 1-2 page business and cost estimate.",
+      "Check eligibility and compare lenders on the JanSamarth National Portal or visit your nearest public-sector bank branch.",
+      "Submit MUDRA application form with KYC, Udyam certificate, and supplier quotes.",
+      "Complete bank branch verification and loan sanction."
+    ],
+    "official_source": "https://www.mudra.org.in/",
+    "verification_note": "Verify current interest rates, Tarun Plus eligibility rules, and processing norms directly with your bank branch or jansamarth.in.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "standup_india",
+    "scheme_name": "Stand-Up India Scheme",
+    "scheme_name_ta": "ஸ்டாண்ட் அப் இந்தியா திட்டம் (பெண்கள் & SC/ST தொழில்முனைவோர்)",
+    "jurisdiction": "Central Government (Scheduled Commercial Banks)",
+    "category": ["women", "sc_st", "greenfield", "manufacturing", "service", "trading", "agri_allied"],
+    "tamil_keywords": "ஸ்டாண்ட் அப் இந்தியா பெண்கள் தொழில் கடன் மகளிர் சுயதொழில்",
+    "tanglish_keywords": "standup india women entrepreneur greenfield loan 10 lakh",
+    "description": "Facilitates composite bank loans between ₹10 lakh and ₹1 crore for setting up greenfield (brand-new) enterprises by women or SC/ST entrepreneurs.",
+    "eligibility": "SC/ST and/or Women entrepreneurs above 18 years setting up a greenfield enterprise (first-time venture in manufacturing, services, trading, or agri-allied activities). For non-individual enterprises, at least 51% shareholding and controlling stake must be held by an SC/ST or woman entrepreneur.",
+    "benefits": "Composite loan (term loan + working capital) from ₹10 lakh up to ₹1 crore, covering up to 85% of project cost subject to borrower margin norms and credit guarantee support.",
+    "benefits_ta": "பெண்கள் அல்லது SC/ST தொழில்முனைவோர் புதிய (Greenfield) தொழில் தொடங்க ₹10 லட்சம் முதல் ₹1 கோடி வரை கூட்டு வங்கிக் கடன் உதவி.",
+    "required_documents": [
+      "Identity, address, and age proof (Aadhaar, PAN)",
+      "Proof of SC/ST category (where applicable) or Women ownership/shareholding proof",
+      "Detailed Project Report (DPR) for the greenfield venture",
+      "Udyam Registration and premises/lease documents",
+      "Bank statements and vendor machinery quotations"
+    ],
+    "application_steps": [
+      "Prepare a Detailed Project Report for a greenfield business needing ₹10 lakh or more.",
+      "Register and check eligibility on Stand-Up Mitra or JanSamarth portal.",
+      "Apply at a Scheduled Commercial Bank branch or through the online portal.",
+      "Complete bank credit appraisal and handholding support if needed."
+    ],
+    "official_source": "https://www.standupmitra.in/",
+    "verification_note": "Confirm current margin money requirement, tenure, and bank branch availability on standupmitra.in or jansamarth.in.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "udyam",
+    "scheme_name": "Udyam Registration (MSME)",
+    "scheme_name_ta": "உத்யம் MSME இலவசப் பதிவு",
+    "jurisdiction": "Ministry of MSME, Government of India",
+    "category": ["registration", "all_businesses", "women", "manufacturing", "service"],
+    "tamil_keywords": "உத்யம் பதிவு எம்எஸ்எம்இ சான்றிதழ் இலவச பதிவு தொழில் பதிவு",
+    "tanglish_keywords": "udyam registration msme certificate free registration",
+    "description": "Official, zero-fee online MSME registration providing a permanent Udyam Registration Number and e-certificate for micro, small, and medium enterprises.",
+    "eligibility": "Any Micro, Small, or Medium Enterprise in India (including sole proprietorships, partnerships, LLPs, SHG-run enterprises, and private limited companies) engaged in manufacturing, trading, or services within statutory investment and turnover limits.",
+    "benefits": "Completely free on the official government portal; required to access priority sector bank lending, CGTMSE collateral-free guarantee, government tender preferences, delayed-payment protection, and Tamil Nadu state subsidies.",
+    "benefits_ta": "அரசு தளத்தில் (udyamregistration.gov.in) 100% இலவசப் பதிவு; வங்கி முன்னுரிமைக் கடன், CGTMSE அடமானமில்லா உத்தரவாதம் மற்றும் தமிழ்நாடு அரசு மானியங்களுக்கு அவசியமான அடிப்படைச் சான்றிதழ்.",
+    "required_documents": [
+      "Aadhaar number of the proprietor/managing partner/authorized signatory (linked to mobile for OTP)",
+      "PAN number of the business/proprietor",
+      "Bank account number and IFSC code",
+      "GSTIN (only if GST registration applies to the business)"
+    ],
+    "application_steps": [
+      "Visit ONLY the official government portal udyamregistration.gov.in (avoid paid lookalike websites).",
+      "Choose 'For New Entrepreneurs who are not Registered yet as MSME'.",
+      "Verify Aadhaar via OTP, then validate PAN and enter business activity (NIC code), investment, and bank details.",
+      "Download your Udyam Registration Certificate immediately after submission."
+    ],
+    "official_source": "https://udyamregistration.gov.in/",
+    "verification_note": "Udyam registration is 100% free on the official portal. Verify current MSME investment and turnover limits on udyamregistration.gov.in.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "fssai",
+    "scheme_name": "FSSAI Registration / Food Business Licence (FoSCoS)",
+    "scheme_name_ta": "FSSAI உணவு பாதுகாப்பு பதிவு / உரிமம் (FoSCoS)",
+    "jurisdiction": "Food Safety and Standards Authority of India",
+    "category": ["food", "snacks", "bakery", "tiffin", "catering", "women", "home_business"],
+    "tamil_keywords": "உணவு உரிமம் எப்எஸ்எஸ்ஏஐ ஸ்நாக்ஸ் பேக்கரி டிபன் வீட்டு உணவு தொழில்",
+    "tanglish_keywords": "fssai license snacks food business home kitchen bakery pickle masala",
+    "description": "Mandatory food safety registration or licence for anyone making, packing, storing, distributing, or selling food products in India (including home kitchens and snacks businesses).",
+    "eligibility": "Every Food Business Operator (FBO). Petty food manufacturers/home-based snacks or tiffin businesses with annual turnover up to ₹12 lakh qualify for Basic FSSAI Registration; higher turnovers require State or Central Licence.",
+    "benefits": "Legal authorization to sell food products locally, through retail stores, or on online food/grocery platforms; builds customer trust with a 14-digit FSSAI number on packaging.",
+    "benefits_ta": "வீட்டு உணவு, ஊறுகாய், snacks ஆகியவற்றை கடைகளிலும் ஆன்லைனிலும் சட்டப்பூர்வமாக விற்பனை செய்வதற்கான உரிமம் (வருட விற்பனை ₹12 லட்சம் வரை Basic Registration போதுமானது).",
+    "required_documents": [
+      "Passport-size photo and Aadhaar/PAN of the business owner",
+      "Proof of business/kitchen address (electricity bill, rent agreement, or ownership proof)",
+      "List of food product categories to be prepared or sold",
+      "Declaration form / Food Safety Management System plan (for State/Central licences)"
+    ],
+    "application_steps": [
+      "Visit the official FoSCoS portal (foscos.fssai.gov.in).",
+      "Select 'Apply for New License / Registration' and choose Tamil Nadu as your state.",
+      "Select your turnover slab (e.g., Basic Registration up to ₹12 lakh/year) and food product categories.",
+      "Upload documents, pay the official government fee online, and track approval."
+    ],
+    "official_source": "https://foscos.fssai.gov.in/",
+    "verification_note": "Verify current official fee schedule and category rules on foscos.fssai.gov.in or with your local Food Safety Officer.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "gst",
+    "scheme_name": "GST Registration & Compliance Guidance",
+    "scheme_name_ta": "GST பதிவு மற்றும் வரி வழிகாட்டல்",
+    "jurisdiction": "Central Board of Indirect Taxes and Customs (CBIC) / TN Commercial Taxes",
+    "category": ["tax", "registration", "ecommerce", "b2b", "trading", "service"],
+    "tamil_keywords": "ஜிஎஸ்டி பதிவு வரி சரக்கு சேவை வரி கடை வியாபாரம்",
+    "tanglish_keywords": "gst registration tax number ecommerce online selling turnover limit",
+    "description": "Goods and Services Tax registration rules for small businesses, including threshold exemptions and the simplified Composition Scheme.",
+    "eligibility": "Generally required if annual aggregate turnover exceeds the statutory threshold (in Tamil Nadu, typically ₹40 lakh for exclusive supply of goods and ₹20 lakh for services, subject to notifications), OR mandatorily if making inter-state taxable supply of goods or selling through e-commerce operators requiring GSTIN.",
+    "benefits": "Enables B2B invoicing with Input Tax Credit (Regular Scheme), nationwide/marketplace selling, or simplified quarterly tax filing with lower fixed rates for eligible small taxpayers under the Composition Scheme.",
+    "benefits_ta": "சட்டப்பூர்வ விற்பனை வரம்பைத் தாண்டும்போது அல்லது பிற மாநிலம் / ஆன்லைன் சந்தைகளில் பொருட்கள் விற்கும்போது அவசியம் (சிறு வியாபாரிகளுக்கு எளிய Composition Scheme வசதி உண்டு; CA-விடம் உறுதிப்படுத்தவும்).",
+    "required_documents": [
+      "PAN and Aadhaar of proprietor/partners",
+      "Proof of principal place of business (electricity bill / property tax receipt + rent agreement / NOC)",
+      "Bank account statement or cancelled cheque",
+      "Passport-size photograph and mobile/email for OTP verification"
+    ],
+    "application_steps": [
+      "Confirm with a Chartered Accountant (CA) or the official GST portal whether your turnover or sales channel requires GST.",
+      "Visit gst.gov.in -> Services -> Registration -> New Registration.",
+      "Complete Part A (PAN/mobile/email OTP) to receive TRN, then fill Part B with business and premises details.",
+      "Complete Aadhaar authentication and save your ARN for tracking."
+    ],
+    "official_source": "https://www.gst.gov.in/",
+    "verification_note": "GST thresholds, exemptions, and e-commerce rules change via CBIC notifications. Confirm applicability with a qualified CA or gst.gov.in before registering.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "needs_tn",
+    "scheme_name": "NEEDS (New Entrepreneur-cum-Enterprise Development Scheme) — Tamil Nadu",
+    "scheme_name_ta": "NEEDS (தமிழ்நாடு புதிய தொழில்முனைவோர் மேம்பாட்டுத் திட்டம்)",
+    "jurisdiction": "Government of Tamil Nadu (MSME Department / DIC / TIIC)",
+    "category": ["tamil_nadu", "women", "new_business", "manufacturing", "service", "educated_youth"],
+    "tamil_keywords": "நீட்ஸ் திட்டம் தமிழ்நாடு புதிய தொழில்முனைவோர் மானியம் டிஐசி பெண்கள்",
+    "tanglish_keywords": "needs scheme tamil nadu subsidy dic tiic women entrepreneur educated youth",
+    "description": "Tamil Nadu state flagship scheme helping educated first-generation entrepreneurs set up new manufacturing or service enterprises with capital subsidy and interest subvention.",
+    "eligibility": "First-generation entrepreneurs domiciled in Tamil Nadu (with minimum educational qualification such as Degree/Diploma/ITI/vocational training as per official TN MSME guidelines) within prescribed age limits (with age/category relaxations including women and differently-abled applicants).",
+    "benefits": "Capital subsidy support and interest subvention on term loans routed through TIIC / commercial banks, plus mandatory entrepreneurship training through EDII-TN. Exact subsidy percentage, project cost ceiling, and priority reservations are governed by current TN MSME notifications.",
+    "benefits_ta": "தமிழ்நாட்டில் படித்த முதல் தலைமுறை தொழில்முனைவோர் புதிய உற்பத்தி/சேவைத் தொழில் தொடங்க மூலதன மானியம் மற்றும் வட்டி மானிய உதவி (உள்ளூர் DIC / msmeonline.tn.gov.in மூலம் தற்போதைய வரம்புகளை உறுதிப்படுத்தவும்).",
+    "required_documents": [
+      "Aadhaar Card, PAN Card, and Tamil Nadu Nativity / Residence proof",
+      "Educational qualification certificates (Degree/Diploma/ITI)",
+      "Community / Women / Special category certificate if applicable",
+      "First-generation entrepreneur self-declaration",
+      "Detailed Project Report (DPR), machinery quotations, and premises proof"
+    ],
+    "application_steps": [
+      "Check current eligibility criteria and open call status on msmeonline.tn.gov.in.",
+      "Submit online application selecting your District Industries Centre (DIC) in Tamil Nadu.",
+      "Attend District Task Force / DIC interview and complete EDII-TN training.",
+      "Submit appraised project to TIIC or designated bank branch for loan sanction."
+    ],
+    "official_source": "https://www.msmeonline.tn.gov.in/",
+    "verification_note": "Verify current project cost limits, age limits, educational eligibility, and subsidy caps directly on msmeonline.tn.gov.in or at your local Tamil Nadu DIC.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "uyegp_tn",
+    "scheme_name": "UYEGP (Unemployed Youth Employment Generation Programme) — Tamil Nadu",
+    "scheme_name_ta": "UYEGP (தமிழ்நாடு இளைஞர் சுயதொழில் உருவாக்கத் திட்டம்)",
+    "jurisdiction": "Government of Tamil Nadu (MSME Department / DIC)",
+    "category": ["tamil_nadu", "youth", "women", "small_business", "trading", "service", "manufacturing"],
+    "tamil_keywords": "யுஒய்இஜிபி தமிழ்நாடு இளைஞர் சுயதொழில் திட்டம் கடன் மானியம் டிஐசி",
+    "tanglish_keywords": "uyegp tamil nadu unemployed youth employment generation scheme dic loan",
+    "description": "Tamil Nadu state scheme supporting unemployed youth (and eligible special categories including women) to start small manufacturing, service, or business ventures through bank loans with state capital subsidy.",
+    "eligibility": "Residents of Tamil Nadu meeting prescribed minimum educational qualification (typically 8th pass), age criteria, and annual family income limits as specified in current Tamil Nadu MSME Department guidelines.",
+    "benefits": "Bank-financed micro-enterprise loan support with Tamil Nadu government capital subsidy and lower beneficiary margin contribution for special categories (including women). Exact project cost ceilings and income limits follow current TN MSME rules.",
+    "benefits_ta": "தமிழ்நாடு அரசின் மூலதன மானியத்துடன் கூடிய சிறு தொழில் வங்கிக் கடன் உதவி (பெண்கள் உள்ளிட்ட சிறப்புப் பிரிவினருக்கு குறைந்த சொந்தப் பங்களிப்பு; உள்ளூர் DIC-ல் தற்போதைய வரம்புகளை சரிபார்க்கவும்).",
+    "required_documents": [
+      "Aadhaar Card and Ration Card / Nativity proof in Tamil Nadu",
+      "Educational qualification certificate (8th pass or higher)",
+      "Family income certificate / declaration as required",
+      "Project quotation / simple project report",
+      "Community / Women / Special category certificate where applicable"
+    ],
+    "application_steps": [
+      "Visit msmeonline.tn.gov.in and select UYEGP online application.",
+      "Fill in personal, educational, and business details and upload supporting documents.",
+      "Attend screening at your District Industries Centre (DIC).",
+      "Forward recommended application to partner bank for loan sanction and EDP training."
+    ],
+    "official_source": "https://www.msmeonline.tn.gov.in/",
+    "verification_note": "Confirm current project cost ceilings, family income cap, and subsidy percentages with your Tamil Nadu District Industries Centre (DIC) or msmeonline.tn.gov.in.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "tn_women_schemes",
+    "scheme_name": "Tamil Nadu Women Entrepreneur Support & Mahalir Thittam / EDII-TN Programmes",
+    "scheme_name_ta": "தமிழ்நாடு மகளிர் தொழில்முனைவோர் உதவி & மகளிர் திட்டம் / EDII-TN",
+    "jurisdiction": "Government of Tamil Nadu (TNCDW / Mahalir Thittam / MSME / EDII-TN)",
+    "category": ["tamil_nadu", "women", "shg", "home_business", "training", "micro_enterprise"],
+    "tamil_keywords": "பெண்கள் தொழில் உதவி மகளிர் திட்டம் சுயஉதவி குழு தமிழ்நாடு மகளிர் கடன்",
+    "tanglish_keywords": "tamil nadu women entrepreneur mahalir thittam shg loan training edii",
+    "description": "State-level training, Self-Help Group (SHG) credit linkage, market linkage, and priority reservations across Tamil Nadu MSME schemes for women founders.",
+    "eligibility": "Women entrepreneurs and Women Self-Help Groups (SHGs) residing in Tamil Nadu across rural and urban local bodies.",
+    "benefits": "Access to SHG bank credit linkage through Mahalir Thittam (TNCDW), entrepreneurship & digital/skill training via EDII-TN, and special category priority / lower margin requirements under TN schemes like NEEDS, UYEGP, and PMEGP.",
+    "benefits_ta": "மகளிர் திட்டம் மூலம் சுயஉதவிக் குழு (SHG) வங்கிக் கடன் இணைப்பு, EDII-TN தொழில் பயிற்சி மற்றும் NEEDS/UYEGP/PMEGP திட்டங்களில் பெண்களுக்கு முன்னுரிமை.",
+    "required_documents": [
+      "Aadhaar Card and Tamil Nadu address proof",
+      "Bank passbook / SHG membership details (for SHG credit linkage)",
+      "Udyam Registration Certificate (for individual micro-enterprises)",
+      "Simple business activity plan or supplier quote"
+    ],
+    "application_steps": [
+      "Contact your Block/District Mahalir Thittam (TNCDW) office for SHG credit linkage or check EDII-TN (editn.in) for free/subsidized entrepreneurship training.",
+      "Obtain free Udyam registration on udyamregistration.gov.in.",
+      "Apply for individual enterprise subsidies via msmeonline.tn.gov.in (NEEDS / UYEGP) or Central schemes (MUDRA / Stand-Up India)."
+    ],
+    "official_source": "https://www.editn.in/",
+    "verification_note": "Verify active batch schedules, SHG loan limits, and district support offices via editn.in, msmeonline.tn.gov.in, or your local Collectorate / DIC.",
+    "last_verified": "2026-12"
+  },
+  {
+    "id": "tn_msme_cgtmse",
+    "scheme_name": "Tamil Nadu MSME Facilitation (DIC / FaMeTN) & CGTMSE Credit Guarantee",
+    "scheme_name_ta": "தமிழ்நாடு MSME உதவி மையம் (DIC / FaMeTN) & CGTMSE கடன் உத்தரவாதம்",
+    "jurisdiction": "Government of Tamil Nadu (FaMeTN / MSME) & CGTMSE (Govt. of India)",
+    "category": ["tamil_nadu", "collateral_free", "msme", "export", "women", "growing"],
+    "tamil_keywords": "தமிழ்நாடு சிறு தொழில் உதவி மாவட்ட தொழில் மையம் சிஜிடிஎம்எஸ்இ அடமானமில்லா கடன்",
+    "tanglish_keywords": "fametn tn msme dic cgtmse credit guarantee collateral free loan",
+    "description": "Support ecosystem combining Tamil Nadu MSME facilitation (District Industries Centres & FaMeTN) with CGTMSE credit guarantee coverage so banks can lend to MSEs without third-party collateral.",
+    "eligibility": "New and existing Micro and Small Enterprises with valid Udyam Registration seeking institutional credit or Tamil Nadu MSME facilitation.",
+    "benefits": "CGTMSE provides credit guarantee cover to member banks/NBFCs (reducing collateral barriers), while Tamil Nadu DIC / FaMeTN assists with clearances, subsidies, and credit facilitation.",
+    "benefits_ta": "Udyam பதிவு பெற்ற சிறு தொழில்களுக்கு மூன்றாம் நபர் அடமானம் இல்லாமல் வங்கிக் கடன் பெற CGTMSE உத்தரவாதம் மற்றும் தமிழ்நாடு DIC/FaMeTN வழிகாட்டுதல்.",
+    "required_documents": [
+      "Valid Udyam Registration Certificate",
+      "KYC documents (PAN, Aadhaar)",
+      "Project report, bank statements, and financial projections",
+      "Required sector licences (FSSAI, local trade licence, PCB consent if applicable)"
+    ],
+    "application_steps": [
+      "Complete Udyam Registration first.",
+      "Approach your local District Industries Centre (DIC) or FaMeTN portal for Tamil Nadu scheme guidance.",
+      "Request your bank branch to cover eligible MSME loans under the CGTMSE guarantee scheme."
+    ],
+    "official_source": "https://www.cgtmse.in/",
+    "verification_note": "Confirm current CGTMSE guarantee coverage limits, annual guarantee fee structure, and Tamil Nadu DIC schemes on cgtmse.in and msmeonline.tn.gov.in.",
+    "last_verified": "2026-12"
+  }
+]

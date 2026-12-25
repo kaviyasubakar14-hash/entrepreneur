@@ -1,0 +1,14 @@
+{
+  "command": "dev",
+  "root": "C:/Bangalore",
+  "configFile": null,
+  "mode": "development",
+  "pid": 8764,
+  "startTime": "win32:639333797910472940",
+  "urls": {
+    "local": [
+      "http://localhost:5174/"
+    ],
+    "network": []
+  }
+}

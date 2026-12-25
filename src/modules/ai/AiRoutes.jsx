@@ -9,6 +9,7 @@ import {
   fetchAiBackendStatus,
   loadStoredLanguage,
   saveStoredLanguage,
+  updateAiProviderConfig,
 } from './aiService';
 
 export const AI_MODULE_ROUTES = [
@@ -22,18 +23,20 @@ export const AI_MODULE_ROUTES = [
 export default function AiRoutes() {
   const [language, setLanguage] = useState(() => loadStoredLanguage());
   const [backendStatus, setBackendStatus] = useState({
-    configured: false,
-    mode: 'demo',
-    provider: null,
+    ok: false,
+    anyLlmConfigured: false,
+    primaryProvider: 'qwen',
+    secondaryProvider: 'sarvam',
+    providers: { qwen: { configured: false }, sarvam: { configured: false } },
+    voice: { sttConfigured: false, ttsConfigured: false },
   });
-  const [activeMode, setActiveMode] = useState('demo');
+  const [lastProviderInfo, setLastProviderInfo] = useState(null);
 
   useEffect(() => {
     let mounted = true;
     fetchAiBackendStatus().then((status) => {
       if (!mounted) return;
       setBackendStatus(status);
-      setActiveMode(status.configured ? 'live' : 'demo');
     });
     return () => {
       mounted = false;
@@ -45,26 +48,52 @@ export default function AiRoutes() {
     saveStoredLanguage(nextCode);
   }
 
+  async function handleProviderSwitch(primaryProvider) {
+    try {
+      const updated = await updateAiProviderConfig({ primaryProvider });
+      setBackendStatus(updated);
+    } catch {
+      // Ignore if backend unreachable
+    }
+  }
+
   return (
     <AiLayout
       language={language}
       onLanguageChange={handleLanguageChange}
       backendStatus={backendStatus}
-      activeMode={activeMode}
+      onProviderSwitch={handleProviderSwitch}
+      lastProviderInfo={lastProviderInfo}
     >
       <Routes>
         <Route index element={<Navigate to="chat" replace />} />
         <Route
           path="chat"
-          element={<AiChatPage language={language} onModeDetected={setActiveMode} />}
+          element={
+            <AiChatPage
+              language={language}
+              backendStatus={backendStatus}
+              onProviderUsed={setLastProviderInfo}
+            />
+          }
         />
         <Route
           path="idea-analysis"
-          element={<IdeaAnalysisPage language={language} onModeDetected={setActiveMode} />}
+          element={
+            <IdeaAnalysisPage
+              language={language}
+              onProviderUsed={setLastProviderInfo}
+            />
+          }
         />
         <Route
           path="business-plan"
-          element={<BusinessPlanPage language={language} onModeDetected={setActiveMode} />}
+          element={
+            <BusinessPlanPage
+              language={language}
+              onProviderUsed={setLastProviderInfo}
+            />
+          }
         />
         <Route
           path="compliance"
@@ -72,7 +101,8 @@ export default function AiRoutes() {
             <ComplianceFundingPage
               section="compliance"
               language={language}
-              onModeDetected={setActiveMode}
+              backendStatus={backendStatus}
+              onProviderUsed={setLastProviderInfo}
             />
           }
         />
@@ -82,7 +112,8 @@ export default function AiRoutes() {
             <ComplianceFundingPage
               section="funding"
               language={language}
-              onModeDetected={setActiveMode}
+              backendStatus={backendStatus}
+              onProviderUsed={setLastProviderInfo}
             />
           }
         />

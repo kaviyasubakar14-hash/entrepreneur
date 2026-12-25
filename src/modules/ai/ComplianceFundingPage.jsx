@@ -11,63 +11,116 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Square,
 } from 'lucide-react';
 import {
-  GOVERNMENT_SCHEMES,
   GST_GUIDANCE,
   LICENCES_DATA,
   LOAN_PREP_STEPS,
   REGISTRATION_CHECKLIST,
 } from './aiContent';
 import {
+  fetchAllSchemesApi,
   loadJsonState,
-  requestAiGeneration,
+  recommendSchemesApi,
   saveJsonState,
-  startVoiceRecognition,
+  searchSchemesApi,
+  sendChatMessage,
+  startBrowserSpeechRecognition,
+  startSarvamAudioRecording,
 } from './aiService';
 import { FormattedText, TomorrowActionPlan } from './AiLayout';
 
 export default function ComplianceFundingPage({
   section = 'compliance',
   language,
-  onModeDetected,
+  backendStatus,
+  onProviderUsed,
 }) {
   const [checkedIds, setCheckedIds] = useState(() => loadJsonState('checklist', {}));
   const [schemeQuery, setSchemeQuery] = useState('');
-  const [stageFilter, setStageFilter] = useState('All');
+  const [ragSchemes, setRagSchemes] = useState([]);
+  const [ragMethod, setRagMethod] = useState('');
 
-  // Tailored AI Q&A helper
+  // Scheme Recommendation Questionnaire state
+  const savedRecs = loadJsonState('schemeRecommendations', null);
+  const [schemeForm, setSchemeForm] = useState({
+    businessType: '',
+    location: 'Tamil Nadu',
+    investment: '',
+    stage: 'New Idea / Not Started Yet',
+    registrationStatus: 'Not Registered Yet',
+    genderOrCategory: 'General / Women Entrepreneur',
+  });
+  const [recommended, setRecommended] = useState(savedRecs);
+  const [recLoading, setRecLoading] = useState(false);
+  const [recError, setRecError] = useState('');
+
+  // Tailored Compliance / Funding Q&A helper
   const [question, setQuestion] = useState('');
   const [businessContext, setBusinessContext] = useState('');
   const [aiReply, setAiReply] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [micActive, setMicActive] = useState(false);
-  const recognitionRef = useRef(null);
+  const recorderRef = useRef(null);
+
+  const sarvamSttReady = Boolean(backendStatus?.voice?.sttConfigured);
 
   useEffect(() => {
-    return () => recognitionRef.current?.stop?.();
+    return () => recorderRef.current?.stop?.();
   }, []);
 
-  function handleToggleMic() {
-    setError('');
-    if (micActive) {
-      recognitionRef.current?.stop?.();
-      setMicActive(false);
+  useEffect(() => {
+    if (section === 'funding') {
+      fetchAllSchemesApi()
+        .then((res) => {
+          if (Array.isArray(res?.schemes)) setRagSchemes(res.schemes);
+        })
+        .catch(() => {});
+    }
+  }, [section]);
+
+  async function handleSearchRag(e) {
+    e?.preventDefault?.();
+    try {
+      if (!schemeQuery.trim()) {
+        const all = await fetchAllSchemesApi();
+        setRagSchemes(all.schemes || []);
+        setRagMethod('');
+        return;
+      }
+      const res = await searchSchemesApi(schemeQuery.trim());
+      setRagSchemes(res.results || []);
+      setRagMethod(res.retrievalMethod || '');
+    } catch {
+      // Ignore transient errors
+    }
+  }
+
+  async function handleRecommendSchemes(e) {
+    e.preventDefault();
+    if (!schemeForm.businessType.trim()) {
+      setRecError('Please enter your business type (e.g., snacks making, tailoring, grocery).');
       return;
     }
-    setMicActive(true);
-    recognitionRef.current = startVoiceRecognition({
-      languageCode: language,
-      onInterimResult: (partial) => setQuestion(partial),
-      onResult: (finalText) => setQuestion(finalText),
-      onError: (msg) => {
-        setError(msg);
-        setMicActive(false);
-      },
-      onEnd: () => setMicActive(false),
-    });
+    setRecError('');
+    setRecLoading(true);
+    try {
+      const res = await recommendSchemesApi({ language, payload: schemeForm });
+      onProviderUsed?.({
+        providerUsed: res.providerUsed,
+        modelUsed: res.modelUsed,
+        fallbackUsed: res.fallbackUsed,
+      });
+      setRecommended(res);
+      saveJsonState('schemeRecommendations', res);
+    } catch (err) {
+      setRecError(err?.message || 'Could not generate scheme recommendations.');
+    } finally {
+      setRecLoading(false);
+    }
   }
 
   function toggleChecklist(id) {
@@ -80,16 +133,40 @@ export default function ComplianceFundingPage({
 
   const completedCount = REGISTRATION_CHECKLIST.filter((item) => checkedIds[item.id]).length;
 
-  const filteredSchemes = GOVERNMENT_SCHEMES.filter((s) => {
-    const matchesQuery =
-      !schemeQuery.trim() ||
-      `${s.name} ${s.sector} ${s.support} ${s.eligibility}`
-        .toLowerCase()
-        .includes(schemeQuery.toLowerCase());
-    const matchesStage =
-      stageFilter === 'All' || s.stage.toLowerCase().includes(stageFilter.toLowerCase());
-    return matchesQuery && matchesStage;
-  });
+  function handleToggleMic() {
+    setError('');
+    if (micActive) {
+      recorderRef.current?.stop?.();
+      if (!sarvamSttReady) setMicActive(false);
+      return;
+    }
+    setMicActive(true);
+    if (sarvamSttReady) {
+      recorderRef.current = startSarvamAudioRecording({
+        languageCode: language,
+        onTranscript: (stt) => {
+          setQuestion(stt.transcript);
+          setMicActive(false);
+        },
+        onError: (msg) => {
+          setError(msg);
+          setMicActive(false);
+        },
+      });
+      return;
+    }
+
+    recorderRef.current = startBrowserSpeechRecognition({
+      languageCode: language,
+      onInterimResult: (partial) => setQuestion(partial),
+      onResult: (finalText) => setQuestion(finalText),
+      onError: (msg) => {
+        setError(msg);
+        setMicActive(false);
+      },
+      onEnd: () => setMicActive(false),
+    });
+  }
 
   async function handleAskGuidance(e) {
     e.preventDefault();
@@ -97,17 +174,21 @@ export default function ComplianceFundingPage({
     setError('');
     setLoading(true);
     try {
-      const res = await requestAiGeneration({
-        task: 'compliance-guidance',
+      const res = await sendChatMessage({
         language,
-        payload: {
-          topic: section === 'funding' ? 'Government Schemes & Business Loans' : 'Business Registration, Licences & GST',
-          context: businessContext || 'First-time small business in India',
-          question: question.trim(),
-        },
+        message: `${section === 'funding' ? '[Schemes & Loans]' : '[Registration, Licences & GST]'} ${
+          businessContext ? `Business: ${businessContext}. ` : ''
+        }${question.trim()}`,
       });
-      onModeDetected?.(res.mode);
-      setAiReply({ ...res.data, isDemo: res.mode === 'demo' || res.data?.isDemo });
+      onProviderUsed?.({
+        providerUsed: res.providerUsed,
+        modelUsed: res.modelUsed,
+        fallbackUsed: res.fallbackUsed,
+      });
+      setAiReply({
+        ...res.data,
+        providerUsed: res.providerUsed,
+      });
     } catch (err) {
       setError(err?.message || 'Could not load AI guidance.');
     } finally {
@@ -117,33 +198,40 @@ export default function ComplianceFundingPage({
 
   return (
     <div className="space-y-6">
-      {/* Legal / Tax Disclaimer */}
-      <div className="flex items-start gap-3 rounded-2xl border border-[#789783]/45 bg-[#E8EFE9]/80 p-4 text-sm text-[#24332B]">
+      <div className="flex items-start gap-3 rounded-2xl border border-[#315C49]/25 bg-[#E8F3EC]/75 p-4 text-sm text-[#1E3529]">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#315C49]" />
         <div>
           <p className="font-semibold text-[#315C49]">
             Official Verification Required for Legal, Tax & Scheme Rules
           </p>
-          <p className="mt-0.5 text-xs leading-relaxed text-[#24332B]/85 sm:text-sm">
-            This guidance helps you prepare and ask the right questions. Legal registrations, GST thresholds, licence fees, and subsidy eligibility change periodically and vary by state — always confirm final requirements with official government portals or a qualified Chartered Accountant (CA) / legal professional.
+          <p className="mt-0.5 text-xs leading-relaxed text-[#1E3529]/85 sm:text-sm">
+            Lakshmi retrieves verified Indian & Tamil Nadu scheme details from the Udyora RAG knowledge base and never fabricates subsidy caps, deadlines, or links. Always confirm final requirements on official government portals, your local District Industries Centre (DIC), or with a qualified CA.
           </p>
         </div>
       </div>
 
       {section === 'compliance' ? (
         <div className="grid gap-6 lg:grid-cols-2">
-          {/* Registration Checklist */}
-          <section className="rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex items-center justify-between gap-2">
+          <section className="rounded-2xl border border-[#315C49]/15 bg-white p-5 shadow-sm">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <ClipboardCheck className="h-5 w-5 text-[#315C49]" />
-                <h2 className="text-base font-semibold text-[#24332B]">
+                <h2 className="text-base font-semibold text-[#1E3529]">
                   Business Registration Checklist
                 </h2>
               </div>
-              <span className="rounded-full bg-[#E8EFE9] px-2.5 py-0.5 text-xs font-semibold text-[#315C49]">
+              <span className="rounded-full bg-[#E8F3EC] px-2.5 py-0.5 text-xs font-semibold text-[#315C49]">
                 {completedCount}/{REGISTRATION_CHECKLIST.length} done
               </span>
+            </div>
+
+            <div className="mb-4 h-2 w-full overflow-hidden rounded-full bg-[#E8F3EC]">
+              <div
+                className="h-full rounded-full bg-[#315C49] transition-all duration-300"
+                style={{
+                  width: `${Math.round((completedCount / REGISTRATION_CHECKLIST.length) * 100)}%`,
+                }}
+              />
             </div>
 
             <div className="space-y-3">
@@ -154,8 +242,8 @@ export default function ComplianceFundingPage({
                     key={item.id}
                     className={`rounded-xl border p-3.5 transition ${
                       checked
-                        ? 'border-[#315C49]/40 bg-[#E8EFE9]/55'
-                        : 'border-[#789783]/25 bg-[#F4FAF6]'
+                        ? 'border-[#315C49]/40 bg-[#E8F3EC]/65'
+                        : 'border-[#315C49]/20 bg-[#F4FAF6]'
                     }`}
                   >
                     <button
@@ -166,20 +254,20 @@ export default function ComplianceFundingPage({
                       {checked ? (
                         <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#315C49]" />
                       ) : (
-                        <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#789783]" />
+                        <Square className="mt-0.5 h-4 w-4 shrink-0 text-[#315C49]/60" />
                       )}
                       <div>
                         <p
                           className={`text-sm font-medium ${
-                            checked ? 'text-[#315C49] line-through' : 'text-[#24332B]'
+                            checked ? 'text-[#315C49] line-through' : 'text-[#1E3529]'
                           }`}
                         >
                           {item.title}
                         </p>
-                        <p className="mt-1 text-xs leading-relaxed text-[#24332B]/75">
+                        <p className="mt-1 text-xs leading-relaxed text-[#1E3529]/75">
                           {item.detail}
                         </p>
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#24332B]/65">
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-[#1E3529]/65">
                           <span className="rounded bg-white px-2 py-0.5 font-medium text-[#315C49]">
                             {item.requiredFor}
                           </span>
@@ -206,27 +294,26 @@ export default function ComplianceFundingPage({
             </div>
           </section>
 
-          {/* Licences & GST Guidance */}
           <div className="space-y-6">
-            <section className="rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
-              <h2 className="mb-3 text-base font-semibold text-[#24332B]">
+            <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
+              <h2 className="mb-3 text-base font-semibold text-[#1E3529]">
                 Common Licences Information
               </h2>
               <div className="space-y-3">
                 {LICENCES_DATA.map((lic) => (
                   <div
                     key={lic.name}
-                    className="rounded-xl border border-[#789783]/20 bg-[#F4FAF6] p-3.5"
+                    className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-[#315C49]">{lic.name}</h3>
-                      <span className="text-[11px] text-[#24332B]/65">
+                      <span className="text-[11px] text-[#1E3529]/65">
                         Last checked: {lic.lastUpdated}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs font-medium text-[#24332B]/75">{lic.authority}</p>
-                    <p className="mt-1.5 text-xs text-[#24332B]">{lic.whenNeeded}</p>
-                    <p className="mt-1 text-xs text-[#24332B]/75">{lic.costNote}</p>
+                    <p className="mt-0.5 text-xs font-medium text-[#1E3529]/75">{lic.authority}</p>
+                    <p className="mt-1.5 text-xs text-[#1E3529]">{lic.whenNeeded}</p>
+                    <p className="mt-1 text-xs text-[#1E3529]/75">{lic.costNote}</p>
                     <a
                       href={lic.sourceUrl}
                       target="_blank"
@@ -241,9 +328,9 @@ export default function ComplianceFundingPage({
               </div>
             </section>
 
-            <section className="rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
+            <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-[#24332B]">GST Guidance</h2>
+                <h2 className="text-base font-semibold text-[#1E3529]">GST Guidance</h2>
                 <a
                   href="https://www.gst.gov.in/"
                   target="_blank"
@@ -258,10 +345,10 @@ export default function ComplianceFundingPage({
                 {GST_GUIDANCE.map((block) => (
                   <div
                     key={block.heading}
-                    className="rounded-xl border border-[#789783]/20 bg-[#F4FAF6] p-3.5"
+                    className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-3.5"
                   >
                     <h3 className="text-sm font-semibold text-[#315C49]">{block.heading}</h3>
-                    <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-[#24332B]">
+                    <ul className="mt-1.5 space-y-1 text-xs leading-relaxed text-[#1E3529]">
                       {block.points.map((pt, i) => (
                         <li key={i}>• {pt}</li>
                       ))}
@@ -273,145 +360,369 @@ export default function ComplianceFundingPage({
           </div>
         </div>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
-          {/* Government Scheme Discovery */}
-          <section className="rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-6">
+          {/* Personalized RAG Scheme Recommender */}
+          <div className="grid gap-6 lg:grid-cols-[380px_1fr]">
+            <form
+              onSubmit={handleRecommendSchemes}
+              className="h-fit space-y-3.5 rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs"
+            >
               <div className="flex items-center gap-2">
-                <Landmark className="h-5 w-5 text-[#315C49]" />
-                <h2 className="text-base font-semibold text-[#24332B]">
-                  Government Scheme Discovery
+                <Sparkles className="h-5 w-5 text-[#315C49]" />
+                <h2 className="text-base font-semibold text-[#1E3529]">
+                  Find Matching TN & Central Schemes
                 </h2>
               </div>
-              <a
-                href="https://www.jansamarth.in/"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
-              >
-                <span>JanSamarth National Portal</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
+              <p className="text-xs text-[#1E3529]/70">
+                Tell Lakshmi your business details to get grounded recommendations from verified PMEGP, MUDRA, Stand-Up India, NEEDS, UYEGP, Udyam, and FSSAI docs.
+              </p>
 
-            <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#789783]" />
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1E3529]">
+                  Business Type *
+                </label>
                 <input
                   type="text"
-                  value={schemeQuery}
-                  onChange={(e) => setSchemeQuery(e.target.value)}
-                  placeholder="Search schemes (e.g., MUDRA, food, artisan, collateral)..."
-                  className="w-full rounded-xl border border-[#789783]/40 bg-[#F4FAF6] py-2 pr-3 pl-9 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                  required
+                  value={schemeForm.businessType}
+                  onChange={(e) =>
+                    setSchemeForm((p) => ({ ...p, businessType: e.target.value }))
+                  }
+                  placeholder="e.g., Homemade snacks, tailoring, dairy"
+                  className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
                 />
               </div>
-              <select
-                value={stageFilter}
-                onChange={(e) => setStageFilter(e.target.value)}
-                className="rounded-xl border border-[#789783]/40 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:outline-none"
-              >
-                <option value="All">All Stages</option>
-                <option value="New">New Enterprise</option>
-                <option value="Early">Early / Growing</option>
-                <option value="Artisan">Artisans</option>
-              </select>
-            </div>
 
-            <div className="space-y-3">
-              {filteredSchemes.length === 0 ? (
-                <p className="rounded-xl bg-[#F4FAF6] p-4 text-sm text-[#24332B]/70">
-                  No matching schemes found for that filter. Clear the search box to view all schemes.
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#1E3529]">Location</label>
+                  <input
+                    type="text"
+                    value={schemeForm.location}
+                    onChange={(e) => setSchemeForm((p) => ({ ...p, location: e.target.value }))}
+                    placeholder="e.g., Madurai, TN"
+                    className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#1E3529]">
+                    Est. Investment
+                  </label>
+                  <input
+                    type="text"
+                    value={schemeForm.investment}
+                    onChange={(e) =>
+                      setSchemeForm((p) => ({ ...p, investment: e.target.value }))
+                    }
+                    placeholder="e.g., ₹2,00,000"
+                    className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1E3529]">
+                  Business Stage
+                </label>
+                <select
+                  value={schemeForm.stage}
+                  onChange={(e) => setSchemeForm((p) => ({ ...p, stage: e.target.value }))}
+                  className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                >
+                  <option>New Idea / Not Started Yet</option>
+                  <option>Home-Based Early Sales</option>
+                  <option>Existing Micro Business (Expanding)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1E3529]">
+                  Registration Status
+                </label>
+                <select
+                  value={schemeForm.registrationStatus}
+                  onChange={(e) =>
+                    setSchemeForm((p) => ({ ...p, registrationStatus: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                >
+                  <option>Not Registered Yet</option>
+                  <option>Have Udyam Registration</option>
+                  <option>Have Udyam + FSSAI / Trade Licence</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#1E3529]">
+                  Applicant Profile
+                </label>
+                <select
+                  value={schemeForm.genderOrCategory}
+                  onChange={(e) =>
+                    setSchemeForm((p) => ({ ...p, genderOrCategory: e.target.value }))
+                  }
+                  className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                >
+                  <option>General / Women Entrepreneur</option>
+                  <option>First-Generation Graduate / Youth (TN)</option>
+                  <option>SC / ST Entrepreneur</option>
+                  <option>Women SHG Member</option>
+                </select>
+              </div>
+
+              {recError && (
+                <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                  {recError}
                 </p>
-              ) : (
-                filteredSchemes.map((scheme) => (
-                  <div
-                    key={scheme.id}
-                    className="rounded-xl border border-[#789783]/25 bg-[#F4FAF6] p-4"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[#315C49]">{scheme.name}</h3>
-                        <p className="text-xs text-[#24332B]/70">
-                          {scheme.sector} • {scheme.stage}
+              )}
+
+              <button
+                type="submit"
+                disabled={recLoading}
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#315C49] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#254738] disabled:opacity-50"
+              >
+                {recLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Matching Verified Schemes...</span>
+                  </>
+                ) : (
+                  <>
+                    <Landmark className="h-4 w-4" />
+                    <span>Recommend Suitable Schemes</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {/* AI Recommended Scheme Cards */}
+            <section className="space-y-4">
+              {recommended?.data?.schemes?.length > 0 ? (
+                <div className="space-y-4 rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#315C49]/15 pb-3">
+                    <h2 className="text-base font-semibold text-[#1E3529]">
+                      Recommended Government Schemes
+                    </h2>
+                    <span className="rounded-full bg-[#E8F3EC] px-2.5 py-0.5 text-[11px] font-medium text-[#315C49]">
+                      {recommended.retrievalMethod || 'RAG Grounded'}
+                    </span>
+                  </div>
+
+                  {recommended.data.schemes.map((s, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] p-4"
+                    >
+                      <h3 className="text-sm font-bold text-[#315C49]">{s.scheme_name}</h3>
+                      {s.why_suitable && (
+                        <p className="mt-1 text-xs text-[#1E3529]">
+                          <strong>Why it fits:</strong> {s.why_suitable}
                         </p>
-                      </div>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#24332B]/70">
-                        Verified: {scheme.lastUpdated}
-                      </span>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[#24332B]">
-                      <strong>Support:</strong> {scheme.support}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#24332B]/85">
-                      <strong>Eligibility:</strong> {scheme.eligibility}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap gap-3">
-                      <a
-                        href={scheme.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
-                      >
-                        <span>Official Scheme Info</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
-                      {scheme.portalUrl !== scheme.sourceUrl && (
+                      )}
+                      <p className="mt-1.5 text-xs text-[#1E3529]/90">
+                        <strong>Eligibility:</strong> {s.eligibility}
+                      </p>
+                      <p className="mt-1 text-xs text-[#1E3529]/90">
+                        <strong>Benefits:</strong> {s.benefits}
+                      </p>
+                      {s.required_documents?.length > 0 && (
+                        <p className="mt-1.5 text-xs text-[#1E3529]/85">
+                          <strong>Documents:</strong> {s.required_documents.join(', ')}
+                        </p>
+                      )}
+                      {s.application_steps?.length > 0 && (
+                        <div className="mt-2">
+                          <p className="text-xs font-semibold text-[#315C49]">Application Steps:</p>
+                          <ol className="mt-1 space-y-0.5 text-xs text-[#1E3529]/85">
+                            {s.application_steps.map((step, i) => (
+                              <li key={i}>
+                                {i + 1}. {step}
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+                      {s.verification_note && (
+                        <p className="mt-2 rounded bg-white px-2.5 py-1.5 text-[11px] text-[#1E3529]/80">
+                          <strong>Official Verification:</strong> {s.verification_note}
+                        </p>
+                      )}
+                      {s.official_source && (
                         <a
-                          href={scheme.portalUrl}
+                          href={s.official_source}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
+                          className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
                         >
-                          <span>Apply Portal</span>
+                          <span>Official Application Link</span>
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
+                  ))}
 
-          {/* Loan Application Preparation */}
-          <section className="h-fit rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
-            <h2 className="mb-1 text-base font-semibold text-[#24332B]">
-              Loan Application Preparation
-            </h2>
-            <p className="mb-4 text-xs text-[#24332B]/70">
-              Complete these 4 preparation steps before visiting a bank or applying on JanSamarth.
-            </p>
-            <div className="space-y-3">
-              {LOAN_PREP_STEPS.map((item) => (
-                <div
-                  key={item.step}
-                  className="rounded-xl border border-[#789783]/20 bg-[#F4FAF6] p-3.5"
-                >
-                  <h3 className="text-sm font-semibold text-[#315C49]">{item.step}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#24332B]/85">{item.detail}</p>
+                  <TomorrowActionPlan
+                    actions={recommended.data.tomorrow_actions}
+                    language={language}
+                  />
                 </div>
-              ))}
-            </div>
-          </section>
+              ) : recommended?.data?.missingVerificationMessage ? (
+                <div className="rounded-2xl border border-[#315C49]/25 bg-[#F4FAF6] p-5 text-sm text-[#1E3529]">
+                  {recommended.data.missingVerificationMessage}
+                </div>
+              ) : (
+                <div className="flex min-h-[240px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#315C49]/35 bg-[#F4FAF6]/50 p-6 text-center">
+                  <Landmark className="mb-2 h-8 w-8 text-[#315C49]" />
+                  <p className="text-sm font-semibold text-[#1E3529]">
+                    Fill in your business profile on the left for personalized scheme matches
+                  </p>
+                  <p className="mt-1 text-xs text-[#1E3529]/70">
+                    Or browse and search the verified Tamil Nadu & Central RAG database below.
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
+
+          {/* Direct RAG Knowledge Base Explorer + Loan Prep */}
+          <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+            <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Landmark className="h-5 w-5 text-[#315C49]" />
+                  <h2 className="text-base font-semibold text-[#1E3529]">
+                    Verified TN & Central Scheme Knowledge Base (RAG)
+                  </h2>
+                </div>
+                {ragMethod && (
+                  <span className="rounded-full bg-[#E8F3EC] px-2.5 py-0.5 text-[11px] font-medium text-[#315C49]">
+                    {ragMethod}
+                  </span>
+                )}
+              </div>
+
+              <form onSubmit={handleSearchRag} className="mb-4 flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[#315C49]/70" />
+                  <input
+                    type="text"
+                    value={schemeQuery}
+                    onChange={(e) => setSchemeQuery(e.target.value)}
+                    placeholder="Search in Tamil, Tanglish, or English (e.g., உணவு கடன், NEEDS, MUDRA, women)..."
+                    className="w-full rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] py-2 pr-3 pl-9 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#315C49] px-4 py-2 text-sm font-medium text-white hover:bg-[#254738]"
+                >
+                  Search
+                </button>
+              </form>
+
+              <div className="space-y-3">
+                {ragSchemes.length === 0 ? (
+                  <p className="rounded-xl bg-[#F4FAF6] p-4 text-sm text-[#1E3529]/70">
+                    No matching verified scheme found in the knowledge base. Check{' '}
+                    <a
+                      href="https://www.msmeonline.tn.gov.in/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-[#315C49] underline"
+                    >
+                      msmeonline.tn.gov.in
+                    </a>{' '}
+                    or{' '}
+                    <a
+                      href="https://www.jansamarth.in/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-medium text-[#315C49] underline"
+                    >
+                      jansamarth.in
+                    </a>
+                    .
+                  </p>
+                ) : (
+                  ragSchemes.map((scheme) => (
+                    <div
+                      key={scheme.id}
+                      className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-semibold text-[#315C49]">
+                            {scheme.scheme_name}
+                          </h3>
+                          <p className="text-xs text-[#1E3529]/70">{scheme.jurisdiction}</p>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#1E3529]/70">
+                          Verified: {scheme.last_verified}
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-[#1E3529]">
+                        <strong>Benefits:</strong> {scheme.benefits}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#1E3529]/85">
+                        <strong>Eligibility:</strong> {scheme.eligibility}
+                      </p>
+                      <a
+                        href={scheme.official_source}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
+                      >
+                        <span>Official Portal</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section className="h-fit rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
+              <h2 className="mb-1 text-base font-semibold text-[#1E3529]">
+                Loan Application Preparation
+              </h2>
+              <p className="mb-4 text-xs text-[#1E3529]/70">
+                Complete these 4 steps before visiting your bank branch or DIC office.
+              </p>
+              <div className="space-y-3">
+                {LOAN_PREP_STEPS.map((item) => (
+                  <div
+                    key={item.step}
+                    className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-3.5"
+                  >
+                    <h3 className="text-sm font-semibold text-[#315C49]">{item.step}</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[#1E3529]/85">{item.detail}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
         </div>
       )}
 
-      {/* Ask AI Co-Founder Tailored Compliance / Funding Question */}
-      <section className="rounded-2xl border border-[#789783]/25 bg-white p-5 shadow-xs">
-        <h2 className="text-base font-semibold text-[#24332B]">
-          Ask AI Co-Founder about{' '}
-          {section === 'funding' ? 'Funding & Schemes' : 'Registrations, Licences & GST'}
+      {/* Ask Lakshmi Tailored Question */}
+      <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
+        <h2 className="text-base font-semibold text-[#1E3529]">
+          Ask Lakshmi about{' '}
+          {section === 'funding' ? 'TN & Central Schemes' : 'Registrations, Licences & GST'}
         </h2>
-        <p className="mt-0.5 text-xs text-[#24332B]/70">
-          Get personalized preparation guidance in your selected language, ending with tomorrow’s actions.
+        <p className="mt-0.5 text-xs text-[#1E3529]/70">
+          Ask in Tamil, Tanglish, or English by typing or using the Mic.
         </p>
 
-        <form onSubmit={handleAskGuidance} className="mt-3 grid gap-3 sm:grid-cols-[220px_1fr_auto_auto]">
+        <form
+          onSubmit={handleAskGuidance}
+          className="mt-3 grid gap-3 sm:grid-cols-[220px_1fr_auto_auto]"
+        >
           <input
             type="text"
             value={businessContext}
             onChange={(e) => setBusinessContext(e.target.value)}
-            placeholder="Your business (e.g., Home bakery, Pune)"
+            placeholder="Your business (e.g., Snacks unit, Erode)"
             className="rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
           />
           <input
@@ -420,8 +731,8 @@ export default function ComplianceFundingPage({
             onChange={(e) => setQuestion(e.target.value)}
             placeholder={
               section === 'funding'
-                ? 'e.g., Can I apply for a ₹2 lakh MUDRA loan as a first-time founder?'
-                : 'e.g., Do I need FSSAI and GST for a small homemade pickle business?'
+                ? 'e.g., எனக்கு NEEDS அல்லது MUDRA கடன் கிடைக்குமா?'
+                : 'e.g., வீட்டிலேயே snacks business பண்ண FSSAI registration வேண்டுமா?'
             }
             className="rounded-xl border border-[#315C49]/30 bg-[#F4FAF6] px-3 py-2 text-sm focus:border-[#315C49] focus:bg-white focus:outline-none"
           />
@@ -436,7 +747,7 @@ export default function ComplianceFundingPage({
             } disabled:opacity-50`}
           >
             {micActive ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-            <span>{micActive ? 'Listening...' : 'Mic'}</span>
+            <span>{micActive ? 'Stop' : 'Mic'}</span>
           </button>
           <button
             type="submit"
@@ -444,7 +755,7 @@ export default function ComplianceFundingPage({
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#315C49] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#254738] disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            <span>Ask AI</span>
+            <span>Ask Lakshmi</span>
           </button>
         </form>
 
@@ -456,9 +767,9 @@ export default function ComplianceFundingPage({
         )}
 
         {aiReply && (
-          <div className="mt-4 rounded-xl border border-[#789783]/25 bg-[#F4FAF6] p-4">
+          <div className="mt-4 rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] p-4">
             <div className="mb-2 text-xs font-semibold text-[#315C49]">
-              AI Guidance {aiReply.isDemo ? '• Demo Sample' : ''}
+              Lakshmi Guidance {aiReply.providerUsed ? `• ${aiReply.providerUsed.toUpperCase()}` : ''}
             </div>
             <FormattedText text={aiReply.answer} />
             <TomorrowActionPlan actions={aiReply.tomorrowActions} language={language} />
