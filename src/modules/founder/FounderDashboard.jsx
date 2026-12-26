@@ -1,41 +1,4237 @@
-import React, { useState } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import {
+  AlertTriangle,
+  ArrowDownLeft,
   ArrowLeftRight,
+  ArrowRight,
+  ArrowUpRight,
   Building2,
   CheckCircle2,
-  Globe,
+  ClipboardCheck,
+  ExternalLink,
+  IndianRupee,
+  Landmark,
   LayoutDashboard,
+  MapPin,
   Menu,
   Package,
+  Pencil,
+  Phone,
+  Plus,
   Receipt,
+  RefreshCw,
+  Save,
+  Search,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   TrendingUp,
   Users,
+  Wallet,
   X
 } from 'lucide-react';
-import { FounderProvider, useFounder } from './FounderContext.jsx';
-import { LANGUAGES } from './founderI18n.js';
-import { FounderOverview, BusinessProfile } from './FounderOverviewAndProfile.jsx';
-import { InventoryManagement, StockMovement } from './InventoryAndStock.jsx';
-import { SalesManagement, ExpenseManagement } from './SalesAndExpenses.jsx';
-import { ProfitAnalytics, CustomerRecords } from './AnalyticsAndCustomers.jsx';
-import udyoraIcon from './udyora-icon.png';
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis
+} from 'recharts';
+import { useLanguage } from '../../context/LanguageContext.jsx';
+import { useApp } from '../../store.jsx';
+import { GOVERNMENT_SCHEMES, LICENCES_DATA, REGISTRATION_CHECKLIST } from '../ai/aiContent.js';
+import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
 
-const NAV_ITEMS = [
-  { path: 'dashboard', fullPath: '/founder/dashboard', labelKey: 'nav.overview', icon: LayoutDashboard },
-  { path: 'business', fullPath: '/founder/business', labelKey: 'nav.business', icon: Building2 },
-  { path: 'inventory', fullPath: '/founder/inventory', labelKey: 'nav.inventory', icon: Package },
-  { path: 'stock', fullPath: '/founder/stock', labelKey: 'nav.stock', icon: ArrowLeftRight },
-  { path: 'sales', fullPath: '/founder/sales', labelKey: 'nav.sales', icon: ShoppingBag },
-  { path: 'expenses', fullPath: '/founder/expenses', labelKey: 'nav.expenses', icon: Receipt },
-  { path: 'analytics', fullPath: '/founder/analytics', labelKey: 'nav.analytics', icon: TrendingUp },
-  { path: 'customers', fullPath: '/founder/customers', labelKey: 'nav.customers', icon: Users }
+const udyoraIcon = '/favicon.png';
+
+// --- Founder Data Constants & Storage Helpers ---
+
+// Centralized constants, empty initial state, and localStorage helpers for the Udyora Founder Module.
+// Built to work for any entrepreneur or small business (retail, handmade, food, services, B2B, digital, etc.).
+// NOTE: All data is persisted locally in the browser via localStorage.
+// No backend or MySQL database is connected in this module.
+
+export const STORAGE_KEYS = {
+  business: 'udyora_founder_business_v3',
+  products: 'udyora_founder_products_v3',
+  movements: 'udyora_founder_stock_movements_v3',
+  sales: 'udyora_founder_sales_v3',
+  expenses: 'udyora_founder_expenses_v3',
+  customers: 'udyora_founder_customers_v3',
+  workspace: 'udyora_founder_workspace_v1'
+};
+
+export const COLORS = {
+  primary: '#315C49',
+  secondary: '#789783',
+  softGreen: '#E8EFE9',
+  background: '#F7F8F5',
+  white: '#FFFFFF',
+  text: '#24332B',
+  border: '#DCE4DD'
+};
+
+export const BUSINESS_CATEGORIES = [
+  'Retail & E-Commerce',
+  'Food & Beverages',
+  'Apparel & Textiles',
+  'Beauty & Wellness',
+  'Handmade & Crafts',
+  'Home & Living',
+  'Electronics & Gadgets',
+  'Agriculture & Produce',
+  'Health & Fitness',
+  'Education & Training',
+  'Digital Products & Software',
+  'Manufacturing & Wholesale',
+  'Services & Consulting',
+  'Other'
+];
+
+export const BUSINESS_STAGES = [
+  'Idea / Pre-Launch',
+  'Early Stage (0–1 yr)',
+  'Growing (1–3 yrs)',
+  'Established (3+ yrs)'
+];
+
+export const PRODUCT_CATEGORIES = [
+  'Apparel & Fashion',
+  'Accessories',
+  'Home & Living',
+  'Beauty & Wellness',
+  'Food & Beverage',
+  'Handmade & Crafts',
+  'Electronics & Gadgets',
+  'Stationery & Supplies',
+  'Gift Sets',
+  'Raw Materials',
+  'Digital / Services',
+  'Other'
+];
+
+export const EXPENSE_CATEGORIES = [
+  'Inventory & Raw Materials',
+  'Packaging & Supplies',
+  'Logistics & Delivery',
+  'Marketing & Ads',
+  'Rent & Utilities',
+  'Staff & Wages',
+  'Software & Tools',
+  'Equipment & Maintenance',
+  'Other'
+];
+
+export function generateId(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function getFounderStorageKey(key, userId) {
+  return `${key}_${encodeURIComponent(userId || 'anonymous')}`;
+}
+
+export function toLocalISODate(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function daysAgoISO(daysAgo) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return toLocalISODate(d);
+}
+
+export function todayISO() {
+  return toLocalISODate(new Date());
+}
+
+export function formatCurrency(value) {
+  const num = Number(value) || 0;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0
+  }).format(num);
+}
+
+export function formatDate(dateStr) {
+  if (!dateStr) return '—';
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+}
+
+export function loadFromStorage(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveToStorage(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore quota / private browsing errors gracefully
+  }
+}
+
+export function createEmptyData() {
+  return {
+    business: {
+      name: '',
+      category: BUSINESS_CATEGORIES[0],
+      description: '',
+      stage: BUSINESS_STAGES[0],
+      productsAndServices: '',
+      location: ''
+    },
+    products: [],
+    movements: [],
+    sales: [],
+    expenses: [],
+    customers: []
+  };
+}
+
+// --- Founder Analytics Engine ---
+
+const ENGLISH_COPY = {
+  healthGrowing: 'Growing',
+  healthStable: 'Stable',
+  healthAttention: 'Needs attention',
+  healthNoActivity: 'No activity yet',
+  insightLowStock: '{name} is at {quantity} units, at or below its minimum stock level.',
+  insightLoss: 'Recorded expenses are higher than sales. Review spending before adding new costs.',
+  insightExpenses: 'Expenses rose {percent}% this week compared with the previous week.',
+  insightBestSeller: '{name} is your best seller with {quantity} units sold.',
+  insightSlowMoving: '{name} has stock but no recorded sales in the last 30 days.',
+  insightDeclining: 'Sales of {name} fell from {previous} to {current} units over the last two weeks.',
+  insightRepeatCustomer: '{count} customers have purchased more than once.',
+  insightGrowth: 'Sales are up {percent}% compared with the previous 30 days.',
+  insightCostMissing: 'Add product costs to see product profit and margin comparisons.',
+  taskRestock: 'Review stock and restock {name}.',
+  taskExpenses: 'Review this week’s expense entries and identify one cost to reduce.',
+  taskSales: 'Contact recent customers and share your best-selling product.',
+  taskProfile: 'Complete your business profile and registration checklist.',
+  salesRecommendation: 'Promote {name}, your best-selling product, to recent customers.',
+  costRecommendation: 'Review the largest expense category and compare supplier prices.',
+  priorityAction: 'Check low-stock products before accepting new orders.',
+  noWarnings: 'No urgent risks are visible in the records entered so far.',
+  riskLoss: 'Recorded expenses exceed recorded sales for the selected day.',
+  riskLowStock: '{count} product(s) are at or below their minimum stock level.',
+  riskExpense: 'Expenses increased compared with the previous day.',
+  noProduct: 'No product sales recorded',
+  noCustomer: 'No customer-linked transactions recorded'
+};
+
+function interpolate(template, values = {}) {
+  return Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, String(value)),
+    template
+  );
+}
+
+function copyText(copy, key, values) {
+  return interpolate(copy?.[key] || ENGLISH_COPY[key] || key, values);
+}
+
+function amount(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+}
+
+export function getDateInTimeZone(date = new Date(), timeZone = 'Asia/Kolkata') {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+export function shiftISODate(date, days) {
+  const [year, month, day] = date.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+function getRecordDate(record) {
+  if (typeof record.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(record.date)) {
+    return record.date;
+  }
+  if (record.createdAt) {
+    const parsed = new Date(record.createdAt);
+    if (!Number.isNaN(parsed.getTime())) return getDateInTimeZone(parsed);
+  }
+  return '';
+}
+
+function sumBy(items, selector) {
+  return items.reduce((total, item) => total + amount(selector(item)), 0);
+}
+
+function percentChange(current, previous) {
+  if (previous === 0) return current > 0 ? null : 0;
+  return ((current - previous) / previous) * 100;
+}
+
+function statusCounts(orders) {
+  const counts = { received: orders.length, accepted: 0, rejected: 0, pending: 0, completed: 0 };
+  orders.forEach((order) => {
+    const status = String(order.status || '').toLowerCase();
+    if (status === 'accepted') counts.accepted += 1;
+    else if (status === 'declined' || status === 'rejected') counts.rejected += 1;
+    else if (status === 'completed') counts.completed += 1;
+    else if (status === 'requested' || status === 'pending') counts.pending += 1;
+  });
+  return counts;
+}
+
+export function getProductPerformance(products = [], sales = [], today = getDateInTimeZone()) {
+  return products.map((product) => {
+    const matchingSales = sales.filter((sale) => sale.productId === product.id);
+    const last7Start = shiftISODate(today, -6);
+    const previous7Start = shiftISODate(today, -13);
+    const currentUnits = sumBy(
+      matchingSales.filter((sale) => sale.date >= last7Start && sale.date <= today),
+      (sale) => sale.quantity
+    );
+    const previousUnits = sumBy(
+      matchingSales.filter((sale) => sale.date >= previous7Start && sale.date < last7Start),
+      (sale) => sale.quantity
+    );
+    const quantitySold = sumBy(matchingSales, (sale) => sale.quantity);
+    const revenue = sumBy(matchingSales, (sale) => sale.total);
+    const hasCost = product.costPrice !== undefined && product.costPrice !== null &&
+      product.costPrice !== '' && Number.isFinite(Number(product.costPrice));
+    const costPrice = hasCost ? Math.max(0, amount(product.costPrice)) : null;
+    const profit = hasCost
+      ? sumBy(matchingSales, (sale) => amount(sale.total) - amount(sale.quantity) * costPrice)
+      : null;
+    const marginPercent = hasCost && amount(product.sellingPrice) > 0
+      ? ((amount(product.sellingPrice) - costPrice) / amount(product.sellingPrice)) * 100
+      : null;
+
+    return {
+      ...product,
+      quantitySold,
+      revenue,
+      profit,
+      marginPercent,
+      currentUnits,
+      previousUnits,
+      lastSoldDate: matchingSales.reduce(
+        (latest, sale) => (sale.date > latest ? sale.date : latest),
+        ''
+      )
+    };
+  });
+}
+
+export function analyzeFounderData({
+  business = {},
+  products = [],
+  sales = [],
+  expenses = [],
+  customers = [],
+  workspace = {},
+  today = getDateInTimeZone(),
+  copy
+}) {
+  const current30Start = shiftISODate(today, -29);
+  const previous30Start = shiftISODate(today, -59);
+  const previous30End = shiftISODate(today, -30);
+  const current7Start = shiftISODate(today, -6);
+  const previous7Start = shiftISODate(today, -13);
+
+  const current30Sales = sales.filter((sale) => sale.date >= current30Start && sale.date <= today);
+  const previous30Sales = sales.filter(
+    (sale) => sale.date >= previous30Start && sale.date <= previous30End
+  );
+  const current30Revenue = sumBy(current30Sales, (sale) => sale.total);
+  const previous30Revenue = sumBy(previous30Sales, (sale) => sale.total);
+  const growthPercent = percentChange(current30Revenue, previous30Revenue);
+  const totalSales = sumBy(sales, (sale) => sale.total);
+  const totalExpenses = sumBy(expenses, (expense) => expense.amount);
+  const netProfit = totalSales - totalExpenses;
+  const current7Expenses = sumBy(
+    expenses.filter((expense) => expense.date >= current7Start && expense.date <= today),
+    (expense) => expense.amount
+  );
+  const previous7Expenses = sumBy(
+    expenses.filter((expense) => expense.date >= previous7Start && expense.date < current7Start),
+    (expense) => expense.amount
+  );
+  const expenseGrowthPercent = percentChange(current7Expenses, previous7Expenses);
+  const productPerformance = getProductPerformance(products, sales, today);
+  const lowStockProducts = products.filter(
+    (product) => amount(product.quantity) <= amount(product.minStockLevel)
+  );
+  const bestSeller = [...productPerformance]
+    .filter((product) => product.quantitySold > 0)
+    .sort((left, right) => right.quantitySold - left.quantitySold)[0] || null;
+  const slowMovingProducts = productPerformance.filter(
+    (product) => amount(product.quantity) > 0 &&
+      (!product.lastSoldDate || product.lastSoldDate < shiftISODate(today, -29))
+  );
+  const decliningProducts = productPerformance.filter(
+    (product) => product.previousUnits > 0 && product.currentUnits < product.previousUnits
+  );
+  const highMarginProducts = productPerformance
+    .filter((product) => product.marginPercent !== null)
+    .sort((left, right) => right.marginPercent - left.marginPercent);
+  const customerPurchases = new Map();
+  sales.forEach((sale) => {
+    if (sale.customerId) {
+      customerPurchases.set(
+        sale.customerId,
+        (customerPurchases.get(sale.customerId) || 0) + 1
+      );
+    }
+  });
+  const repeatCustomers = [...customerPurchases.values()].filter((count) => count > 1).length;
+  const orders = workspace.distributorOrders || [];
+  const pendingOrders = orders.filter(
+    (order) => ['requested', 'pending'].includes(String(order.status || '').toLowerCase())
+  );
+  const hasActivity = sales.length > 0 || expenses.length > 0;
+  const health = !hasActivity
+    ? copy?.healthNoActivity || ENGLISH_COPY.healthNoActivity
+    : netProfit < 0 || lowStockProducts.length > 0
+      ? copy?.healthAttention || ENGLISH_COPY.healthAttention
+      : growthPercent !== null && growthPercent > 5
+        ? copy?.healthGrowing || ENGLISH_COPY.healthGrowing
+        : copy?.healthStable || ENGLISH_COPY.healthStable;
+
+  const insights = [];
+  lowStockProducts.slice(0, 3).forEach((product) => {
+    insights.push({
+      id: `stock-${product.id}`,
+      kind: 'warning',
+      text: copyText(copy, 'insightLowStock', {
+        name: product.name,
+        quantity: amount(product.quantity)
+      })
+    });
+  });
+  if (netProfit < 0) {
+    insights.push({ id: 'loss', kind: 'warning', text: copyText(copy, 'insightLoss') });
+  }
+  if (current7Expenses > previous7Expenses && current7Expenses > 0) {
+    const change = expenseGrowthPercent === null ? null : Math.round(expenseGrowthPercent);
+    insights.push({
+      id: 'expenses-up',
+      kind: 'warning',
+      text: change === null
+        ? copyText(copy, 'insightExpensesNew')
+        : copyText(copy, 'insightExpenses', { percent: change })
+    });
+  }
+  if (bestSeller) {
+    insights.push({
+      id: 'best-seller',
+      kind: 'positive',
+      text: copyText(copy, 'insightBestSeller', {
+        name: bestSeller.name,
+        quantity: bestSeller.quantitySold
+      })
+    });
+  }
+  slowMovingProducts.slice(0, 2).forEach((product) => {
+    insights.push({
+      id: `slow-${product.id}`,
+      kind: 'notice',
+      text: copyText(copy, 'insightSlowMoving', { name: product.name })
+    });
+  });
+  decliningProducts.slice(0, 2).forEach((product) => {
+    insights.push({
+      id: `decline-${product.id}`,
+      kind: 'warning',
+      text: copyText(copy, 'insightDeclining', {
+        name: product.name,
+        previous: product.previousUnits,
+        current: product.currentUnits
+      })
+    });
+  });
+  if (repeatCustomers > 0) {
+    insights.push({
+      id: 'repeat-customers',
+      kind: 'positive',
+      text: copyText(copy, 'insightRepeatCustomer', { count: repeatCustomers })
+    });
+  }
+  if (growthPercent !== null && growthPercent > 0) {
+    insights.push({
+      id: 'growth',
+      kind: 'positive',
+      text: copyText(copy, 'insightGrowth', { percent: Math.round(growthPercent) })
+    });
+  }
+  if (productPerformance.some((product) => product.marginPercent === null)) {
+    insights.push({ id: 'missing-cost', kind: 'notice', text: copyText(copy, 'insightCostMissing') });
+  }
+
+  const tasks = [];
+  if (lowStockProducts.length > 0) {
+    tasks.push(copyText(copy, 'taskRestock', { name: lowStockProducts[0].name }));
+  }
+  if (current7Expenses > previous7Expenses && current7Expenses > 0) {
+    tasks.push(copyText(copy, 'taskExpenses'));
+  }
+  if (bestSeller) {
+    tasks.push(copyText(copy, 'taskSales'));
+  }
+  while (tasks.length < 3) tasks.push(copyText(copy, 'taskProfile'));
+
+  return {
+    health,
+    growthPercent,
+    totalSales,
+    totalExpenses,
+    netProfit,
+    customerCount: customers.length,
+    pendingOrders: pendingOrders.length,
+    repeatCustomers,
+    bestSeller,
+    lowStockProducts,
+    slowMovingProducts,
+    decliningProducts,
+    highMarginProducts,
+    productPerformance,
+    expenseGrowthPercent,
+    insights,
+    recommendations: {
+      tomorrowTasks: tasks.slice(0, 3),
+      sales: bestSeller
+        ? copyText(copy, 'salesRecommendation', { name: bestSeller.name })
+        : copyText(copy, 'noProduct'),
+      cost: copyText(copy, 'costRecommendation'),
+      priority: lowStockProducts.length
+        ? copyText(copy, 'priorityAction')
+        : copyText(copy, 'taskProfile')
+    },
+    orders
+  };
+}
+
+export function createDailyReport({
+  analysis,
+  sales = [],
+  expenses = [],
+  customers = [],
+  workspace = {},
+  products = [],
+  today = getDateInTimeZone(),
+  now = new Date(),
+  copy
+}) {
+  const yesterday = shiftISODate(today, -1);
+  const todaySales = sales.filter((sale) => sale.date === today);
+  const yesterdaySales = sales.filter((sale) => sale.date === yesterday);
+  const todayExpenses = expenses.filter((expense) => expense.date === today);
+  const yesterdayExpenses = expenses.filter((expense) => expense.date === yesterday);
+  const todayRevenue = sumBy(todaySales, (sale) => sale.total);
+  const previousRevenue = sumBy(yesterdaySales, (sale) => sale.total);
+  const todayExpenseTotal = sumBy(todayExpenses, (expense) => expense.amount);
+  const previousExpenseTotal = sumBy(yesterdayExpenses, (expense) => expense.amount);
+  const todayProfit = todayRevenue - todayExpenseTotal;
+  const todayOrders = (workspace.distributorOrders || []).filter(
+    (order) => getRecordDate(order) === today
+  );
+  const todayCustomerSales = todaySales.filter((sale) => sale.customerId);
+  const purchaseCounts = new Map();
+  sales.forEach((sale) => {
+    if (sale.customerId) {
+      purchaseCounts.set(sale.customerId, (purchaseCounts.get(sale.customerId) || 0) + 1);
+    }
+  });
+  const todayCustomers = new Set(todayCustomerSales.map((sale) => sale.customerId));
+  const returningCustomers = [...todayCustomers].filter((id) =>
+    sales.some((sale) => sale.customerId === id && sale.date < today)
+  );
+  const newCustomerIds = [...todayCustomers].filter(
+    (id) => !sales.some((sale) => sale.customerId === id && sale.date < today)
+  );
+  const todayProductUnits = getProductPerformance(products, todaySales, today)
+    .filter((product) => product.quantitySold > 0)
+    .sort((left, right) => right.quantitySold - left.quantitySold);
+  const lowStockProducts = products.filter(
+    (product) => amount(product.quantity) <= amount(product.minStockLevel)
+  );
+  const orderCounts = statusCounts(todayOrders);
+  const expenseChange = todayExpenseTotal - previousExpenseTotal;
+  const salesChange = todayRevenue - previousRevenue;
+  const warnings = [];
+  if (todayProfit < 0) warnings.push(copyText(copy, 'riskLoss'));
+  if (lowStockProducts.length) {
+    warnings.push(copyText(copy, 'riskLowStock', { count: lowStockProducts.length }));
+  }
+  if (expenseChange > 0) warnings.push(copyText(copy, 'riskExpense'));
+  if (!warnings.length) warnings.push(copyText(copy, 'noWarnings'));
+
+  const reportAnalysis = analysis || analyzeFounderData({
+    products,
+    sales,
+    expenses,
+    customers,
+    workspace,
+    today,
+    copy
+  });
+  const margins = getProductPerformance(products, sales, today)
+    .filter((product) => product.marginPercent !== null)
+    .sort((left, right) => right.marginPercent - left.marginPercent)
+    .slice(0, 5);
+  const highMarginProducts = margins.map((product) => ({
+    id: product.id,
+    name: product.name,
+    marginPercent: product.marginPercent
+  }));
+
+  return {
+    id: `daily-${today}`,
+    date: today,
+    generatedAt: now.toISOString(),
+    financial: {
+      sales: todayRevenue,
+      expenses: todayExpenseTotal,
+      netProfit: todayProfit,
+      transactionCount: todaySales.length + todayExpenses.length,
+      previousDay: {
+        sales: previousRevenue,
+        expenses: previousExpenseTotal,
+        netProfit: previousRevenue - previousExpenseTotal
+      },
+      salesChange,
+      expenseChange
+    },
+    products: {
+      bestSelling: todayProductUnits[0]?.name || copyText(copy, 'noProduct'),
+      lowestSelling: todayProductUnits.length
+        ? [...todayProductUnits].sort((left, right) => left.quantitySold - right.quantitySold)[0].name
+        : copyText(copy, 'noProduct'),
+      highMargin: highMarginProducts,
+      lowStock: lowStockProducts.map((product) => ({
+        id: product.id,
+        name: product.name,
+        quantity: amount(product.quantity),
+        minimum: amount(product.minStockLevel)
+      })),
+      restock: lowStockProducts.map((product) => product.name)
+    },
+    orders: orderCounts,
+    customers: {
+      newCustomers: newCustomerIds.length,
+      repeatCustomers: returningCustomers.length,
+      transactionCount: todayCustomerSales.length,
+      knownCustomers: customers.length,
+      trend: reportAnalysis.repeatCustomers > 0
+        ? copyText(copy, 'insightRepeatCustomer', { count: reportAnalysis.repeatCustomers })
+        : copyText(copy, 'noCustomer')
+    },
+    performance: {
+      health: reportAnalysis.health,
+      salesGrowth: percentChange(todayRevenue, previousRevenue),
+      expenseTrend: expenseChange,
+      profitable: todayProfit >= 0,
+      businessGrowth: reportAnalysis.growthPercent
+    },
+    recommendations: {
+      tomorrowTasks: reportAnalysis.recommendations.tomorrowTasks,
+      sales: reportAnalysis.recommendations.sales,
+      cost: reportAnalysis.recommendations.cost,
+      priority: reportAnalysis.recommendations.priority,
+      warnings
+    }
+  };
+}
+
+export function upsertDailyReport(reports = [], report) {
+  const existing = reports.find((item) => item.date === report.date);
+  if (existing) return reports;
+  return [report, ...reports].sort((left, right) => right.date.localeCompare(left.date));
+}
+
+// --- Founder Context Provider ---
+
+const FounderContext = createContext(null);
+
+export function FounderProvider({ children }) {
+  const { currentUser, updateProfile } = useApp();
+  const userId = currentUser?.id || 'anonymous';
+  const emptyState = useMemo(() => createEmptyData(), []);
+  const { language, setLanguage } = useLanguage();
+  const [business, setBusiness] = useState(() => {
+    const saved =
+      loadFromStorage(getFounderStorageKey(STORAGE_KEYS.business, userId), null) ||
+      (userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.business, null) : null) ||
+      {};
+    const details = currentUser?.details || {};
+    return {
+      ...emptyState.business,
+      ...saved,
+      name: saved.name || details.businessName || '',
+      category: saved.category || details.industry || emptyState.business.category,
+      stage: saved.stage || details.businessStage || emptyState.business.stage,
+      description: saved.description || details.businessDescription || '',
+      productsAndServices: saved.productsAndServices || details.productsAndServices || '',
+      location:
+        saved.location ||
+        details.businessLocation ||
+        [currentUser?.city, currentUser?.state].filter(Boolean).join(', ')
+    };
+  });
+  const [products, setProducts] = useState(() =>
+    loadFromStorage(
+      getFounderStorageKey(STORAGE_KEYS.products, userId),
+      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.products, emptyState.products) : emptyState.products
+    )
+  );
+  const [movements, setMovements] = useState(() =>
+    loadFromStorage(
+      getFounderStorageKey(STORAGE_KEYS.movements, userId),
+      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.movements, emptyState.movements) : emptyState.movements
+    )
+  );
+  const [sales, setSales] = useState(() =>
+    loadFromStorage(
+      getFounderStorageKey(STORAGE_KEYS.sales, userId),
+      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.sales, emptyState.sales) : emptyState.sales
+    )
+  );
+  const [expenses, setExpenses] = useState(() =>
+    loadFromStorage(
+      getFounderStorageKey(STORAGE_KEYS.expenses, userId),
+      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.expenses, emptyState.expenses) : emptyState.expenses
+    )
+  );
+  const [customers, setCustomers] = useState(() =>
+    loadFromStorage(
+      getFounderStorageKey(STORAGE_KEYS.customers, userId),
+      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.customers, emptyState.customers) : emptyState.customers
+    )
+  );
+  const [workspace, setWorkspace] = useState(() =>
+    loadFromStorage(getFounderStorageKey(STORAGE_KEYS.workspace, userId), {
+      complianceChecks: {},
+      loanApplications: [],
+      mentorBookings: [],
+      distributorOrders: []
+    })
+  );
+  const [notice, setNotice] = useState(null);
+  const noticeTimerRef = useRef(null);
+
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.business, userId), business), [business, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.products, userId), products), [products, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.movements, userId), movements), [movements, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.sales, userId), sales), [sales, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.expenses, userId), expenses), [expenses, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.customers, userId), customers), [customers, userId]);
+  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.workspace, userId), workspace), [workspace, userId]);
+
+  const t = useCallback(
+    (key, fallback = '') => translateKey(language, key, fallback),
+    [language]
+  );
+
+  const translateDynamic = useCallback(
+    (text) => translateWithGoogleAPI(text, language),
+    [language]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
+
+  const showNotice = useCallback((message, type = 'success') => {
+    setNotice({ message, type });
+    if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), 3200);
+  }, []);
+
+  const updateWorkspace = useCallback((updates) => {
+    setWorkspace((prev) => ({ ...prev, ...updates }));
+  }, []);
+
+  const updateBusiness = useCallback(
+    (nextProfile) => {
+      if (currentUser) {
+        const result = updateProfile(currentUser.id, {
+          details: {
+            businessName: nextProfile.name,
+            industry: nextProfile.category,
+            businessStage: nextProfile.stage,
+            businessDescription: nextProfile.description,
+            productsAndServices: nextProfile.productsAndServices,
+            businessLocation: nextProfile.location
+          }
+        });
+        if (!result.ok) {
+          showNotice(result.error, 'error');
+          return;
+        }
+      }
+      setBusiness({ ...nextProfile });
+      showNotice('Business profile saved.');
+    },
+    [currentUser, updateProfile, showNotice]
+  );
+
+  // INVENTORY CRUD
+  const addProduct = useCallback(
+    (productInput) => {
+      const qty = Math.max(0, Number(productInput.quantity) || 0);
+      const costPrice = String(productInput.costPrice ?? '').trim() === ''
+        ? null
+        : Math.max(0, Number(productInput.costPrice) || 0);
+      const newProduct = {
+        id: generateId('prod'),
+        name: productInput.name.trim(),
+        category: productInput.category.trim(),
+        sellingPrice: Number(productInput.sellingPrice) || 0,
+        costPrice,
+        quantity: qty,
+        minStockLevel: Math.max(0, Number(productInput.minStockLevel) || 0)
+      };
+
+      setProducts((prev) => [newProduct, ...prev]);
+
+      if (qty > 0) {
+        setMovements((prev) => [
+          {
+            id: generateId('mov'),
+            productId: newProduct.id,
+            productName: newProduct.name,
+            type: 'added',
+            quantity: qty,
+            date: todayISO(),
+            note: 'Opening stock on product creation'
+          },
+          ...prev
+        ]);
+      }
+
+      showNotice(`Added "${newProduct.name}" to inventory.`);
+      return newProduct;
+    },
+    [showNotice]
+  );
+
+  const updateProduct = useCallback(
+    (productId, updates) => {
+      const existing = products.find((p) => p.id === productId);
+      if (!existing) return;
+
+      const trimmedName = updates.name.trim();
+      const nextQty = Math.max(0, Number(updates.quantity) || 0);
+      const diff = nextQty - existing.quantity;
+      const costPrice = String(updates.costPrice ?? '').trim() === ''
+        ? null
+        : Math.max(0, Number(updates.costPrice) || 0);
+
+      setProducts((prev) =>
+        prev.map((p) =>
+          p.id === productId
+            ? {
+                ...p,
+                name: trimmedName,
+                category: updates.category.trim(),
+                sellingPrice: Number(updates.sellingPrice) || 0,
+                costPrice,
+                quantity: nextQty,
+                minStockLevel: Math.max(0, Number(updates.minStockLevel) || 0)
+              }
+            : p
+        )
+      );
+
+      if (diff !== 0) {
+        setMovements((movPrev) => [
+          {
+            id: generateId('mov'),
+            productId,
+            productName: trimmedName,
+            type: 'adjusted',
+            quantity: diff,
+            date: todayISO(),
+            note: 'Manual stock edit from Inventory'
+          },
+          ...movPrev
+        ]);
+      }
+
+      showNotice('Product updated.');
+    },
+    [products, showNotice]
+  );
+
+  const deleteProduct = useCallback(
+    (productId) => {
+      setProducts((prev) => prev.filter((p) => p.id !== productId));
+      showNotice('Product deleted from inventory.');
+    },
+    [showNotice]
+  );
+
+  // STOCK MOVEMENT (automatically updates product quantity)
+  const recordStockMovement = useCallback(
+    ({ productId, type, quantity, date, note }) => {
+      const target = products.find((p) => p.id === productId);
+      if (!target) return { ok: false, error: 'Selected product was not found.' };
+
+      const rawQty = Number(quantity);
+      if (!Number.isFinite(rawQty) || !Number.isInteger(rawQty) || rawQty === 0) {
+        return { ok: false, error: 'Enter a non-zero whole-number quantity.' };
+      }
+
+      let delta = 0;
+      let storedQty = rawQty;
+      if (type === 'added') {
+        if (rawQty < 0) return { ok: false, error: 'Added quantity must be positive.' };
+        delta = rawQty;
+        storedQty = rawQty;
+      } else if (type === 'sold') {
+        if (rawQty < 0) return { ok: false, error: 'Sold quantity must be positive.' };
+        if (target.quantity - rawQty < 0) {
+          return { ok: false, error: `Only ${target.quantity} units available in stock.` };
+        }
+        delta = -rawQty;
+        storedQty = rawQty;
+      } else {
+        // adjusted can be positive or negative
+        if (target.quantity + rawQty < 0) {
+          return { ok: false, error: `Adjustment would reduce stock below zero (${target.quantity} available).` };
+        }
+        delta = rawQty;
+        storedQty = rawQty;
+      }
+
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, quantity: p.quantity + delta } : p))
+      );
+
+      setMovements((prev) => [
+        {
+          id: generateId('mov'),
+          productId: target.id,
+          productName: target.name,
+          type,
+          quantity: storedQty,
+          date: date || todayISO(),
+          note: (note || '').trim() || `Manual stock ${type}`
+        },
+        ...prev
+      ]);
+
+      showNotice(`Stock movement recorded for "${target.name}".`);
+      return { ok: true };
+    },
+    [products, showNotice]
+  );
+
+  // SALES (automatically deducts inventory, logs stock movement, and updates/creates customer)
+  const addSale = useCallback(
+    (saleInput) => {
+      const product = products.find((p) => p.id === saleInput.productId);
+      if (!product) return { ok: false, error: 'Please select a valid product.' };
+
+      const qty = Number(saleInput.quantity);
+      if (!Number.isFinite(qty) || !Number.isInteger(qty) || qty <= 0) {
+        return { ok: false, error: 'Quantity must be a whole number greater than zero.' };
+      }
+      if (qty > product.quantity) {
+        return { ok: false, error: `Insufficient stock: only ${product.quantity} units available.` };
+      }
+
+      const price = Number(saleInput.sellingPrice);
+      if (!Number.isFinite(price) || price <= 0) {
+        return { ok: false, error: 'Selling price must be greater than zero.' };
+      }
+
+      const trimmedName = (saleInput.customerName || '').trim();
+      const trimmedMobile = (saleInput.customerMobile || '').trim();
+      let resolvedCustomerId = null;
+
+      if (trimmedName || trimmedMobile) {
+        const existingCustomer = customers.find(
+          (c) =>
+            (trimmedMobile && c.mobile && c.mobile.replace(/\D/g, '') === trimmedMobile.replace(/\D/g, '')) ||
+            (trimmedName && c.name.toLowerCase() === trimmedName.toLowerCase())
+        );
+
+        if (existingCustomer) {
+          resolvedCustomerId = existingCustomer.id;
+        } else {
+          const newCust = {
+            id: generateId('cust'),
+            name: trimmedName || `Customer (${trimmedMobile})`,
+            mobile: trimmedMobile || '—'
+          };
+          resolvedCustomerId = newCust.id;
+          setCustomers((prev) => [newCust, ...prev]);
+        }
+      }
+
+      const sale = {
+        id: generateId('sale'),
+        productId: product.id,
+        productName: product.name,
+        quantity: qty,
+        sellingPrice: price,
+        total: qty * price,
+        date: saleInput.date || todayISO(),
+        saleType: saleInput.saleType === 'distributor' ? 'distributor' : 'direct',
+        customerId: resolvedCustomerId,
+        customerName: trimmedName || 'Walk-in Customer',
+        customerMobile: trimmedMobile || ''
+      };
+
+      setSales((prev) => [sale, ...prev]);
+
+      // Automatically deduct inventory
+      setProducts((prev) =>
+        prev.map((p) => (p.id === product.id ? { ...p, quantity: Math.max(0, p.quantity - qty) } : p))
+      );
+
+      // Automatically log stock movement
+      setMovements((prev) => [
+        {
+          id: generateId('mov'),
+          productId: product.id,
+          productName: product.name,
+          type: 'sold',
+          quantity: qty,
+          date: sale.date,
+          note: `${sale.saleType === 'distributor' ? 'Distributor order' : 'Direct sale'}${trimmedName ? ` – ${trimmedName}` : ''}`
+        },
+        ...prev
+      ]);
+
+      showNotice(`Sale recorded & ${qty} unit(s) deducted from "${product.name}".`);
+      return { ok: true, sale };
+    },
+    [products, customers, showNotice]
+  );
+
+  const deleteSale = useCallback(
+    (saleId) => {
+      const target = sales.find((s) => s.id === saleId);
+      if (!target) return;
+
+      setSales((prev) => prev.filter((s) => s.id !== saleId));
+
+      // Restore stock if the product still exists
+      const prodExists = products.some((p) => p.id === target.productId);
+      if (prodExists) {
+        setProducts((prev) =>
+          prev.map((p) =>
+            p.id === target.productId ? { ...p, quantity: p.quantity + target.quantity } : p
+          )
+        );
+        setMovements((prev) => [
+          {
+            id: generateId('mov'),
+            productId: target.productId,
+            productName: target.productName,
+            type: 'adjusted',
+            quantity: target.quantity,
+            date: todayISO(),
+            note: `Stock restored after deleting sale (${target.date})`
+          },
+          ...prev
+        ]);
+      }
+
+      showNotice('Sale removed and stock restored.');
+    },
+    [sales, products, showNotice]
+  );
+
+  // EXPENSES CRUD
+  const addExpense = useCallback(
+    (expenseInput) => {
+      const newExpense = {
+        id: generateId('exp'),
+        category: expenseInput.category,
+        amount: Number(expenseInput.amount) || 0,
+        description: expenseInput.description.trim(),
+        date: expenseInput.date || todayISO()
+      };
+      setExpenses((prev) => [newExpense, ...prev]);
+      showNotice('Expense recorded.');
+    },
+    [showNotice]
+  );
+
+  const updateExpense = useCallback(
+    (expenseId, updates) => {
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.id === expenseId
+            ? {
+                ...e,
+                category: updates.category,
+                amount: Number(updates.amount) || 0,
+                description: updates.description.trim(),
+                date: updates.date
+              }
+            : e
+        )
+      );
+      showNotice('Expense updated.');
+    },
+    [showNotice]
+  );
+
+  const deleteExpense = useCallback(
+    (expenseId) => {
+      setExpenses((prev) => prev.filter((e) => e.id !== expenseId));
+      showNotice('Expense deleted.');
+    },
+    [showNotice]
+  );
+
+  // CUSTOMERS CRUD
+  const addCustomer = useCallback(
+    ({ name, mobile }) => {
+      const newCustomer = {
+        id: generateId('cust'),
+        name: name.trim(),
+        mobile: mobile.trim()
+      };
+      setCustomers((prev) => [newCustomer, ...prev]);
+      showNotice(`Customer "${newCustomer.name}" added.`);
+      return newCustomer;
+    },
+    [showNotice]
+  );
+
+  const updateCustomer = useCallback(
+    (customerId, { name, mobile }) => {
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === customerId ? { ...c, name: name.trim(), mobile: mobile.trim() } : c))
+      );
+      setSales((prev) =>
+        prev.map((s) =>
+          s.customerId === customerId ? { ...s, customerName: name.trim(), customerMobile: mobile.trim() } : s
+        )
+      );
+      showNotice('Customer details updated.');
+    },
+    [showNotice]
+  );
+
+  const deleteCustomer = useCallback(
+    (customerId) => {
+      setCustomers((prev) => prev.filter((c) => c.id !== customerId));
+      showNotice('Customer record removed.');
+    },
+    [showNotice]
+  );
+
+  const clearAllData = useCallback(() => {
+    const fresh = createEmptyData();
+    setBusiness(fresh.business);
+    setProducts(fresh.products);
+    setMovements(fresh.movements);
+    setSales(fresh.sales);
+    setExpenses(fresh.expenses);
+    setCustomers(fresh.customers);
+    setWorkspace({
+      complianceChecks: {},
+      loanApplications: [],
+      mentorBookings: [],
+      distributorOrders: []
+    });
+    showNotice('All local data cleared.');
+  }, [showNotice]);
+
+  // Derived metrics computed automatically
+  const summary = useMemo(() => {
+    const totalSales = sales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+    const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const netProfit = totalSales - totalExpenses;
+    const stockValue = products.reduce(
+      (sum, p) => sum + (Number(p.sellingPrice) || 0) * (Number(p.quantity) || 0),
+      0
+    );
+    const lowStockProducts = products.filter((p) => p.quantity <= p.minStockLevel);
+    const directSalesTotal = sales
+      .filter((s) => s.saleType === 'direct')
+      .reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+    const distributorSalesTotal = sales
+      .filter((s) => s.saleType === 'distributor')
+      .reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+
+    return {
+      totalSales,
+      totalExpenses,
+      netProfit,
+      stockValue,
+      lowStockProducts,
+      directSalesTotal,
+      distributorSalesTotal
+    };
+  }, [sales, expenses, products]);
+
+  const analysis = useMemo(
+    () =>
+      analyzeFounderData({
+        business,
+        products,
+        sales,
+        expenses,
+        customers,
+        workspace,
+        copy: getFounderWorkspaceCopy(language)
+      }),
+    [business, products, sales, expenses, customers, workspace, language]
+  );
+
+  const value = {
+    founderProfile: currentUser,
+    business,
+    products,
+    movements,
+    sales,
+    expenses,
+    customers,
+    workspace,
+    updateWorkspace,
+    summary,
+    analysis,
+    notice,
+    dismissNotice: () => setNotice(null),
+    updateBusiness,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    recordStockMovement,
+    addSale,
+    deleteSale,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    addCustomer,
+    updateCustomer,
+    deleteCustomer,
+    clearAllData,
+    language,
+    setLanguage,
+    t,
+    translateDynamic
+  };
+
+  return <FounderContext.Provider value={value}>{children}</FounderContext.Provider>;
+}
+
+export function useFounder() {
+  const ctx = useContext(FounderContext);
+  if (!ctx) {
+    throw new Error('useFounder must be used inside <FounderProvider>.');
+  }
+  return ctx;
+}
+
+// --- Shared Founder UI Primitives ---
+
+export function PageHeader({ title, subtitle, badge, action }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+      <div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-2xl font-semibold tracking-tight text-[#24332B]">{title}</h1>
+          {badge && (
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#E8EFE9] text-[#315C49] border border-[#DCE4DD]">
+              {badge}
+            </span>
+          )}
+        </div>
+        {subtitle && <p className="text-sm text-[#5B6B62] mt-1">{subtitle}</p>}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+export function StatCard({ label, value, helper, icon: Icon, tone = 'default' }) {
+  const iconBg =
+    tone === 'alert'
+      ? 'bg-amber-50 text-amber-700 border-amber-200'
+      : tone === 'negative'
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : 'bg-[#E8EFE9] text-[#315C49] border-[#DCE4DD]';
+
+  const valueColor =
+    tone === 'negative' ? 'text-rose-700' : 'text-[#24332B]';
+
+  return (
+    <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-medium uppercase tracking-wide text-[#5B6B62]">{label}</p>
+        <p className={`text-2xl font-semibold tracking-tight mt-1.5 truncate ${valueColor}`}>{value}</p>
+        {helper && <p className="text-xs text-[#6B7A71] mt-1">{helper}</p>}
+      </div>
+      {Icon && (
+        <div className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${iconBg}`}>
+          <Icon className="w-5 h-5" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function StatusBadge({ variant = 'neutral', children }) {
+  const styles = {
+    primary: 'bg-[#E8EFE9] text-[#315C49] border-[#C9D8CC]',
+    secondary: 'bg-[#F0F4F1] text-[#4C6A58] border-[#DCE4DD]',
+    warning: 'bg-amber-50 text-amber-800 border-amber-200',
+    danger: 'bg-rose-50 text-rose-700 border-rose-200',
+    neutral: 'bg-[#F7F8F5] text-[#4C5C53] border-[#DCE4DD]'
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border whitespace-nowrap ${
+        styles[variant] || styles.neutral
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
+export function EmptyState({ icon: Icon, title, description, action }) {
+  return (
+    <div className="bg-white border border-dashed border-[#C9D8CC] rounded-xl px-6 py-12 text-center">
+      {Icon && (
+        <div className="w-11 h-11 rounded-full bg-[#E8EFE9] text-[#315C49] flex items-center justify-center mx-auto mb-3">
+          <Icon className="w-5 h-5" />
+        </div>
+      )}
+      <h3 className="text-sm font-semibold text-[#24332B]">{title}</h3>
+      {description && <p className="text-sm text-[#5B6B62] mt-1 max-w-md mx-auto">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
+}
+
+export function Modal({ open, title, subtitle, onClose, children, maxWidth = 'max-w-lg' }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#24332B]/40 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div
+        className={`bg-white border border-[#DCE4DD] rounded-2xl w-full ${maxWidth} max-h-[90vh] flex flex-col overflow-hidden shadow-xl`}
+      >
+        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E5ECE6]">
+          <div>
+            <h2 className="text-lg font-semibold text-[#24332B]">{title}</h2>
+            {subtitle && <p className="text-xs text-[#5B6B62] mt-0.5">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] hover:text-[#24332B] transition-colors"
+            aria-label="Close modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        <div className="px-6 py-5 overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function FormField({ label, error, required, hint, children }) {
+  return (
+    <div>
+      <label className="block text-xs font-medium text-[#24332B] mb-1.5">
+        {label}
+        {required && <span className="text-rose-600 ml-0.5">*</span>}
+      </label>
+      {children}
+      {hint && !error && <p className="text-[11px] text-[#6B7A71] mt-1">{hint}</p>}
+      {error && <p className="text-xs text-rose-600 mt-1">{error}</p>}
+    </div>
+  );
+}
+
+export const inputClass =
+  'w-full px-3 py-2 text-sm bg-white border border-[#CBD6CE] rounded-lg text-[#24332B] placeholder:text-[#8A988F] focus:outline-none focus:border-[#315C49] focus:ring-2 focus:ring-[#315C49]/15 transition-colors';
+
+export const primaryBtnClass =
+  'inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-[#315C49] text-white hover:bg-[#264939] disabled:opacity-50 transition-colors cursor-pointer';
+
+export const secondaryBtnClass =
+  'inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-white border border-[#CBD6CE] text-[#24332B] hover:bg-[#E8EFE9] transition-colors cursor-pointer';
+
+// --- Overview & Business Profile ---
+
+export function FounderOverview() {
+  const { business, summary, sales, expenses, t } = useFounder();
+
+  // Build simple 14-day daily sales & expenses chart series
+  const chartData = useMemo(() => {
+    const bucket = new Map();
+    const today = new Date();
+    for (let i = 13; i >= 0; i -= 1) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const iso = toLocalISODate(d);
+      const label = d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+      bucket.set(iso, { date: iso, label, sales: 0, expenses: 0 });
+    }
+    sales.forEach((s) => {
+      if (bucket.has(s.date)) {
+        bucket.get(s.date).sales += Number(s.total) || 0;
+      }
+    });
+    expenses.forEach((e) => {
+      if (bucket.has(e.date)) {
+        bucket.get(e.date).expenses += Number(e.amount) || 0;
+      }
+    });
+    return Array.from(bucket.values());
+  }, [sales, expenses]);
+
+  // Combined recent transactions feed
+  const recentTransactions = useMemo(() => {
+    const saleItems = sales.map((s) => ({
+      id: s.id,
+      date: s.date,
+      title: s.productName,
+      subtitle: `${s.saleType === 'distributor' ? 'Distributor order' : 'Direct sale'} • ${s.quantity} unit(s)`,
+      amount: Number(s.total) || 0,
+      kind: 'sale'
+    }));
+    const expItems = expenses.map((e) => ({
+      id: e.id,
+      date: e.date,
+      title: e.category,
+      subtitle: e.description,
+      amount: Number(e.amount) || 0,
+      kind: 'expense'
+    }));
+    return [...saleItems, ...expItems]
+      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0))
+      .slice(0, 7);
+  }, [sales, expenses]);
+
+  const quickLinks = [
+    { label: t('overview.qSale'), to: '/founder/sales', icon: ShoppingBag, desc: t('overview.qSaleDesc') },
+    { label: t('overview.qInv'), to: '/founder/inventory', icon: Package, desc: t('overview.qInvDesc') },
+    { label: t('overview.qExp'), to: '/founder/expenses', icon: Receipt, desc: t('overview.qExpDesc') },
+    { label: t('overview.qAna'), to: '/founder/analytics', icon: TrendingUp, desc: t('overview.qAnaDesc') },
+    { label: t('overview.qCust'), to: '/founder/customers', icon: Users, desc: t('overview.qCustDesc') },
+    { label: t('overview.qBiz'), to: '/founder/business', icon: Building2, desc: t('overview.qBizDesc') }
+  ];
+
+  return (
+    <div>
+      <PageHeader
+        title={business.name ? `${t('overview.welcomeBack')}, ${business.name}` : t('overview.welcome')}
+        subtitle={t('overview.subtitle')}
+        action={
+          <Link to="/founder/sales" className={primaryBtnClass}>
+            <ShoppingBag className="w-4 h-4" />
+            {t('common.recordSale')}
+          </Link>
+        }
+      />
+
+      {/* Primary KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        <StatCard
+          label={t('overview.totalSales')}
+          value={formatCurrency(summary.totalSales)}
+          helper={`${sales.length}`}
+          icon={IndianRupee}
+        />
+        <StatCard
+          label={t('overview.totalExpenses')}
+          value={formatCurrency(summary.totalExpenses)}
+          helper={`${expenses.length}`}
+          icon={Wallet}
+        />
+        <StatCard
+          label={t('overview.netProfit')}
+          value={formatCurrency(summary.netProfit)}
+          helper={t('overview.salesMinusExpenses')}
+          icon={TrendingUp}
+          tone={summary.netProfit < 0 ? 'negative' : 'default'}
+        />
+        <StatCard
+          label={t('overview.stockValue')}
+          value={formatCurrency(summary.stockValue)}
+          helper={
+            summary.lowStockProducts.length > 0
+              ? `${summary.lowStockProducts.length} • ${t('inv.lowStock')}`
+              : t('overview.allHealthy')
+          }
+          icon={Package}
+          tone={summary.lowStockProducts.length > 0 ? 'alert' : 'default'}
+        />
+      </div>
+
+      {/* Chart + Low Stock Alerts */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-6">
+        <div className="lg:col-span-2 bg-white border border-[#DCE4DD] rounded-xl p-5">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-[#24332B]">{t('overview.chartTitle')}</h2>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-0.5">
+                <p className="text-xs text-[#6B7A71]">{t('overview.chartSub')}</p>
+                <div className="flex items-center gap-3 text-[11px] text-[#5B6B62]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#315C49]" />
+                    {t('common.sales')}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#789783]" />
+                    {t('common.expenses')}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <Link
+              to="/founder/analytics"
+              className="text-xs font-medium text-[#315C49] hover:underline inline-flex items-center gap-1"
+            >
+              {t('overview.fullAnalytics')} <ArrowUpRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
+                <CartesianGrid stroke="#E8EFE9" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5B6B62' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#5B6B62' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                />
+                <Tooltip
+                  formatter={(value, name) => [formatCurrency(value), name === 'sales' ? 'Sales' : 'Expenses']}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#DCE4DD',
+                    borderRadius: '10px',
+                    fontSize: '12px'
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="sales"
+                  stroke={COLORS.primary}
+                  strokeWidth={2}
+                  fill={COLORS.softGreen}
+                  fillOpacity={0.9}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="expenses"
+                  stroke={COLORS.secondary}
+                  strokeWidth={2}
+                  fill="#F7F8F5"
+                  fillOpacity={0.5}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Low-Stock Alerts */}
+        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" />
+              <h2 className="text-base font-semibold text-[#24332B]">{t('overview.lowStockAlerts')}</h2>
+            </div>
+            <StatusBadge variant={summary.lowStockProducts.length > 0 ? 'warning' : 'primary'}>
+              {summary.lowStockProducts.length}
+            </StatusBadge>
+          </div>
+
+          {summary.lowStockProducts.length === 0 ? (
+            <div className="flex-1 flex flex-col items-center justify-center text-center py-6">
+              <p className="text-sm font-medium text-[#24332B]">{t('overview.stockLooksGood')}</p>
+              <p className="text-xs text-[#6B7A71] mt-1">{t('overview.noBelowMin')}</p>
+            </div>
+          ) : (
+            <div className="space-y-2.5 flex-1">
+              {summary.lowStockProducts.slice(0, 5).map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-lg bg-[#F7F8F5] border border-[#E5ECE6] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-[#24332B] truncate">{item.name}</p>
+                    <p className="text-xs text-[#6B7A71]">
+                      Min level: {item.minStockLevel} units
+                    </p>
+                  </div>
+                  <StatusBadge variant="warning">{item.quantity} left</StatusBadge>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <Link
+            to="/founder/inventory"
+            className="mt-4 pt-3 border-t border-[#E5ECE6] text-xs font-medium text-[#315C49] hover:underline inline-flex items-center justify-between"
+          >
+            <span>{t('overview.manageInventory')}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Recent Transactions + Quick Access */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-[#E5ECE6] flex items-center justify-between">
+            <h2 className="text-base font-semibold text-[#24332B]">{t('overview.recentTx')}</h2>
+            <span className="text-xs text-[#6B7A71]">{t('overview.latestEntries')}</span>
+          </div>
+          {recentTransactions.length === 0 ? (
+            <div className="p-6">
+              <EmptyState
+                icon={Receipt}
+                title={t('overview.noTx')}
+                description={t('overview.noTxDesc')}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                  <tr>
+                    <th className="px-5 py-2.5 font-medium">{t('overview.entry')}</th>
+                    <th className="px-4 py-2.5 font-medium">{t('common.type')}</th>
+                    <th className="px-4 py-2.5 font-medium">{t('common.date')}</th>
+                    <th className="px-5 py-2.5 font-medium text-right">{t('common.amount')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDF1EE]">
+                  {recentTransactions.map((tx) => (
+                    <tr key={`${tx.kind}_${tx.id}`} className="hover:bg-[#F7F8F5]/70">
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-[#24332B]">{tx.title}</p>
+                        <p className="text-xs text-[#6B7A71] truncate max-w-xs">{tx.subtitle}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge variant={tx.kind === 'sale' ? 'primary' : 'neutral'}>
+                          {tx.kind === 'sale' ? t('common.sale') : t('common.expense')}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-[#5B6B62] whitespace-nowrap">{formatDate(tx.date)}</td>
+                      <td
+                        className={`px-5 py-3 text-right font-semibold whitespace-nowrap ${
+                          tx.kind === 'sale' ? 'text-[#315C49]' : 'text-[#24332B]'
+                        }`}
+                      >
+                        {tx.kind === 'sale' ? '+' : '−'}
+                        {formatCurrency(tx.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Quick Access */}
+        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5">
+          <h2 className="text-base font-semibold text-[#24332B] mb-4">{t('overview.quickAccess')}</h2>
+          <div className="space-y-2">
+            {quickLinks.map((q) => {
+              const Icon = q.icon;
+              return (
+                <Link
+                  key={q.to}
+                  to={q.to}
+                  className="flex items-center justify-between p-3 rounded-lg border border-[#E5ECE6] hover:border-[#789783] hover:bg-[#E8EFE9]/50 transition-colors group"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-[#24332B] truncate">{q.label}</p>
+                      <p className="text-[11px] text-[#6B7A71] truncate">{q.desc}</p>
+                    </div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-[#789783] group-hover:text-[#315C49] shrink-0" />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BusinessProfile() {
+  const { business, updateBusiness, t } = useFounder();
+  const [isEditing, setIsEditing] = useState(false);
+  const [form, setForm] = useState(business);
+  const [errors, setErrors] = useState({});
+
+  const startEdit = () => {
+    setForm(business);
+    setErrors({});
+    setIsEditing(true);
+  };
+
+  const handleSave = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!form.name.trim()) nextErrors.name = 'Business name is required.';
+    if (!form.category.trim()) nextErrors.category = 'Select a business category.';
+    if (!form.stage.trim()) nextErrors.stage = 'Select your current stage.';
+    if (!form.location.trim()) nextErrors.location = 'Location is required.';
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    updateBusiness({
+      name: form.name.trim(),
+      category: form.category.trim(),
+      description: form.description.trim(),
+      stage: form.stage.trim(),
+      productsAndServices: form.productsAndServices.trim(),
+      location: form.location.trim()
+    });
+    setIsEditing(false);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={t('biz.title')}
+        subtitle={t('biz.subtitle')}
+        action={
+          !isEditing && (
+            <button type="button" onClick={startEdit} className={primaryBtnClass}>
+              <Pencil className="w-4 h-4" />
+              {business.name ? t('common.editProfile') : t('common.setupProfile')}
+            </button>
+          )
+        }
+      />
+
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-6 max-w-4xl">
+        {!isEditing ? (
+          !business.name ? (
+            <EmptyState
+              icon={Building2}
+              title={t('biz.emptyTitle')}
+              description={t('biz.emptyDesc')}
+              action={
+                <button type="button" onClick={startEdit} className={primaryBtnClass}>
+                  <Pencil className="w-4 h-4" />
+                  {t('biz.setupBtn')}
+                </button>
+              }
+            />
+          ) : (
+            <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#E5ECE6]">
+              <div>
+                <h2 className="text-xl font-semibold text-[#24332B]">{business.name}</h2>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <StatusBadge variant="primary">{business.category}</StatusBadge>
+                  <StatusBadge variant="secondary">{business.stage}</StatusBadge>
+                </div>
+              </div>
+              <div className="inline-flex items-center gap-1.5 text-sm text-[#5B6B62]">
+                <MapPin className="w-4 h-4 text-[#315C49]" />
+                <span>{business.location}</span>
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-wider text-[#5B6B62] mb-1.5">
+                {t('biz.desc')}
+              </h3>
+              <p className="text-sm text-[#24332B] leading-relaxed">
+                {business.description || 'No description added yet.'}
+              </p>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-medium uppercase tracking-wider text-[#5B6B62] mb-1.5">
+                {t('biz.offerings')}
+              </h3>
+              <p className="text-sm text-[#24332B] leading-relaxed">
+                {business.productsAndServices || 'No products or services listed yet.'}
+              </p>
+            </div>
+            </div>
+          )
+        ) : (
+          <form onSubmit={handleSave} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField label={t('biz.name')} required error={errors.name}>
+                <input
+                  type="text"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  className={inputClass}
+                  placeholder="e.g. Your business or brand name"
+                />
+              </FormField>
+
+              <FormField label={t('biz.location')} required error={errors.location}>
+                <input
+                  type="text"
+                  value={form.location}
+                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  className={inputClass}
+                  placeholder="City, State"
+                />
+              </FormField>
+
+              <FormField label={t('biz.category')} required error={errors.category}>
+                <select
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  className={inputClass}
+                >
+                  {BUSINESS_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label={t('biz.stage')} required error={errors.stage}>
+                <select
+                  value={form.stage}
+                  onChange={(e) => setForm({ ...form, stage: e.target.value })}
+                  className={inputClass}
+                >
+                  {BUSINESS_STAGES.map((stage) => (
+                    <option key={stage} value={stage}>
+                      {stage}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+
+            <FormField label={t('biz.desc')}>
+              <textarea
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                className={inputClass}
+                placeholder="Briefly describe what your business sells, builds, or offers."
+              />
+            </FormField>
+
+            <FormField label={t('biz.offerings')}>
+              <textarea
+                rows={3}
+                value={form.productsAndServices}
+                onChange={(e) => setForm({ ...form, productsAndServices: e.target.value })}
+                className={inputClass}
+                placeholder="List your primary products, services, or distribution channels."
+              />
+            </FormField>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5ECE6]">
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                className={secondaryBtnClass}
+              >
+                {t('common.cancel')}
+              </button>
+              <button type="submit" className={primaryBtnClass}>
+                <Save className="w-4 h-4" />
+                {t('common.saveChanges')}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// --- Inventory Management & Stock Movement ---
+
+const emptyProductForm = {
+  name: '',
+  category: PRODUCT_CATEGORIES[0],
+  sellingPrice: '',
+  costPrice: '',
+  quantity: '',
+  minStockLevel: '10'
+};
+
+export function InventoryManagement() {
+  const { products, addProduct, updateProduct, deleteProduct, language, t } = useFounder();
+  const copy = getFounderWorkspaceCopy(language);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [stockFilter, setStockFilter] = useState('all');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(emptyProductForm);
+  const [errors, setErrors] = useState({});
+
+  const availableCategories = useMemo(() => {
+    const set = new Set(PRODUCT_CATEGORIES);
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      const matchesSearch =
+        !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+      const matchesCat = categoryFilter === 'all' || p.category === categoryFilter;
+      const isLow = p.quantity <= p.minStockLevel;
+      const matchesStock =
+        stockFilter === 'all' || (stockFilter === 'low' ? isLow : !isLow);
+      return matchesSearch && matchesCat && matchesStock;
+    });
+  }, [products, search, categoryFilter, stockFilter]);
+
+  const lowStockCount = products.filter((p) => p.quantity <= p.minStockLevel).length;
+  const totalValue = products.reduce((s, p) => s + p.sellingPrice * p.quantity, 0);
+
+  const openAdd = () => {
+    setEditingId(null);
+    setForm(emptyProductForm);
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const openEdit = (product) => {
+    setEditingId(product.id);
+    setForm({
+      name: product.name,
+      category: product.category,
+      sellingPrice: String(product.sellingPrice),
+      costPrice: product.costPrice == null ? '' : String(product.costPrice),
+      quantity: String(product.quantity),
+      minStockLevel: String(product.minStockLevel)
+    });
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!form.name.trim()) nextErrors.name = 'Product name is required.';
+    if (!form.category.trim()) nextErrors.category = 'Category is required.';
+    if (!Number(form.sellingPrice) || Number(form.sellingPrice) <= 0) {
+      nextErrors.sellingPrice = 'Enter a valid selling price greater than 0.';
+    }
+    if (form.costPrice !== '' && (!Number.isFinite(Number(form.costPrice)) || Number(form.costPrice) < 0)) {
+      nextErrors.costPrice = 'Enter a valid unit cost of 0 or more.';
+    }
+    if (form.quantity === '' || Number(form.quantity) < 0 || Number.isNaN(Number(form.quantity))) {
+      nextErrors.quantity = 'Enter a quantity of 0 or more.';
+    }
+    if (
+      form.minStockLevel === '' ||
+      Number(form.minStockLevel) < 0 ||
+      Number.isNaN(Number(form.minStockLevel))
+    ) {
+      nextErrors.minStockLevel = 'Enter a valid minimum stock level.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    if (editingId) {
+      updateProduct(editingId, form);
+    } else {
+      addProduct(form);
+    }
+    setModalOpen(false);
+  };
+
+  const handleDelete = (product) => {
+    if (window.confirm(`Delete "${product.name}" from inventory?`)) {
+      deleteProduct(product.id);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={t('inv.title')}
+        subtitle={`${products.length} • ${formatCurrency(totalValue)}`}
+        badge={lowStockCount > 0 ? `${lowStockCount} ${t('inv.lowStock')}` : t('inv.stockHealthy')}
+        action={
+          <button type="button" onClick={openAdd} className={primaryBtnClass}>
+            <Plus className="w-4 h-4" />
+            {t('common.addProduct')}
+          </button>
+        }
+      />
+
+      {lowStockCount > 0 && (
+        <div className="mb-5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            <span>
+              <strong>{lowStockCount}</strong> product(s) are at or below their minimum stock level.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStockFilter(stockFilter === 'low' ? 'all' : 'low')}
+            className="text-xs font-semibold underline text-amber-900 cursor-pointer"
+          >
+            {stockFilter === 'low' ? 'Show All Products' : 'Filter Low Stock'}
+          </button>
+        </div>
+      )}
+
+      {/* Search & Filters */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-4 mb-5 flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#789783] absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('inv.searchPlaceholder')}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className={`${inputClass} md:w-52`}
+        >
+          <option value="all">{t('common.allCategories')}</option>
+          {availableCategories.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+        <select
+          value={stockFilter}
+          onChange={(e) => setStockFilter(e.target.value)}
+          className={`${inputClass} md:w-44`}
+        >
+          <option value="all">{t('inv.allStatus')}</option>
+          <option value="low">{t('inv.lowOnly')}</option>
+          <option value="healthy">{t('inv.inStock')}</option>
+        </select>
+      </div>
+
+      {/* Table */}
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Package}
+          title={products.length === 0 ? t('inv.emptyTitle') : t('inv.noMatchTitle')}
+          description={products.length === 0 ? t('inv.emptyDesc') : t('inv.noMatchDesc')}
+          action={
+            <button type="button" onClick={openAdd} className={primaryBtnClass}>
+              <Plus className="w-4 h-4" />
+              {t('common.addProduct')}
+            </button>
+          }
+        />
+      ) : (
+        <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('common.product')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.category')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('inv.sellingPrice')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('inv.qtyAvailable')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('inv.minLevel')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.status')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1EE]">
+                {filtered.map((p) => {
+                  const isOut = p.quantity === 0;
+                  const isLow = p.quantity <= p.minStockLevel;
+                  return (
+                    <tr key={p.id} className="hover:bg-[#F7F8F5]/70">
+                      <td className="px-5 py-3.5 font-medium text-[#24332B]">{p.name}</td>
+                      <td className="px-4 py-3.5 text-xs text-[#5B6B62]">{p.category}</td>
+                      <td className="px-4 py-3.5 text-right font-medium text-[#24332B] whitespace-nowrap">
+                        {formatCurrency(p.sellingPrice)}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-semibold text-[#24332B]">
+                        {p.quantity}
+                      </td>
+                      <td className="px-4 py-3.5 text-right text-xs text-[#6B7A71]">
+                        {p.minStockLevel}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {isOut ? (
+                          <StatusBadge variant="danger">{t('inv.outOfStock')}</StatusBadge>
+                        ) : isLow ? (
+                          <StatusBadge variant="warning">{t('inv.lowStock')}</StatusBadge>
+                        ) : (
+                          <StatusBadge variant="primary">{t('inv.inStock')}</StatusBadge>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => openEdit(p)}
+                          className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] hover:text-[#315C49] transition-colors mr-1 cursor-pointer"
+                          title="Edit product"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p)}
+                          className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+                          title="Delete product"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Modal */}
+      <Modal
+        open={modalOpen}
+        title={editingId ? t('inv.editModalTitle') : t('inv.addModalTitle')}
+        subtitle="Changes are saved automatically to browser localStorage."
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label={t('inv.productName')} required error={errors.name}>
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Product name or SKU"
+            />
+          </FormField>
+
+          <FormField
+            label="Category"
+            required
+            error={errors.category}
+            hint="Choose a suggestion or type your own category."
+          >
+            <input
+              type="text"
+              list="udyora-product-categories"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Apparel, Services, Handmade, Electronics..."
+            />
+            <datalist id="udyora-product-categories">
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat} />
+              ))}
+            </datalist>
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <FormField label="Selling Price (₹)" required error={errors.sellingPrice}>
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={form.sellingPrice}
+                onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
+                className={inputClass}
+                placeholder="250"
+              />
+            </FormField>
+
+            <FormField label={copy.unitCost} error={errors.costPrice}>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.costPrice}
+                onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+                className={inputClass}
+                placeholder="Optional"
+              />
+            </FormField>
+
+            <FormField label="Available Qty" required error={errors.quantity}>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                className={inputClass}
+                placeholder="25"
+              />
+            </FormField>
+
+            <FormField label="Min Stock Level" required error={errors.minStockLevel}>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={form.minStockLevel}
+                onChange={(e) => setForm({ ...form, minStockLevel: e.target.value })}
+                className={inputClass}
+                placeholder="10"
+              />
+            </FormField>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E5ECE6]">
+            <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnClass}>
+              {t('common.cancel')}
+            </button>
+            <button type="submit" className={primaryBtnClass}>
+              {editingId ? t('common.saveChanges') : t('common.addProduct')}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+export function StockMovement() {
+  const { products, movements, recordStockMovement, t } = useFounder();
+  const [form, setForm] = useState({
+    productId: products[0]?.id || '',
+    type: 'added',
+    quantity: '',
+    date: todayISO(),
+    note: ''
+  });
+  const [error, setError] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    setForm((prev) => {
+      if (prev.productId && products.some((p) => p.id === prev.productId)) return prev;
+      return { ...prev, productId: products[0]?.id || '' };
+    });
+  }, [products]);
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+    if (!form.productId) {
+      setError('Select a product.');
+      return;
+    }
+    const result = recordStockMovement({
+      productId: form.productId,
+      type: form.type,
+      quantity: form.quantity,
+      date: form.date,
+      note: form.note
+    });
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setForm((prev) => ({ ...prev, quantity: '', note: '' }));
+  };
+
+  const filteredMovements = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return movements
+      .filter((m) => {
+        const matchesType = typeFilter === 'all' || m.type === typeFilter;
+        const matchesSearch =
+          !q ||
+          m.productName.toLowerCase().includes(q) ||
+          (m.note || '').toLowerCase().includes(q);
+        return matchesType && matchesSearch;
+      })
+      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  }, [movements, typeFilter, search]);
+
+  const selectedProduct = products.find((p) => p.id === form.productId);
+
+  return (
+    <div>
+      <PageHeader
+        title={t('stock.title')}
+        subtitle={t('stock.subtitle')}
+      />
+
+      {/* Record Movement Form */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 mb-6">
+        <h2 className="text-base font-semibold text-[#24332B] mb-4">{t('stock.recordTitle')}</h2>
+        {products.length === 0 && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-[#E8EFE9]/80 border border-[#DCE4DD] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-sm text-[#24332B]">
+              <Package className="w-4 h-4 text-[#315C49] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium">{t('stock.noProductsTitle')}</p>
+                <p className="text-xs text-[#5B6B62]">
+                  {t('stock.noProductsDesc')}
+                </p>
+              </div>
+            </div>
+            <Link to="/founder/inventory" className={`${primaryBtnClass} shrink-0`}>
+              <Plus className="w-4 h-4" />
+              {t('stock.goToInventory')}
+            </Link>
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <div className="md:col-span-4">
+            <FormField
+              label="Product"
+              required
+              hint={
+                selectedProduct
+                  ? `Current stock: ${selectedProduct.quantity} units`
+                  : products.length === 0
+                  ? 'Add a product in Inventory first'
+                  : undefined
+              }
+            >
+              <select
+                value={form.productId}
+                onChange={(e) => setForm({ ...form, productId: e.target.value })}
+                className={inputClass}
+                disabled={products.length === 0}
+              >
+                <option value="">
+                  {products.length === 0 ? 'No products yet — add in Inventory' : 'Select product...'}
+                </option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.quantity})
+                  </option>
+                ))}
+              </select>
+            </FormField>
+          </div>
+
+          <div className="md:col-span-2">
+            <FormField label="Type" required>
+              <select
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                className={inputClass}
+              >
+                <option value="added">{t('stock.added')}</option>
+                <option value="sold">{t('stock.sold')}</option>
+                <option value="adjusted">{t('stock.adjusted')}</option>
+              </select>
+            </FormField>
+          </div>
+
+          <div className="md:col-span-2">
+            <FormField
+              label={form.type === 'adjusted' ? 'Qty (+/-)' : 'Quantity'}
+              required
+            >
+              <input
+                type="number"
+                step="1"
+                value={form.quantity}
+                onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                className={inputClass}
+                placeholder={form.type === 'adjusted' ? '-2 or +5' : '10'}
+              />
+            </FormField>
+          </div>
+
+          <div className="md:col-span-2">
+            <FormField label="Date" required>
+              <input
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={inputClass}
+              />
+            </FormField>
+          </div>
+
+          <div className="md:col-span-2">
+            <button type="submit" className={`${primaryBtnClass} w-full`}>
+              {t('common.record')}
+            </button>
+          </div>
+
+          <div className="md:col-span-12">
+            <FormField label={t('stock.noteOptional')}>
+              <input
+                type="text"
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+                className={inputClass}
+                placeholder="e.g. Supplier restock received, damaged unit removed, or inventory audit"
+              />
+            </FormField>
+          </div>
+
+          {error && (
+            <div className="md:col-span-12 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+        </form>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#789783] absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('stock.searchPlaceholder')}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className={`${inputClass} sm:w-48`}
+        >
+          <option value="all">{t('stock.allMovements')}</option>
+          <option value="added">{t('stock.added')}</option>
+          <option value="sold">{t('stock.sold')}</option>
+          <option value="adjusted">{t('stock.adjusted')}</option>
+        </select>
+      </div>
+
+      {/* Movement History Table */}
+      {filteredMovements.length === 0 ? (
+        <EmptyState
+          icon={RefreshCw}
+          title={t('stock.emptyTitle')}
+          description={t('stock.emptyDesc')}
+        />
+      ) : (
+        <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('common.date')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.product')}</th>
+                  <th className="px-4 py-3 font-medium">{t('stock.movement')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('common.quantity')}</th>
+                  <th className="px-5 py-3 font-medium">{t('common.note')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1EE]">
+                {filteredMovements.map((m) => {
+                  const isAdded = m.type === 'added';
+                  const isSold = m.type === 'sold';
+                  const displayQty = isSold
+                    ? `−${Math.abs(m.quantity)}`
+                    : isAdded
+                    ? `+${Math.abs(m.quantity)}`
+                    : m.quantity > 0
+                    ? `+${m.quantity}`
+                    : `${m.quantity}`;
+
+                  return (
+                    <tr key={m.id} className="hover:bg-[#F7F8F5]/70">
+                      <td className="px-5 py-3 text-xs text-[#5B6B62] whitespace-nowrap">
+                        {formatDate(m.date)}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-[#24332B]">{m.productName}</td>
+                      <td className="px-4 py-3">
+                        <StatusBadge
+                          variant={isAdded ? 'primary' : isSold ? 'neutral' : 'warning'}
+                        >
+                          {isAdded && <ArrowDownLeft className="w-3 h-3 mr-1" />}
+                          {isSold && <ArrowUpRight className="w-3 h-3 mr-1" />}
+                          {!isAdded && !isSold && <RefreshCw className="w-3 h-3 mr-1" />}
+                          {isAdded ? t('stock.addedShort') : isSold ? t('stock.soldShort') : t('stock.adjustedShort')}
+                        </StatusBadge>
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-semibold whitespace-nowrap ${
+                          displayQty.startsWith('+') ? 'text-[#315C49]' : 'text-[#24332B]'
+                        }`}
+                      >
+                        {displayQty}
+                      </td>
+                      <td className="px-5 py-3 text-xs text-[#5B6B62]">{m.note || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- Sales & Expense Management ---
+
+export function SalesManagement() {
+  const { products, sales, customers, addProduct, addSale, deleteSale, t } = useFounder();
+  const [form, setForm] = useState({
+    productId: products[0]?.id || '',
+    quantity: '1',
+    sellingPrice: products[0] ? String(products[0].sellingPrice) : '',
+    date: todayISO(),
+    saleType: 'direct',
+    customerName: '',
+    customerMobile: ''
+  });
+  const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
+  const [channelFilter, setChannelFilter] = useState('all');
+
+  const [quickModalOpen, setQuickModalOpen] = useState(false);
+  const [quickForm, setQuickForm] = useState({
+    name: '',
+    category: PRODUCT_CATEGORIES[0],
+    sellingPrice: '',
+    quantity: '10',
+    minStockLevel: '5'
+  });
+  const [quickErrors, setQuickErrors] = useState({});
+
+  const availableCategories = useMemo(() => {
+    const set = new Set(PRODUCT_CATEGORIES);
+    products.forEach((p) => {
+      if (p.category) set.add(p.category);
+    });
+    return Array.from(set);
+  }, [products]);
+
+  const handleQuickAddSubmit = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!quickForm.name.trim()) nextErrors.name = 'Product name is required.';
+    if (!quickForm.category.trim()) nextErrors.category = 'Category is required.';
+    if (!Number(quickForm.sellingPrice) || Number(quickForm.sellingPrice) <= 0) {
+      nextErrors.sellingPrice = 'Enter a valid selling price greater than 0.';
+    }
+    if (
+      quickForm.quantity === '' ||
+      Number(quickForm.quantity) < 0 ||
+      Number.isNaN(Number(quickForm.quantity))
+    ) {
+      nextErrors.quantity = 'Enter a quantity of 0 or more.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setQuickErrors(nextErrors);
+      return;
+    }
+
+    const created = addProduct(quickForm);
+    setForm((prev) => ({
+      ...prev,
+      productId: created.id,
+      sellingPrice: String(created.sellingPrice)
+    }));
+    setError('');
+    setQuickModalOpen(false);
+    setQuickForm({
+      name: '',
+      category: PRODUCT_CATEGORIES[0],
+      sellingPrice: '',
+      quantity: '10',
+      minStockLevel: '5'
+    });
+    setQuickErrors({});
+  };
+
+  useEffect(() => {
+    setForm((prev) => {
+      if (prev.productId && products.some((p) => p.id === prev.productId)) return prev;
+      const fallback = products[0];
+      return {
+        ...prev,
+        productId: fallback ? fallback.id : '',
+        sellingPrice: fallback ? String(fallback.sellingPrice) : ''
+      };
+    });
+  }, [products]);
+
+  const selectedProduct = products.find((p) => p.id === form.productId);
+
+  const handleProductChange = (productId) => {
+    const prod = products.find((p) => p.id === productId);
+    setForm((prev) => ({
+      ...prev,
+      productId,
+      sellingPrice: prod ? String(prod.sellingPrice) : ''
+    }));
+    setError('');
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!form.productId) {
+      setError('Please select a product.');
+      return;
+    }
+    if (form.customerMobile && !/^\d{10}$/.test(form.customerMobile.replace(/\D/g, ''))) {
+      setError('Mobile number must be 10 digits (or leave it blank for walk-in).');
+      return;
+    }
+
+    const res = addSale({
+      productId: form.productId,
+      quantity: form.quantity,
+      sellingPrice: form.sellingPrice,
+      date: form.date,
+      saleType: form.saleType,
+      customerName: form.customerName,
+      customerMobile: form.customerMobile.replace(/\D/g, '')
+    });
+
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      quantity: '1',
+      customerName: '',
+      customerMobile: ''
+    }));
+  };
+
+  const filteredSales = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return sales
+      .filter((s) => {
+        const matchesChannel = channelFilter === 'all' || s.saleType === channelFilter;
+        const matchesSearch =
+          !q ||
+          s.productName.toLowerCase().includes(q) ||
+          (s.customerName || '').toLowerCase().includes(q) ||
+          (s.customerMobile || '').includes(q);
+        return matchesChannel && matchesSearch;
+      })
+      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  }, [sales, channelFilter, search]);
+
+  const filteredTotal = filteredSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+  const previewTotal = (Number(form.quantity) || 0) * (Number(form.sellingPrice) || 0);
+
+  return (
+    <div>
+      <PageHeader
+        title={t('sales.title')}
+        subtitle={t('sales.subtitle')}
+        badge={`${formatCurrency(filteredTotal)}`}
+      />
+
+      {/* Record Sale Form */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 className="text-base font-semibold text-[#24332B]">{t('sales.addNewTitle')}</h2>
+          <button
+            type="button"
+            onClick={() => {
+              setQuickErrors({});
+              setQuickModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] hover:underline cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            {t('common.addProduct')}
+          </button>
+        </div>
+
+        {products.length === 0 && (
+          <div className="mb-4 px-4 py-3 rounded-lg bg-[#E8EFE9]/80 border border-[#DCE4DD] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-sm text-[#24332B]">
+              <Package className="w-4 h-4 text-[#315C49] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-medium">{t('stock.noProductsTitle')}</p>
+                <p className="text-xs text-[#5B6B62]">
+                  {t('sales.noProductsDesc')}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickErrors({});
+                  setQuickModalOpen(true);
+                }}
+                className={primaryBtnClass}
+              >
+                <Plus className="w-4 h-4" />
+                {t('common.addProduct')}
+              </button>
+              <Link to="/founder/inventory" className={secondaryBtnClass}>
+                {t('nav.inventory')}
+              </Link>
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+            <div className="md:col-span-4">
+              <FormField
+                label="Product"
+                required
+                hint={
+                  selectedProduct
+                    ? `Available stock: ${selectedProduct.quantity} unit(s)`
+                    : products.length === 0
+                    ? 'Click "Add Product" above to create your first item'
+                    : 'Select an inventory item'
+                }
+              >
+                <select
+                  value={form.productId}
+                  onChange={(e) => handleProductChange(e.target.value)}
+                  className={inputClass}
+                  disabled={products.length === 0}
+                >
+                  <option value="">
+                    {products.length === 0 ? 'No products yet — click Add Product' : 'Select product...'}
+                  </option>
+                  {products.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.quantity} left)
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            </div>
+
+            <div className="md:col-span-2">
+              <FormField label="Quantity" required>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                  className={inputClass}
+                />
+              </FormField>
+            </div>
+
+            <div className="md:col-span-2">
+              <FormField label={t('sales.sellingPrice')} required>
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={form.sellingPrice}
+                  onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
+                  className={inputClass}
+                />
+              </FormField>
+            </div>
+
+            <div className="md:col-span-2">
+              <FormField label={t('sales.saleDate')} required>
+                <input
+                  type="date"
+                  value={form.date}
+                  onChange={(e) => setForm({ ...form, date: e.target.value })}
+                  className={inputClass}
+                />
+              </FormField>
+            </div>
+
+            <div className="md:col-span-2">
+              <FormField label={t('sales.orderType')} required>
+                <select
+                  value={form.saleType}
+                  onChange={(e) => setForm({ ...form, saleType: e.target.value })}
+                  className={inputClass}
+                >
+                  <option value="direct">{t('sales.directSale')}</option>
+                  <option value="distributor">{t('sales.distributorOrder')}</option>
+                </select>
+              </FormField>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-4">
+              <FormField label="Customer Name (Optional)" hint="Links or creates a customer record">
+                <input
+                  type="text"
+                  list="udyora-customer-suggestions"
+                  value={form.customerName}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const match = customers.find((c) => c.name === val);
+                    setForm((prev) => ({
+                      ...prev,
+                      customerName: val,
+                      customerMobile: match && match.mobile !== '—' ? match.mobile : prev.customerMobile
+                    }));
+                  }}
+                  placeholder="e.g. Customer or company name"
+                  className={inputClass}
+                />
+                <datalist id="udyora-customer-suggestions">
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.name} />
+                  ))}
+                </datalist>
+              </FormField>
+            </div>
+
+            <div className="md:col-span-4">
+              <FormField label="Mobile Number (Optional)">
+                <input
+                  type="tel"
+                  value={form.customerMobile}
+                  onChange={(e) => setForm({ ...form, customerMobile: e.target.value })}
+                  placeholder="10-digit mobile number"
+                  className={inputClass}
+                />
+              </FormField>
+            </div>
+
+            <div className="md:col-span-4 flex items-center justify-between md:justify-end gap-4">
+              <div className="text-left md:text-right">
+                <p className="text-[11px] uppercase tracking-wider text-[#6B7A71]">{t('sales.orderTotal')}</p>
+                <p className="text-lg font-semibold text-[#315C49]">{formatCurrency(previewTotal)}</p>
+              </div>
+              <button type="submit" className={primaryBtnClass}>
+                <Plus className="w-4 h-4" />
+                {t('common.recordSale')}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+        </form>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#789783] absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('sales.searchPlaceholder')}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+        <select
+          value={channelFilter}
+          onChange={(e) => setChannelFilter(e.target.value)}
+          className={`${inputClass} sm:w-48`}
+        >
+          <option value="all">{t('sales.allTypes')}</option>
+          <option value="direct">{t('sales.directSales')}</option>
+          <option value="distributor">{t('sales.distributorOrders')}</option>
+        </select>
+      </div>
+
+      {/* Sales Table */}
+      {filteredSales.length === 0 ? (
+        <EmptyState
+          icon={ShoppingBag}
+          title={t('sales.emptyTitle')}
+          description={t('sales.emptyDesc')}
+        />
+      ) : (
+        <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('common.date')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.product')}</th>
+                  <th className="px-4 py-3 font-medium">{t('sales.customer')}</th>
+                  <th className="px-4 py-3 font-medium">{t('sales.channel')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('common.qty')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('common.price')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('common.total')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('common.action')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1EE]">
+                {filteredSales.map((s) => (
+                  <tr key={s.id} className="hover:bg-[#F7F8F5]/70">
+                    <td className="px-5 py-3 text-xs text-[#5B6B62] whitespace-nowrap">
+                      {formatDate(s.date)}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-[#24332B]">{s.productName}</td>
+                    <td className="px-4 py-3">
+                      <p className="text-sm text-[#24332B]">{s.customerName || 'Walk-in Customer'}</p>
+                      {s.customerMobile && (
+                        <p className="text-[11px] text-[#6B7A71]">{s.customerMobile}</p>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge variant={s.saleType === 'distributor' ? 'secondary' : 'primary'}>
+                        {s.saleType === 'distributor' ? t('common.distributor') : t('common.direct')}
+                      </StatusBadge>
+                    </td>
+                    <td className="px-4 py-3 text-right text-[#24332B]">{s.quantity}</td>
+                    <td className="px-4 py-3 text-right text-xs text-[#5B6B62] whitespace-nowrap">
+                      {formatCurrency(s.sellingPrice)}
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-[#315C49] whitespace-nowrap">
+                      {formatCurrency(s.total)}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm('Delete this sale and restore the deducted stock?')) {
+                            deleteSale(s.id);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+                        title="Delete sale & restore stock"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Quick Add Product Modal */}
+      <Modal
+        open={quickModalOpen}
+        title="Add Product"
+        subtitle="Creates the product in Inventory and selects it for this sale."
+        onClose={() => setQuickModalOpen(false)}
+      >
+        <form onSubmit={handleQuickAddSubmit} className="space-y-4">
+          <FormField label="Product Name" required error={quickErrors.name}>
+            <input
+              type="text"
+              value={quickForm.name}
+              onChange={(e) => setQuickForm({ ...quickForm, name: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Product name or SKU"
+            />
+          </FormField>
+
+          <FormField
+            label="Category"
+            required
+            error={quickErrors.category}
+            hint="Choose a suggestion or type your own category."
+          >
+            <input
+              type="text"
+              list="udyora-quick-product-categories"
+              value={quickForm.category}
+              onChange={(e) => setQuickForm({ ...quickForm, category: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Apparel, Services, Handmade, Electronics..."
+            />
+            <datalist id="udyora-quick-product-categories">
+              {availableCategories.map((cat) => (
+                <option key={cat} value={cat} />
+              ))}
+            </datalist>
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <FormField label="Selling Price (₹)" required error={quickErrors.sellingPrice}>
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={quickForm.sellingPrice}
+                onChange={(e) => setQuickForm({ ...quickForm, sellingPrice: e.target.value })}
+                className={inputClass}
+                placeholder="250"
+              />
+            </FormField>
+
+            <FormField label="Available Qty" required error={quickErrors.quantity}>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={quickForm.quantity}
+                onChange={(e) => setQuickForm({ ...quickForm, quantity: e.target.value })}
+                className={inputClass}
+                placeholder="10"
+              />
+            </FormField>
+
+            <FormField label="Min Stock Level">
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={quickForm.minStockLevel}
+                onChange={(e) => setQuickForm({ ...quickForm, minStockLevel: e.target.value })}
+                className={inputClass}
+                placeholder="5"
+              />
+            </FormField>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E5ECE6]">
+            <button
+              type="button"
+              onClick={() => setQuickModalOpen(false)}
+              className={secondaryBtnClass}
+            >
+              Cancel
+            </button>
+            <button type="submit" className={primaryBtnClass}>
+              Save & Select Product
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+const emptyExpenseForm = {
+  category: EXPENSE_CATEGORIES[0],
+  amount: '',
+  description: '',
+  date: todayISO()
+};
+
+export function ExpenseManagement() {
+  const { expenses, addExpense, updateExpense, deleteExpense, t } = useFounder();
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('all');
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(emptyExpenseForm);
+  const [errors, setErrors] = useState({});
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return expenses
+      .filter((e) => {
+        const matchesCat = categoryFilter === 'all' || e.category === categoryFilter;
+        const matchesSearch =
+          !q ||
+          e.category.toLowerCase().includes(q) ||
+          (e.description || '').toLowerCase().includes(q);
+        return matchesCat && matchesSearch;
+      })
+      .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0));
+  }, [expenses, categoryFilter, search]);
+
+  const totalShown = filtered.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+  const openAdd = () => {
+    setEditingId(null);
+    setForm(emptyExpenseForm);
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const openEdit = (expense) => {
+    setEditingId(expense.id);
+    setForm({
+      category: expense.category,
+      amount: String(expense.amount),
+      description: expense.description,
+      date: expense.date
+    });
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!form.category) nextErrors.category = 'Select a category.';
+    if (!Number(form.amount) || Number(form.amount) <= 0) {
+      nextErrors.amount = 'Enter a valid expense amount greater than 0.';
+    }
+    if (!form.description.trim()) nextErrors.description = 'Add a short description.';
+    if (!form.date) nextErrors.date = 'Select a date.';
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    if (editingId) {
+      updateExpense(editingId, form);
+    } else {
+      addExpense(form);
+    }
+    setModalOpen(false);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={t('exp.title')}
+        subtitle={t('exp.subtitle')}
+        badge={`${formatCurrency(totalShown)}`}
+        action={
+          <button type="button" onClick={openAdd} className={primaryBtnClass}>
+            <Plus className="w-4 h-4" />
+            {t('common.addExpense')}
+          </button>
+        }
+      />
+
+      {/* Search & Filter */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-4 mb-5 flex flex-col sm:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-[#789783] absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('exp.searchPlaceholder')}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => setCategoryFilter(e.target.value)}
+          className={`${inputClass} sm:w-56`}
+        >
+          <option value="all">All Categories</option>
+          {EXPENSE_CATEGORIES.map((cat) => (
+            <option key={cat} value={cat}>
+              {cat}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Expense History Table */}
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Receipt}
+          title={t('exp.emptyTitle')}
+          description={t('exp.emptyDesc')}
+          action={
+            <button type="button" onClick={openAdd} className={primaryBtnClass}>
+              <Plus className="w-4 h-4" />
+              {t('common.addExpense')}
+            </button>
+          }
+        />
+      ) : (
+        <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('common.date')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.category')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.description')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('common.amount')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1EE]">
+                {filtered.map((exp) => (
+                  <tr key={exp.id} className="hover:bg-[#F7F8F5]/70">
+                    <td className="px-5 py-3 text-xs text-[#5B6B62] whitespace-nowrap">
+                      {formatDate(exp.date)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge variant="neutral">{exp.category}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3 text-[#24332B]">{exp.description}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-[#24332B] whitespace-nowrap">
+                      {formatCurrency(exp.amount)}
+                    </td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(exp)}
+                        className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] hover:text-[#315C49] transition-colors mr-1 cursor-pointer"
+                        title="Edit expense"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm('Delete this expense entry?')) {
+                            deleteExpense(exp.id);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+                        title="Delete expense"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Expense Modal */}
+      <Modal
+        open={modalOpen}
+        title={editingId ? t('exp.editTitle') : t('common.addExpense')}
+        subtitle="Net profit automatically recalculates across Dashboard and Analytics."
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label="Expense Category" required error={errors.category}>
+            <select
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              className={inputClass}
+            >
+              {EXPENSE_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <FormField label="Amount (₹)" required error={errors.amount}>
+              <input
+                type="number"
+                min="1"
+                step="0.01"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                className={inputClass}
+                placeholder="1500"
+              />
+            </FormField>
+
+            <FormField label="Date" required error={errors.date}>
+              <input
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={inputClass}
+              />
+            </FormField>
+          </div>
+
+          <FormField label="Description" required error={errors.description}>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Shipping boxes, supplier invoice, or utility bill"
+            />
+          </FormField>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E5ECE6]">
+            <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnClass}>
+              Cancel
+            </button>
+            <button type="submit" className={primaryBtnClass}>
+              {editingId ? 'Save Changes' : 'Add Expense'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// --- Profit Analytics & Customer Records ---
+
+function getWeekBucket(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return { key: dateStr, label: dateStr };
+  const start = new Date(d);
+  const day = d.getDay();
+  start.setDate(d.getDate() - day);
+  const key = toLocalISODate(start);
+  const label = `Wk ${start.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}`;
+  return { key, label };
+}
+
+function getMonthBucket(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return { key: dateStr, label: dateStr };
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+  return { key, label };
+}
+
+export function ProfitAnalytics() {
+  const { sales, expenses, summary, t } = useFounder();
+  const [granularity, setGranularity] = useState('weekly');
+
+  const seriesData = useMemo(() => {
+    const map = new Map();
+
+    const getBucket = (dateStr) => {
+      if (granularity === 'daily') {
+        const d = new Date(`${dateStr}T00:00:00`);
+        return {
+          key: dateStr,
+          label: Number.isNaN(d.getTime())
+            ? dateStr
+            : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+        };
+      }
+      if (granularity === 'monthly') return getMonthBucket(dateStr);
+      return getWeekBucket(dateStr);
+    };
+
+    const ensure = (dateStr) => {
+      const { key, label } = getBucket(dateStr);
+      if (!map.has(key)) {
+        map.set(key, { key, label, sales: 0, expenses: 0, profit: 0 });
+      }
+      return map.get(key);
+    };
+
+    sales.forEach((s) => {
+      const b = ensure(s.date);
+      b.sales += Number(s.total) || 0;
+      b.profit = b.sales - b.expenses;
+    });
+
+    expenses.forEach((e) => {
+      const b = ensure(e.date);
+      b.expenses += Number(e.amount) || 0;
+      b.profit = b.sales - b.expenses;
+    });
+
+    return Array.from(map.values()).sort((a, b) => (a.key > b.key ? 1 : -1));
+  }, [sales, expenses, granularity]);
+
+  const channelData = useMemo(
+    () => [
+      { name: 'Direct Sales', value: summary.directSalesTotal, color: COLORS.primary },
+      { name: 'Distributor Orders', value: summary.distributorSalesTotal, color: COLORS.secondary }
+    ],
+    [summary.directSalesTotal, summary.distributorSalesTotal]
+  );
+
+  const expenseByCategory = useMemo(() => {
+    const map = new Map();
+    expenses.forEach((e) => {
+      map.set(e.category, (map.get(e.category) || 0) + (Number(e.amount) || 0));
+    });
+    return Array.from(map.entries())
+      .map(([name, amount]) => ({ name, amount }))
+      .sort((a, b) => b.amount - a.amount);
+  }, [expenses]);
+
+  const margin =
+    summary.totalSales > 0 ? ((summary.netProfit / summary.totalSales) * 100).toFixed(1) : '0.0';
+
+  return (
+    <div>
+      <PageHeader
+        title={t('ana.title')}
+        subtitle={t('ana.subtitle')}
+        action={
+          <div className="inline-flex bg-white border border-[#DCE4DD] rounded-lg p-1">
+            {[
+              { id: 'daily', label: t('ana.daily') },
+              { id: 'weekly', label: t('ana.weekly') },
+              { id: 'monthly', label: t('ana.monthly') }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setGranularity(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  granularity === tab.id
+                    ? 'bg-[#315C49] text-white'
+                    : 'text-[#5B6B62] hover:text-[#24332B]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
+
+      {/* KPI Row */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <StatCard label={t('overview.totalSales')} value={formatCurrency(summary.totalSales)} icon={IndianRupee} />
+        <StatCard label={t('overview.totalExpenses')} value={formatCurrency(summary.totalExpenses)} icon={Wallet} />
+        <StatCard
+          label={t('overview.netProfit')}
+          value={formatCurrency(summary.netProfit)}
+          helper={`${t('ana.profitMargin')}: ${margin}%`}
+          icon={TrendingUp}
+          tone={summary.netProfit < 0 ? 'negative' : 'default'}
+        />
+        <StatCard
+          label={t('ana.distributorShare')}
+          value={
+            summary.totalSales > 0
+              ? `${((summary.distributorSalesTotal / summary.totalSales) * 100).toFixed(0)}%`
+              : '0%'
+          }
+          helper={`${t('common.direct')}: ${formatCurrency(summary.directSalesTotal)}`}
+          icon={ShoppingBag}
+        />
+      </div>
+
+      {/* Main Bar Chart: Sales vs Expenses */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 mb-5">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-[#24332B]">
+            {t('ana.salesVsExp')}
+          </h2>
+          <p className="text-xs text-[#6B7A71]">{t('ana.salesVsExpSub')}</p>
+        </div>
+        {seriesData.length === 0 ? (
+          <EmptyState
+            icon={TrendingUp}
+            title={t('ana.noDataYet')}
+            description={t('ana.noDataDesc')}
+          />
+        ) : (
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={seriesData} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
+                <CartesianGrid stroke="#E8EFE9" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5B6B62' }} axisLine={false} tickLine={false} />
+                <YAxis
+                  tick={{ fontSize: 11, fill: '#5B6B62' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(v) => `₹${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`}
+                />
+                <Tooltip
+                  formatter={(value) => formatCurrency(value)}
+                  contentStyle={{
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#DCE4DD',
+                    borderRadius: '10px',
+                    fontSize: '12px'
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <Bar dataKey="sales" name="Sales" fill={COLORS.primary} radius={[5, 5, 0, 0]} maxBarSize={42} />
+                <Bar dataKey="expenses" name="Expenses" fill={COLORS.secondary} radius={[5, 5, 0, 0]} maxBarSize={42} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+
+      {/* Direct vs Distributor + Expense Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
+        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5">
+          <h2 className="text-base font-semibold text-[#24332B] mb-1">
+            {t('ana.channelTitle')}
+          </h2>
+          <p className="text-xs text-[#6B7A71] mb-4">{t('ana.channelSub')}</p>
+          {summary.totalSales === 0 ? (
+            <p className="text-sm text-[#6B7A71] py-12 text-center">{t('ana.noSalesYet')}</p>
+          ) : (
+            <div className="flex flex-col sm:flex-row items-center gap-6">
+              <div className="h-52 w-52 shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={channelData}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius={52}
+                      outerRadius={78}
+                      paddingAngle={2}
+                    >
+                      {channelData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(value) => formatCurrency(value)} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="flex-1 w-full space-y-3">
+                {channelData.map((c) => {
+                  const pct =
+                    summary.totalSales > 0 ? ((c.value / summary.totalSales) * 100).toFixed(1) : '0.0';
+                  return (
+                    <div
+                      key={c.name}
+                      className="p-3 rounded-lg bg-[#F7F8F5] border border-[#E5ECE6] flex items-center justify-between"
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: c.color }} />
+                        <div>
+                          <p className="text-sm font-medium text-[#24332B]">{c.name}</p>
+                          <p className="text-xs text-[#6B7A71]">{pct}% of total sales</p>
+                        </div>
+                      </div>
+                      <span className="text-sm font-semibold text-[#24332B]">
+                        {formatCurrency(c.value)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Expense Breakdown */}
+        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5">
+          <h2 className="text-base font-semibold text-[#24332B] mb-1">{t('ana.expByCat')}</h2>
+          <p className="text-xs text-[#6B7A71] mb-4">{t('ana.expByCatSub')}</p>
+          {expenseByCategory.length === 0 ? (
+            <p className="text-sm text-[#6B7A71] py-12 text-center">{t('ana.noExpYet')}</p>
+          ) : (
+            <div className="space-y-3">
+              {expenseByCategory.map((cat) => {
+                const pct =
+                  summary.totalExpenses > 0
+                    ? Math.round((cat.amount / summary.totalExpenses) * 100)
+                    : 0;
+                return (
+                  <div key={cat.name}>
+                    <div className="flex items-center justify-between text-sm mb-1">
+                      <span className="font-medium text-[#24332B]">{cat.name}</span>
+                      <span className="text-xs text-[#5B6B62]">
+                        {formatCurrency(cat.amount)} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-[#E8EFE9] overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#315C49]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Period Summary Table */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-[#E5ECE6]">
+          <h2 className="text-base font-semibold text-[#24332B]">
+            {t('ana.profitSummary')}
+          </h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+              <tr>
+                <th className="px-5 py-3 font-medium">{t('ana.period')}</th>
+                <th className="px-4 py-3 font-medium text-right">{t('common.sales')}</th>
+                <th className="px-4 py-3 font-medium text-right">{t('common.expenses')}</th>
+                <th className="px-5 py-3 font-medium text-right">{t('overview.netProfit')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#EDF1EE]">
+              {seriesData.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-5 py-8 text-center text-sm text-[#6B7A71]">
+                    No sales or expense entries to summarize yet.
+                  </td>
+                </tr>
+              ) : (
+                seriesData.map((row) => (
+                  <tr key={row.key} className="hover:bg-[#F7F8F5]/70">
+                    <td className="px-5 py-3 font-medium text-[#24332B]">{row.label}</td>
+                    <td className="px-4 py-3 text-right text-[#24332B]">{formatCurrency(row.sales)}</td>
+                    <td className="px-4 py-3 text-right text-[#5B6B62]">{formatCurrency(row.expenses)}</td>
+                    <td
+                      className={`px-5 py-3 text-right font-semibold ${
+                        row.profit < 0 ? 'text-rose-700' : 'text-[#315C49]'
+                      }`}
+                    >
+                      {formatCurrency(row.profit)}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CustomerRecords() {
+  const { customers, sales, addCustomer, updateCustomer, deleteCustomer, t } = useFounder();
+  const [search, setSearch] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState({ name: '', mobile: '' });
+  const [errors, setErrors] = useState({});
+
+  const enrichedCustomers = useMemo(() => {
+    return customers.map((c) => {
+      const history = sales
+        .filter(
+          (s) =>
+            s.customerId === c.id ||
+            (c.mobile && c.mobile !== '—' && s.customerMobile === c.mobile)
+        )
+        .sort((a, b) => (b.date > a.date ? 1 : -1));
+      const totalAmount = history.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+      return { ...c, history, totalAmount, orderCount: history.length };
+    });
+  }, [customers, sales]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return enrichedCustomers.filter(
+      (c) => !q || c.name.toLowerCase().includes(q) || (c.mobile || '').includes(q)
+    );
+  }, [enrichedCustomers, search]);
+
+  const activeCustomer = selectedCustomer
+    ? enrichedCustomers.find((c) => c.id === selectedCustomer.id) || null
+    : null;
+
+  const openAdd = () => {
+    setEditingId(null);
+    setForm({ name: '', mobile: '' });
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const openEdit = (c) => {
+    setEditingId(c.id);
+    setForm({ name: c.name, mobile: c.mobile === '—' ? '' : c.mobile });
+    setErrors({});
+    setModalOpen(true);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!form.name.trim()) nextErrors.name = 'Customer name is required.';
+    const digits = form.mobile.replace(/\D/g, '');
+    if (!/^\d{10}$/.test(digits)) nextErrors.mobile = 'Enter a valid 10-digit mobile number.';
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
+    }
+
+    if (editingId) {
+      updateCustomer(editingId, { name: form.name, mobile: digits });
+    } else {
+      addCustomer({ name: form.name, mobile: digits });
+    }
+    setModalOpen(false);
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title={t('cust.title')}
+        subtitle={t('cust.subtitle')}
+        badge={`${customers.length}`}
+        action={
+          <button type="button" onClick={openAdd} className={primaryBtnClass}>
+            <Plus className="w-4 h-4" />
+            {t('common.addCustomer')}
+          </button>
+        }
+      />
+
+      {/* Search */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl p-4 mb-5">
+        <div className="relative max-w-md">
+          <Search className="w-4 h-4 text-[#789783] absolute left-3 top-2.5" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('cust.searchPlaceholder')}
+            className={`${inputClass} pl-9`}
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      {filtered.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title={t('cust.emptyTitle')}
+          description={t('cust.emptyDesc')}
+          action={
+            <button type="button" onClick={openAdd} className={primaryBtnClass}>
+              <Plus className="w-4 h-4" />
+              {t('common.addCustomer')}
+            </button>
+          }
+        />
+      ) : (
+        <div className="bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                <tr>
+                  <th className="px-5 py-3 font-medium">{t('sales.customer')}</th>
+                  <th className="px-4 py-3 font-medium">{t('cust.mobile')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('cust.orders')}</th>
+                  <th className="px-4 py-3 font-medium text-right">{t('cust.totalPurchases')}</th>
+                  <th className="px-5 py-3 font-medium text-right">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#EDF1EE]">
+                {filtered.map((c) => (
+                  <tr key={c.id} className="hover:bg-[#F7F8F5]/70">
+                    <td className="px-5 py-3.5 font-medium text-[#24332B]">{c.name}</td>
+                    <td className="px-4 py-3.5 text-xs text-[#5B6B62]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Phone className="w-3.5 h-3.5 text-[#789783]" />
+                        {c.mobile}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-right text-[#24332B]">{c.orderCount}</td>
+                    <td className="px-4 py-3.5 text-right font-semibold text-[#315C49] whitespace-nowrap">
+                      {formatCurrency(c.totalAmount)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomer(c)}
+                        className="px-2.5 py-1 mr-1.5 text-xs font-medium rounded-md bg-[#E8EFE9] text-[#315C49] hover:bg-[#DCE7DE] transition-colors cursor-pointer"
+                      >
+                        {t('common.history')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(c)}
+                        className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] hover:text-[#315C49] transition-colors mr-1 cursor-pointer"
+                        title="Edit customer"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Delete customer "${c.name}"?`)) {
+                            deleteCustomer(c.id);
+                          }
+                        }}
+                        className="p-1.5 rounded-lg text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
+                        title="Delete customer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Purchase History Modal */}
+      <Modal
+        open={Boolean(activeCustomer)}
+        title={activeCustomer ? activeCustomer.name : ''}
+        subtitle={
+          activeCustomer
+            ? `${activeCustomer.mobile} • ${activeCustomer.orderCount} order(s) • Lifetime total ${formatCurrency(activeCustomer.totalAmount)}`
+            : ''
+        }
+        onClose={() => setSelectedCustomer(null)}
+        maxWidth="max-w-2xl"
+      >
+        {activeCustomer && activeCustomer.history.length === 0 ? (
+          <p className="text-sm text-[#5B6B62] py-6 text-center">
+            No recorded purchases for this customer yet.
+          </p>
+        ) : (
+          activeCustomer && (
+            <div className="overflow-x-auto border border-[#DCE4DD] rounded-xl">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-[#F7F8F5] text-[11px] uppercase tracking-wider text-[#5B6B62] border-b border-[#E5ECE6]">
+                  <tr>
+                    <th className="px-4 py-2.5 font-medium">Date</th>
+                    <th className="px-4 py-2.5 font-medium">Product</th>
+                    <th className="px-4 py-2.5 font-medium">Type</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Qty</th>
+                    <th className="px-4 py-2.5 font-medium text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#EDF1EE]">
+                  {activeCustomer.history.map((s) => (
+                    <tr key={s.id}>
+                      <td className="px-4 py-2.5 text-xs text-[#5B6B62] whitespace-nowrap">
+                        {formatDate(s.date)}
+                      </td>
+                      <td className="px-4 py-2.5 font-medium text-[#24332B]">{s.productName}</td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge variant={s.saleType === 'distributor' ? 'secondary' : 'primary'}>
+                          {s.saleType === 'distributor' ? 'Distributor' : 'Direct'}
+                        </StatusBadge>
+                      </td>
+                      <td className="px-4 py-2.5 text-right">{s.quantity}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-[#315C49]">
+                        {formatCurrency(s.total)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </Modal>
+
+      {/* Add / Edit Customer Modal */}
+      <Modal
+        open={modalOpen}
+        title={editingId ? t('cust.editTitle') : t('common.addCustomer')}
+        onClose={() => setModalOpen(false)}
+      >
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label="Customer Name" required error={errors.name}>
+            <input
+              type="text"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={inputClass}
+              placeholder="e.g. Karthik Rajendran"
+            />
+          </FormField>
+
+          <FormField label="Mobile Number" required error={errors.mobile}>
+            <input
+              type="tel"
+              value={form.mobile}
+              onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+              className={inputClass}
+              placeholder="10-digit mobile number"
+            />
+          </FormField>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-[#E5ECE6]">
+            <button type="button" onClick={() => setModalOpen(false)} className={secondaryBtnClass}>
+              Cancel
+            </button>
+            <button type="submit" className={primaryBtnClass}>
+              {editingId ? 'Save Changes' : 'Add Customer'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
+
+// --- Compliance & Documents + Government Schemes & Loans ---
+
+const APPLICATION_STATUSES = ['Planning', 'Preparing', 'Submitted', 'In review', 'Approved', 'Rejected'];
+
+function appStatusLabel(status, copy) {
+  const labels = {
+    Planning: copy.planning,
+    Preparing: copy.preparing,
+    Submitted: copy.submitted,
+    'In review': copy.inReview,
+    Approved: copy.approved,
+    Rejected: copy.rejected
+  };
+  return labels[status] || status;
+}
+
+function statusVariant(status) {
+  if (status === 'Accepted' || status === 'Approved' || status === 'Completed') return 'primary';
+  if (status === 'Declined' || status === 'Rejected' || status === 'Cancelled') return 'danger';
+  if (status === 'In review' || status === 'Requested' || status === 'Submitted') return 'warning';
+  return 'neutral';
+}
+
+export function ComplianceAndDocuments() {
+  const { language, workspace, updateWorkspace } = useFounder();
+  const copy = getFounderWorkspaceCopy(language);
+  const checked = workspace.complianceChecks || {};
+  const completedCount = REGISTRATION_CHECKLIST.filter((item) => checked[item.id]).length;
+  const percentage = REGISTRATION_CHECKLIST.length
+    ? Math.round((completedCount / REGISTRATION_CHECKLIST.length) * 100)
+    : 0;
+
+  const toggleCheck = (id) => {
+    updateWorkspace({
+      complianceChecks: { ...checked, [id]: !checked[id] }
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title={copy.complianceTitle} subtitle={copy.complianceSubtitle} />
+      <div className="rounded-xl border border-[#DCE4DD] bg-[#E8EFE9] p-4 text-sm text-[#315C49]">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
+          <p>{copy.officialReminder}</p>
+        </div>
+      </div>
+
+      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="font-semibold text-[#24332B]">{copy.registration}</h2>
+          <span className="text-xs font-semibold text-[#315C49]">
+            {completedCount}/{REGISTRATION_CHECKLIST.length} · {percentage}%
+          </span>
+        </div>
+        <div className="mb-4 h-2 overflow-hidden rounded-full bg-[#E8EFE9]">
+          <div className="h-full rounded-full bg-[#315C49] transition-all" style={{ width: `${percentage}%` }} />
+        </div>
+        <div className="space-y-2">
+          {REGISTRATION_CHECKLIST.map((item) => (
+            <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#E5ECE6] p-3 hover:bg-[#F7F8F5]">
+              <input
+                type="checkbox"
+                checked={Boolean(checked[item.id])}
+                onChange={() => toggleCheck(item.id)}
+                className="mt-1 accent-[#315C49]"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-[#24332B]">{item.title}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-[#5B6B62]">{item.detail}</span>
+                <span className="mt-1 block text-[11px] text-[#789783]">{item.requiredFor}</span>
+              </span>
+              {item.sourceUrl && (
+                <a
+                  href={item.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(event) => event.stopPropagation()}
+                  aria-label={`${copy.officialPortal}: ${item.sourceLabel}`}
+                  className="shrink-0 text-[#315C49] hover:text-[#24332B]"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              )}
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
+        <h2 className="mb-4 font-semibold text-[#24332B]">{copy.licences}</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          {LICENCES_DATA.map((licence) => (
+            <article key={licence.name} className="rounded-lg border border-[#E5ECE6] p-4">
+              <h3 className="text-sm font-semibold text-[#315C49]">{licence.name}</h3>
+              <p className="mt-1 text-xs font-medium text-[#5B6B62]">{licence.authority}</p>
+              <p className="mt-2 text-xs leading-relaxed text-[#24332B]">{licence.whenNeeded}</p>
+              <p className="mt-1 text-xs leading-relaxed text-[#5B6B62]">{licence.costNote}</p>
+              <a
+                href={licence.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
+              >
+                {copy.officialPortal}<ExternalLink className="h-3 w-3" />
+              </a>
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function SchemesAndLoans() {
+  const { language, workspace, updateWorkspace, business } = useFounder();
+  const copy = getFounderWorkspaceCopy(language);
+  const [schemeId, setSchemeId] = useState(GOVERNMENT_SCHEMES[0]?.id || '');
+  const [amount, setAmount] = useState('');
+  const [notes, setNotes] = useState('');
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+  const applications = workspace.loanApplications || [];
+
+  const schemes = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return GOVERNMENT_SCHEMES.filter((scheme) => {
+      if (!search) return true;
+      return `${scheme.name} ${scheme.sector} ${scheme.stage} ${scheme.eligibility}`
+        .toLowerCase()
+        .includes(search);
+    });
+  }, [query]);
+
+  const handleAddApplication = (event) => {
+    event.preventDefault();
+    const selectedScheme = GOVERNMENT_SCHEMES.find((scheme) => scheme.id === schemeId);
+    const requestedAmount = Number(amount);
+    if (!selectedScheme || !Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+      setError(copy.validAmount);
+      return;
+    }
+
+    updateWorkspace({
+      loanApplications: [
+        {
+          id: generateId('loan'),
+          schemeId: selectedScheme.id,
+          schemeName: selectedScheme.name,
+          requestedAmount,
+          notes: notes.trim(),
+          status: 'Planning',
+          createdAt: new Date().toISOString()
+        },
+        ...applications
+      ]
+    });
+    setAmount('');
+    setNotes('');
+    setError('');
+  };
+
+  const updateApplication = (id, updates) => {
+    updateWorkspace({
+      loanApplications: applications.map((application) =>
+        application.id === id ? { ...application, ...updates } : application
+      )
+    });
+  };
+
+  const businessCategory = String(business.category || '').toLowerCase();
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title={copy.schemesTitle} subtitle={copy.schemesSubtitle} />
+      <div className="flex items-start gap-2 rounded-xl border border-[#DCE4DD] bg-[#F7F8F5] p-4 text-xs leading-relaxed text-[#5B6B62]">
+        <Landmark className="mt-0.5 h-4 w-4 shrink-0 text-[#315C49]" />
+        <p>{copy.schemeDisclaimer}</p>
+      </div>
+
+      <div className="relative">
+        <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#789783]" />
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className={`${inputClass} pl-9`}
+          placeholder={copy.searchSchemes}
+        />
+      </div>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        {schemes.map((scheme) => {
+          const sectorMatches =
+            scheme.sector.toLowerCase().includes('all') ||
+            businessCategory.split(/[\s&/]+/).some((word) => word.length > 3 && scheme.sector.toLowerCase().includes(word));
+          return (
+            <article key={scheme.id} className="rounded-xl border border-[#DCE4DD] bg-white p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <h2 className="max-w-xl font-semibold text-[#24332B]">{scheme.name}</h2>
+                <StatusBadge variant={sectorMatches ? 'primary' : 'neutral'}>
+                  {sectorMatches ? copy.schemeMatch : copy.noMatch}
+                </StatusBadge>
+              </div>
+              <p className="mt-2 text-xs text-[#5B6B62]">{scheme.sector} · {scheme.stage}</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#24332B]">{scheme.support}</p>
+              <p className="mt-2 text-xs leading-relaxed text-[#5B6B62]">
+                <strong>{copy.eligibility}:</strong> {scheme.eligibility}
+              </p>
+              <a
+                href={scheme.portalUrl || scheme.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
+              >
+                {copy.officialPortal}<ExternalLink className="h-3 w-3" />
+              </a>
+            </article>
+          );
+        })}
+      </section>
+
+      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
+        <h2 className="mb-4 font-semibold text-[#24332B]">{copy.applicationTracker}</h2>
+        <form onSubmit={handleAddApplication} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <FormField label={copy.chooseScheme} required>
+            <select value={schemeId} onChange={(event) => setSchemeId(event.target.value)} className={inputClass}>
+              {GOVERNMENT_SCHEMES.map((scheme) => (
+                <option key={scheme.id} value={scheme.id}>{scheme.name}</option>
+              ))}
+            </select>
+          </FormField>
+          <FormField label={copy.requestedAmount} required>
+            <input type="number" min="1" value={amount} onChange={(event) => setAmount(event.target.value)} className={inputClass} />
+          </FormField>
+          <FormField label={copy.applicationNotes}>
+            <input value={notes} onChange={(event) => setNotes(event.target.value)} className={inputClass} />
+          </FormField>
+          <div className="flex items-end">
+            <button type="submit" className={`${primaryBtnClass} w-full`}>{copy.addApplication}</button>
+          </div>
+          {error && <p role="alert" className="text-xs text-rose-700 sm:col-span-2 lg:col-span-4">{error}</p>}
+        </form>
+        <div className="mt-4 space-y-3">
+          {applications.length === 0 ? (
+            <p className="rounded-lg bg-[#F7F8F5] p-4 text-sm text-[#5B6B62]">{copy.noApplications}</p>
+          ) : applications.map((application) => (
+            <article key={application.id} className="grid gap-3 rounded-lg border border-[#E5ECE6] p-4 md:grid-cols-[1fr_180px_1fr] md:items-center">
+              <div>
+                <h3 className="text-sm font-semibold text-[#24332B]">{application.schemeName}</h3>
+                <p className="mt-1 text-xs text-[#5B6B62]">
+                  {formatCurrency(application.requestedAmount)} · {formatDate(application.createdAt?.slice(0, 10))}
+                </p>
+              </div>
+              <select
+                value={application.status}
+                onChange={(event) => updateApplication(application.id, { status: event.target.value })}
+                className={inputClass}
+                aria-label={`${copy.applicationStatus}: ${application.schemeName}`}
+              >
+                {APPLICATION_STATUSES.map((status) => (
+                  <option key={status} value={status}>{appStatusLabel(status, copy)}</option>
+                ))}
+              </select>
+              <input
+                value={application.notes || ''}
+                onChange={(event) => updateApplication(application.id, { notes: event.target.value })}
+                className={inputClass}
+                placeholder={copy.applicationNotes}
+                aria-label={`${copy.applicationNotes}: ${application.schemeName}`}
+              />
+            </article>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+const NAV_GROUPS = [
+  {
+    id: 'workspace',
+    label: 'Workspace',
+    items: [
+      { path: 'dashboard', fullPath: '/founder/dashboard', labelKey: 'nav.overview', icon: LayoutDashboard },
+      { path: 'business', fullPath: '/founder/business', labelKey: 'nav.business', icon: Building2 }
+    ]
+  },
+  {
+    id: 'operations',
+    label: 'Operations',
+    items: [
+      { path: 'inventory', fullPath: '/founder/inventory', labelKey: 'nav.inventory', icon: Package },
+      { path: 'stock', fullPath: '/founder/stock', labelKey: 'nav.stock', icon: ArrowLeftRight },
+      { path: 'sales', fullPath: '/founder/sales', labelKey: 'nav.sales', icon: ShoppingBag },
+      { path: 'expenses', fullPath: '/founder/expenses', labelKey: 'nav.expenses', icon: Receipt }
+    ]
+  },
+  {
+    id: 'growth',
+    label: 'Insights & Customers',
+    items: [
+      { path: 'analytics', fullPath: '/founder/analytics', labelKey: 'nav.analytics', icon: TrendingUp },
+      { path: 'customers', fullPath: '/founder/customers', labelKey: 'nav.customers', icon: Users }
+    ]
+  },
+  {
+    id: 'resources',
+    label: 'Compliance & Funding',
+    items: [
+      { path: 'compliance', fullPath: '/founder/compliance', workspaceKey: 'complianceTitle', icon: ClipboardCheck },
+      { path: 'funding', fullPath: '/founder/funding', workspaceKey: 'schemesTitle', icon: Landmark }
+    ]
+  }
 ];
 
 function FounderShell() {
-  const { business, notice, dismissNotice, summary, clearAllData, language, setLanguage, t } = useFounder();
+  const { business, notice, dismissNotice, summary, clearAllData, language, t } = useFounder();
+  const copy = getFounderWorkspaceCopy(language);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleClearData = () => {
@@ -45,14 +4241,14 @@ function FounderShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8F5] text-[#24332B] flex flex-col lg:flex-row">
+    <div className="w-full text-[#24332B] flex flex-col lg:flex-row lg:items-start gap-5 lg:gap-6">
       {/* Mobile Header */}
-      <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-[#DCE4DD] px-4 h-14 flex items-center justify-between">
+      <header className="lg:hidden sticky top-16 z-20 bg-white border border-[#DCE4DD] rounded-xl px-3.5 h-13 flex items-center justify-between shadow-sm">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="p-1.5 rounded-lg text-[#24332B] hover:bg-[#E8EFE9]"
+            className="p-1.5 rounded-lg text-[#24332B] hover:bg-[#E8EFE9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/40"
             aria-label="Open founder menu"
           >
             <Menu className="w-5 h-5" />
@@ -62,23 +4258,8 @@ function FounderShell() {
             alt="Udyora logo"
             className="w-6 h-6 object-contain shrink-0"
           />
-          <span className="font-semibold text-base tracking-tight text-[#315C49]">Udyora</span>
+          <span className="font-semibold text-sm tracking-tight text-[#315C49]">Udyora</span>
           <span className="text-xs text-[#789783] truncate">• {business.name || t('shell.myBusiness')}</span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Globe className="w-3.5 h-3.5 text-[#315C49]" />
-          <select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            aria-label={t('shell.language')}
-            className="text-xs font-medium bg-[#E8EFE9] border border-[#DCE4DD] rounded-md px-1.5 py-1 text-[#24332B] focus:outline-none focus:border-[#315C49]"
-          >
-            {LANGUAGES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.nativeLabel}
-              </option>
-            ))}
-          </select>
         </div>
       </header>
 
@@ -93,107 +4274,104 @@ function FounderShell() {
 
       {/* Sidebar Navigation */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 lg:z-20 h-screen w-64 bg-white border-r border-[#DCE4DD] flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:sticky top-0 lg:top-20 left-0 z-50 lg:z-10 h-screen lg:h-auto lg:max-h-[calc(100vh-6rem)] w-72 max-w-[85vw] lg:w-[272px] shrink-0 bg-white border-r lg:border border-[#DCE4DD] lg:rounded-xl lg:shadow-sm flex flex-col transition-transform duration-200 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
-        {/* Brand */}
-        <div className="h-16 px-5 border-b border-[#E5ECE6] flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#E8EFE9] border border-[#DCE4DD] flex items-center justify-center shrink-0 p-1">
-                <img
-                  src={udyoraIcon}
-                  alt="Udyora logo"
-                  className="w-full h-full object-contain"
-                />
-              </div>
-              <span className="font-semibold text-lg tracking-tight text-[#24332B]">Udyora</span>
+        {/* Brand Header */}
+        <div className="px-4 py-4 border-b border-[#E5ECE6] flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#E8EFE9] border border-[#DCE4DD] flex items-center justify-center shrink-0 p-1.5">
+              <img
+                src={udyoraIcon}
+                alt="Udyora logo"
+                className="w-full h-full object-contain"
+              />
             </div>
-            <p className="text-[11px] text-[#6B7A71] mt-0.5 truncate max-w-[170px]">
-              {t('shell.founder')} • {business.name || t('shell.myBusiness')}
-            </p>
+            <div className="min-w-0 leading-tight">
+              <span className="block font-semibold text-base tracking-tight text-[#24332B]">
+                Udyora
+              </span>
+              <p className="text-xs text-[#6B7A71] truncate mt-0.5">
+                {t('shell.founder')} • {business.name || t('shell.myBusiness')}
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9]"
+            className="lg:hidden p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/40"
             aria-label="Close menu"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto" aria-label="Founder module navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const showLowBadge = item.path === 'inventory' && summary.lowStockProducts.length > 0;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.fullPath}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[#315C49] text-white'
-                      : 'text-[#3A4B41] hover:bg-[#E8EFE9] hover:text-[#24332B]'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-white' : 'text-[#789783]'
-                        }`}
-                      />
-                      <span className="truncate">{t(item.labelKey)}</span>
-                    </span>
-                    {showLowBadge && (
-                      <span
-                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${
-                          isActive
-                            ? 'bg-white/20 text-white'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {summary.lowStockProducts.length}
-                      </span>
+        {/* Grouped Navigation Links */}
+        <nav
+          className="flex-1 px-3 py-3 space-y-4 overflow-y-auto"
+          aria-label="Founder module navigation"
+        >
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="space-y-1">
+              <p className="px-3 pb-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#789783]">
+                {group.label}
+              </p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const showLowBadge = item.path === 'inventory' && summary.lowStockProducts.length > 0;
+                const label = item.workspaceKey ? copy[item.workspaceKey] : t(item.labelKey);
+
+                return (
+                  <NavLink
+                    key={item.path}
+                    to={item.fullPath}
+                    title={label}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13.5px] leading-snug font-medium transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/35 ${
+                        isActive
+                          ? 'bg-[#315C49] text-white shadow-sm'
+                          : 'text-[#3A4B41] hover:bg-[#E8EFE9] hover:text-[#24332B]'
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <Icon
+                            className={`w-[17px] h-[17px] shrink-0 ${
+                              isActive ? 'text-white' : 'text-[#789783]'
+                            }`}
+                          />
+                          <span className="break-words">{label}</span>
+                        </span>
+                        {showLowBadge && (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {summary.lowStockProducts.length}
+                          </span>
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
-        {/* Language & Local Storage Footer */}
-        <div className="p-4 border-t border-[#E5ECE6] space-y-2.5">
-          <div>
-            <label className="flex items-center gap-1.5 text-[11px] font-medium text-[#5B6B62] mb-1">
-              <Globe className="w-3.5 h-3.5 text-[#315C49]" />
-              {t('shell.language')}
-            </label>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              aria-label={t('shell.language')}
-              className="w-full px-2.5 py-1.5 text-xs font-medium bg-white border border-[#CBD6CE] rounded-lg text-[#24332B] focus:outline-none focus:border-[#315C49] focus:ring-2 focus:ring-[#315C49]/15"
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.nativeLabel} ({l.label})
-                </option>
-              ))}
-            </select>
-          </div>
+        {/* Local Storage Footer */}
+        <div className="p-3 border-t border-[#E5ECE6] shrink-0">
           <button
             type="button"
             onClick={handleClearData}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#CBD6CE] text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#CBD6CE] text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
           >
             <Trash2 className="w-3.5 h-3.5" />
             {t('shell.clearData')}
@@ -202,11 +4380,15 @@ function FounderShell() {
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+      <main className="flex-1 min-w-0 w-full">
         {notice && (
           <div
             role="status"
-            className="mb-5 px-4 py-2.5 rounded-lg bg-[#E8EFE9] border border-[#789783]/60 text-[#24332B] text-sm flex items-center justify-between gap-2"
+            className={`mb-5 px-4 py-2.5 rounded-lg border text-sm flex items-center justify-between gap-2 ${
+              notice.type === 'error'
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-[#E8EFE9] border-[#789783]/60 text-[#24332B]'
+            }`}
           >
             <span className="inline-flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#315C49] shrink-0" />
@@ -233,6 +4415,8 @@ function FounderShell() {
           <Route path="expenses" element={<ExpenseManagement />} />
           <Route path="analytics" element={<ProfitAnalytics />} />
           <Route path="customers" element={<CustomerRecords />} />
+          <Route path="compliance" element={<ComplianceAndDocuments />} />
+          <Route path="funding" element={<SchemesAndLoans />} />
           <Route path="*" element={<Navigate to="dashboard" replace />} />
         </Routes>
       </main>
@@ -245,23 +4429,13 @@ function FounderShell() {
  * Mount at `/founder/*` inside the shared React Router configuration.
  */
 export default function FounderDashboard() {
+  const { currentUser } = useApp();
+
   return (
-    <FounderProvider>
+    <FounderProvider key={currentUser.id}>
       <FounderShell />
     </FounderProvider>
   );
 }
 
 // Named exports in case the host app mounts individual screens directly.
-export {
-  FounderProvider,
-  useFounder,
-  FounderOverview,
-  BusinessProfile,
-  InventoryManagement,
-  StockMovement,
-  SalesManagement,
-  ExpenseManagement,
-  ProfitAnalytics,
-  CustomerRecords
-};

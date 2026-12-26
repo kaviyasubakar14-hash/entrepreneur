@@ -1,20 +1,7 @@
-// Multi-language support for the Udyora Founder Module (English, Tamil, Telugu, Kannada, Hindi).
-// Uses instant built-in dictionaries for all UI chrome, plus an optional Google Cloud Translation API
-// helper (configured via VITE_GOOGLE_TRANSLATE_API_KEY in .env.local — never hardcode keys in source).
-
-export const LANGUAGE_STORAGE_KEY = 'udyora_founder_lang_v1';
 const TRANSLATION_CACHE_KEY = 'udyora_founder_tx_cache_v1';
 
-export const LANGUAGES = [
-  { code: 'en', label: 'English', nativeLabel: 'English' },
-  { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்' },
-  { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు' },
-  { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ' },
-  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी' }
-];
-
 const EN = {
-  // Shell & nav
+
   'nav.overview': 'Overview',
   'nav.business': 'Business Profile',
   'nav.inventory': 'Inventory',
@@ -25,13 +12,9 @@ const EN = {
   'nav.customers': 'Customers',
   'shell.founder': 'Founder',
   'shell.myBusiness': 'My Business',
-  'shell.language': 'Language',
-  'shell.localStorage': 'Local Storage',
-  'shell.localStorageDesc': 'Saved locally in this browser (no backend/MySQL connected).',
   'shell.clearData': 'Clear Local Data',
   'shell.clearConfirm': 'Clear all locally saved business data? This cannot be undone.',
 
-  // Common buttons & words
   'common.cancel': 'Cancel',
   'common.saveChanges': 'Save Changes',
   'common.addProduct': 'Add Product',
@@ -64,7 +47,6 @@ const EN = {
   'common.history': 'History',
   'common.record': 'Record',
 
-  // Overview
   'overview.welcome': 'Welcome to Udyora',
   'overview.welcomeBack': 'Welcome back',
   'overview.subtitle': 'Track your sales, expenses, stock value, and recent business activity in one place.',
@@ -100,7 +82,6 @@ const EN = {
   'overview.qBiz': 'Business Profile',
   'overview.qBizDesc': 'Update details',
 
-  // Business Profile
   'biz.title': 'Business Profile',
   'biz.subtitle': 'Core identity, stage, offerings, and location details for your business.',
   'biz.emptyTitle': 'No business profile saved yet',
@@ -113,7 +94,6 @@ const EN = {
   'biz.desc': 'Business Description',
   'biz.offerings': 'Products & Services',
 
-  // Inventory
   'inv.title': 'Inventory Management',
   'inv.stockHealthy': 'Stock Healthy',
   'inv.lowStock': 'Low Stock',
@@ -133,7 +113,6 @@ const EN = {
   'inv.editModalTitle': 'Edit Product',
   'inv.productName': 'Product Name',
 
-  // Stock Movement
   'stock.title': 'Stock Movement',
   'stock.subtitle': 'Record restocks, direct deductions, or adjustments. Inventory quantities update automatically.',
   'stock.recordTitle': 'Record Stock Movement',
@@ -153,7 +132,6 @@ const EN = {
   'stock.emptyTitle': 'No stock movements found',
   'stock.emptyDesc': 'Record a restock, sale, or adjustment to build your stock history.',
 
-  // Sales
   'sales.title': 'Sales Management',
   'sales.subtitle': 'Record direct or distributor sales. Stock and customer records update automatically.',
   'sales.addNewTitle': 'Add New Sale',
@@ -163,8 +141,6 @@ const EN = {
   'sales.orderType': 'Order Type',
   'sales.directSale': 'Direct Sale',
   'sales.distributorOrder': 'Distributor Order',
-  'sales.customerNameOpt': 'Customer Name (Optional)',
-  'sales.mobileOpt': 'Mobile Number (Optional)',
   'sales.orderTotal': 'Order Total',
   'sales.searchPlaceholder': 'Search by product, customer name, or mobile...',
   'sales.allTypes': 'All Order Types',
@@ -174,19 +150,15 @@ const EN = {
   'sales.channel': 'Channel',
   'sales.emptyTitle': 'No sales found',
   'sales.emptyDesc': 'Record your first sale above to see revenue and stock updates.',
-  'sales.saveAndSelect': 'Save & Select Product',
 
-  // Expenses
   'exp.title': 'Expense Management',
   'exp.subtitle': 'Track raw materials, packaging, logistics, marketing, and operating expenses.',
   'exp.searchPlaceholder': 'Search description or category...',
   'exp.emptyTitle': 'No expenses found',
   'exp.emptyDesc': 'Add your business expenses to keep profit calculations accurate.',
   'exp.category': 'Expense Category',
-  'exp.amountLabel': 'Amount (₹)',
   'exp.editTitle': 'Edit Expense',
 
-  // Analytics
   'ana.title': 'Profit Analytics',
   'ana.subtitle': 'Net profit = Total sales − Total expenses. Toggle daily, weekly, or monthly views.',
   'ana.daily': 'Daily',
@@ -207,7 +179,6 @@ const EN = {
   'ana.profitSummary': 'Profit Summary',
   'ana.period': 'Period',
 
-  // Customers
   'cust.title': 'Customer Records',
   'cust.subtitle': 'Track customers, mobile numbers, linked purchase history, and lifetime purchase totals.',
   'cust.searchPlaceholder': 'Search by customer name or mobile number...',
@@ -216,9 +187,7 @@ const EN = {
   'cust.mobile': 'Mobile Number',
   'cust.orders': 'Orders',
   'cust.totalPurchases': 'Total Purchases',
-  'cust.name': 'Customer Name',
-  'cust.editTitle': 'Edit Customer',
-  'cust.noHistory': 'No recorded purchases for this customer yet.'
+  'cust.editTitle': 'Edit Customer'
 };
 
 const TA = {
@@ -232,9 +201,6 @@ const TA = {
   'nav.customers': 'வாடிக்கையாளர்கள்',
   'shell.founder': 'நிறுவனர்',
   'shell.myBusiness': 'என் வணிகம்',
-  'shell.language': 'மொழி',
-  'shell.localStorage': 'உள்ளூர் சேமிப்பகம்',
-  'shell.localStorageDesc': 'இந்த உலாவியில் சேமிக்கப்படுகிறது (பின்தளம்/MySQL இணைக்கப்படவில்லை).',
   'shell.clearData': 'தரவை அழி',
   'shell.clearConfirm': 'உள்ளூரில் சேமிக்கப்பட்ட அனைத்து வணிகத் தரவையும் அழிக்கவா?',
 
@@ -364,8 +330,6 @@ const TA = {
   'sales.orderType': 'ஆர்டர் வகை',
   'sales.directSale': 'நேரடி விற்பனை',
   'sales.distributorOrder': 'விநியோகஸ்தர் ஆர்டர்',
-  'sales.customerNameOpt': 'வாடிக்கையாளர் பெயர் (விருப்பம்)',
-  'sales.mobileOpt': 'கைபேசி எண் (விருப்பம்)',
   'sales.orderTotal': 'ஆர்டர் மொத்தம்',
   'sales.searchPlaceholder': 'பொருள், வாடிக்கையாளர் அல்லது எண் தேடு...',
   'sales.allTypes': 'அனைத்து ஆர்டர் வகைகளும்',
@@ -375,7 +339,6 @@ const TA = {
   'sales.channel': 'வழி',
   'sales.emptyTitle': 'விற்பனைகள் இல்லை',
   'sales.emptyDesc': 'வருவாய் மற்றும் சரக்கு புதுப்பிப்பைப் பார்க்க முதல் விற்பனையைப் பதிவு செய்யவும்.',
-  'sales.saveAndSelect': 'சேமித்து தேர்ந்தெடு',
 
   'exp.title': 'செலவு மேலாண்மை',
   'exp.subtitle': 'மூலப்பொருட்கள், பேக்கேஜிங், போக்குவரத்து, சந்தைப்படுத்தல் மற்றும் செயல்பாட்டுச் செலவுகளைக் கண்காணியுங்கள்.',
@@ -383,7 +346,6 @@ const TA = {
   'exp.emptyTitle': 'செலவுகள் எதுவும் இல்லை',
   'exp.emptyDesc': 'துல்லியமான லாபக் கணக்கிற்கு செலவுகளைச் சேர்க்கவும்.',
   'exp.category': 'செலவு வகை',
-  'exp.amountLabel': 'தொகை (₹)',
   'exp.editTitle': 'செலவைத் திருத்து',
 
   'ana.title': 'லாப பகுப்பாய்வு',
@@ -414,9 +376,7 @@ const TA = {
   'cust.mobile': 'கைபேசி எண்',
   'cust.orders': 'ஆர்டர்கள்',
   'cust.totalPurchases': 'மொத்த கொள்முதல்',
-  'cust.name': 'வாடிக்கையாளர் பெயர்',
-  'cust.editTitle': 'வாடிக்கையாளரைத் திருத்து',
-  'cust.noHistory': 'இந்த வாடிக்கையாளருக்கு இன்னும் கொள்முதல் இல்லை.'
+  'cust.editTitle': 'வாடிக்கையாளரைத் திருத்து'
 };
 
 const TE = {
@@ -430,9 +390,6 @@ const TE = {
   'nav.customers': 'కస్టమర్లు',
   'shell.founder': 'వ్యవస్థాపకులు',
   'shell.myBusiness': 'నా వ్యాపారం',
-  'shell.language': 'భాష',
-  'shell.localStorage': 'లోకల్ స్టోరేజ్',
-  'shell.localStorageDesc': 'ఈ బ్రౌజర్‌లో సేవ్ చేయబడుతుంది (బ్యాకెండ్/MySQL కనెక్ట్ కాలేదు).',
   'shell.clearData': 'డేటాను తొలగించు',
   'shell.clearConfirm': 'లోకల్‌గా సేవ్ చేసిన వ్యాపార డేటా మొత్తాన్ని తొలగించాలా?',
 
@@ -562,8 +519,6 @@ const TE = {
   'sales.orderType': 'ఆర్డర్ రకం',
   'sales.directSale': 'నేరుగా అమ్మకం',
   'sales.distributorOrder': 'డిస్ట్రిబ్యూటర్ ఆర్డర్',
-  'sales.customerNameOpt': 'కస్టమర్ పేరు (ఐచ్ఛికం)',
-  'sales.mobileOpt': 'మొబైల్ నంబర్ (ఐచ్ఛికం)',
   'sales.orderTotal': 'ఆర్డర్ మొత్తం',
   'sales.searchPlaceholder': 'ఉత్పత్తి, కస్టమర్ లేదా మొబైల్ వెతకండి...',
   'sales.allTypes': 'అన్ని ఆర్డర్ రకాలు',
@@ -573,7 +528,6 @@ const TE = {
   'sales.channel': 'ఛానెల్',
   'sales.emptyTitle': 'అమ్మకాలు లేవు',
   'sales.emptyDesc': 'ఆదాయం మరియు స్టాక్ అప్‌డేట్ చూడటానికి మీ మొదటి అమ్మకాన్ని నమోదు చేయండి.',
-  'sales.saveAndSelect': 'సేవ్ చేసి ఎంచుకో',
 
   'exp.title': 'ఖర్చుల నిర్వహణ',
   'exp.subtitle': 'ముడిసరుకులు, ప్యాకేజింగ్, డెలివరీ, మార్కెటింగ్ మరియు నిర్వహణ ఖర్చులను ట్రాక్ చేయండి.',
@@ -581,7 +535,6 @@ const TE = {
   'exp.emptyTitle': 'ఖర్చులు లేవు',
   'exp.emptyDesc': 'ఖచ్చితమైన లాభ లెక్కింపు కోసం ఖర్చులను జోడించండి.',
   'exp.category': 'ఖర్చు వర్గం',
-  'exp.amountLabel': 'మొత్తం (₹)',
   'exp.editTitle': 'ఖర్చు సవరించు',
 
   'ana.title': 'లాభ విశ్లేషణ',
@@ -612,9 +565,7 @@ const TE = {
   'cust.mobile': 'మొబైల్ నంబర్',
   'cust.orders': 'ఆర్డర్లు',
   'cust.totalPurchases': 'మొత్తం కొనుగోళ్లు',
-  'cust.name': 'కస్టమర్ పేరు',
-  'cust.editTitle': 'కస్టమర్ సవరించు',
-  'cust.noHistory': 'ఈ కస్టమర్‌కు ఇంకా కొనుగోళ్లు లేవు.'
+  'cust.editTitle': 'కస్టమర్ సవరించు'
 };
 
 const KN = {
@@ -628,9 +579,6 @@ const KN = {
   'nav.customers': 'ಗ್ರಾಹಕರು',
   'shell.founder': 'ಸ್ಥಾಪಕರು',
   'shell.myBusiness': 'ನನ್ನ ವ್ಯಾಪಾರ',
-  'shell.language': 'ಭಾಷೆ',
-  'shell.localStorage': 'ಸ್ಥಳೀಯ ಸಂಗ್ರಹ',
-  'shell.localStorageDesc': 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಉಳಿಸಲಾಗಿದೆ (ಬ್ಯಾಕೆಂಡ್/MySQL ಸಂಪರ್ಕವಿಲ್ಲ).',
   'shell.clearData': 'ಡೇಟಾ ಅಳಿಸಿ',
   'shell.clearConfirm': 'ಸ್ಥಳೀಯವಾಗಿ ಉಳಿಸಿದ ಎಲ್ಲಾ ವ್ಯಾಪಾರ ಡೇಟಾವನ್ನು ಅಳಿಸುವುದೇ?',
 
@@ -760,8 +708,6 @@ const KN = {
   'sales.orderType': 'ಆರ್ಡರ್ ಪ್ರಕಾರ',
   'sales.directSale': 'ನೇರ ಮಾರಾಟ',
   'sales.distributorOrder': 'ವಿತರಕ ಆರ್ಡರ್',
-  'sales.customerNameOpt': 'ಗ್ರಾಹಕರ ಹೆಸರು (ಐಚ್ಛಿಕ)',
-  'sales.mobileOpt': 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ (ಐಚ್ಛಿಕ)',
   'sales.orderTotal': 'ಆರ್ಡರ್ ಒಟ್ಟು',
   'sales.searchPlaceholder': 'ಉತ್ಪನ್ನ, ಗ್ರಾಹಕ ಅಥವಾ ಮೊಬೈಲ್ ಹುಡುಕಿ...',
   'sales.allTypes': 'ಎಲ್ಲಾ ಆರ್ಡರ್ ಪ್ರಕಾರಗಳು',
@@ -771,7 +717,6 @@ const KN = {
   'sales.channel': 'ಮೂಲ',
   'sales.emptyTitle': 'ಮಾರಾಟಗಳಿಲ್ಲ',
   'sales.emptyDesc': 'ಆದಾಯ ಮತ್ತು ಸ್ಟಾಕ್ ನವೀಕರಣ ನೋಡಲು ಮೊದಲ ಮಾರಾಟ ದಾಖಲಿಸಿ.',
-  'sales.saveAndSelect': 'ಉಳಿಸಿ ಆಯ್ಕೆಮಾಡಿ',
 
   'exp.title': 'ಖರ್ಚು ನಿರ್ವಹಣೆ',
   'exp.subtitle': 'ಕಚ್ಚಾ ಸಾಮಗ್ರಿ, ಪ್ಯಾಕೇಜಿಂಗ್, ಸಾಗಣೆ, ಮಾರ್ಕೆಟಿಂಗ್ ಮತ್ತು ನಿರ್ವಹಣಾ ಖರ್ಚುಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.',
@@ -779,7 +724,6 @@ const KN = {
   'exp.emptyTitle': 'ಖರ್ಚುಗಳಿಲ್ಲ',
   'exp.emptyDesc': 'ನಿಖರ ಲಾಭ ಲೆಕ್ಕಾಚಾರಕ್ಕಾಗಿ ಖರ್ಚುಗಳನ್ನು ಸೇರಿಸಿ.',
   'exp.category': 'ಖರ್ಚು ವರ್ಗ',
-  'exp.amountLabel': 'ಮೊತ್ತ (₹)',
   'exp.editTitle': 'ಖರ್ಚು ತಿದ್ದುಪಡಿ',
 
   'ana.title': 'ಲಾಭ ವಿಶ್ಲೇಷಣೆ',
@@ -810,9 +754,7 @@ const KN = {
   'cust.mobile': 'ಮೊಬೈಲ್ ಸಂಖ್ಯೆ',
   'cust.orders': 'ಆರ್ಡರ್‌ಗಳು',
   'cust.totalPurchases': 'ಒಟ್ಟು ಖರೀದಿ',
-  'cust.name': 'ಗ್ರಾಹಕರ ಹೆಸರು',
-  'cust.editTitle': 'ಗ್ರಾಹಕ ತಿದ್ದುಪಡಿ',
-  'cust.noHistory': 'ಈ ಗ್ರಾಹಕರಿಗೆ ಇನ್ನೂ ಖರೀದಿ ಇಲ್ಲ.'
+  'cust.editTitle': 'ಗ್ರಾಹಕ ತಿದ್ದುಪಡಿ'
 };
 
 const HI = {
@@ -826,9 +768,6 @@ const HI = {
   'nav.customers': 'ग्राहक',
   'shell.founder': 'संस्थापक',
   'shell.myBusiness': 'मेरा व्यवसाय',
-  'shell.language': 'भाषा',
-  'shell.localStorage': 'लोकल स्टोरेज',
-  'shell.localStorageDesc': 'इस ब्राउज़र में सहेजा गया (कोई बैकएंड/MySQL कनेक्ट नहीं है)।',
   'shell.clearData': 'डेटा साफ़ करें',
   'shell.clearConfirm': 'स्थानीय रूप से सहेजा गया सारा व्यावसायिक डेटा साफ़ करें?',
 
@@ -958,8 +897,6 @@ const HI = {
   'sales.orderType': 'ऑर्डर प्रकार',
   'sales.directSale': 'सीधी बिक्री',
   'sales.distributorOrder': 'वितरक ऑर्डर',
-  'sales.customerNameOpt': 'ग्राहक नाम (वैकल्पिक)',
-  'sales.mobileOpt': 'मोबाइल नंबर (वैकल्पिक)',
   'sales.orderTotal': 'ऑर्डर कुल',
   'sales.searchPlaceholder': 'उत्पाद, ग्राहक या मोबाइल खोजें...',
   'sales.allTypes': 'सभी ऑर्डर प्रकार',
@@ -969,7 +906,6 @@ const HI = {
   'sales.channel': 'चैनल',
   'sales.emptyTitle': 'कोई बिक्री नहीं मिली',
   'sales.emptyDesc': 'राजस्व और स्टॉक अपडेट देखने के लिए अपनी पहली बिक्री दर्ज करें।',
-  'sales.saveAndSelect': 'सहेजें और चुनें',
 
   'exp.title': 'खर्च प्रबंधन',
   'exp.subtitle': 'कच्चा माल, पैकेजिंग, डिलीवरी, मार्केटिंग और संचालन खर्च ट्रैक करें।',
@@ -977,7 +913,6 @@ const HI = {
   'exp.emptyTitle': 'कोई खर्च नहीं मिला',
   'exp.emptyDesc': 'सटीक लाभ गणना के लिए खर्च जोड़ें।',
   'exp.category': 'खर्च श्रेणी',
-  'exp.amountLabel': 'राशि (₹)',
   'exp.editTitle': 'खर्च संपादित करें',
 
   'ana.title': 'लाभ विश्लेषण',
@@ -1008,9 +943,7 @@ const HI = {
   'cust.mobile': 'मोबाइल नंबर',
   'cust.orders': 'ऑर्डर',
   'cust.totalPurchases': 'कुल खरीद',
-  'cust.name': 'ग्राहक का नाम',
-  'cust.editTitle': 'ग्राहक संपादित करें',
-  'cust.noHistory': 'इस ग्राहक के लिए अभी कोई खरीद दर्ज नहीं है।'
+  'cust.editTitle': 'ग्राहक संपादित करें'
 };
 
 const DICTIONARIES = { en: EN, ta: TA, te: TE, kn: KN, hi: HI };
@@ -1032,7 +965,7 @@ function saveCache(cache) {
   try {
     window.localStorage.setItem(TRANSLATION_CACHE_KEY, JSON.stringify(cache));
   } catch {
-    // Ignore storage quota errors
+
   }
 }
 
@@ -1076,4 +1009,395 @@ export async function translateWithGoogleAPI(text, targetLang) {
   } catch {
     return text;
   }
+}
+
+const WS_EN = {
+  complianceTitle: 'Compliance & Documents',
+  complianceSubtitle: 'Track business registrations, licences, and required documents.',
+  officialReminder: 'Requirements can change. Confirm current rules on official portals or with a qualified adviser.',
+  registration: 'Registration checklist',
+  licences: 'Licences and official portals',
+  schemesTitle: 'Government Schemes & Loans',
+  schemesSubtitle: 'Review potential scheme matches and track your loan applications.',
+  schemeMatch: 'Potential match',
+  noMatch: 'Review eligibility',
+  applicationTracker: 'Application tracker',
+  requestedAmount: 'Requested amount (₹)',
+  addApplication: 'Track application',
+  applicationStatus: 'Application status',
+  applicationNotes: 'Notes',
+  officialPortal: 'Official portal',
+  requested: 'Requested',
+  completed: 'Completed',
+  quantity: 'Quantity',
+  orders: 'Distributor orders',
+  accepted: 'Accepted',
+  declined: 'Declined',
+  order: 'Order',
+  business: 'Business',
+  category: 'Category',
+  location: 'Location',
+  language: 'Language',
+  planning: 'Planning',
+  preparing: 'Preparing',
+  submitted: 'Submitted',
+  inReview: 'In review',
+  approved: 'Approved',
+  rejected: 'Rejected',
+  validAmount: 'Enter a requested amount greater than zero.',
+  eligibility: 'Eligibility',
+  chooseScheme: 'Choose a scheme',
+  schemeDisclaimer: 'Matches are indicative, based only on your business category. Scheme eligibility and terms must be verified with the official programme.',
+  searchSchemes: 'Search schemes, sectors, or eligibility...',
+  noApplications: 'No applications are being tracked yet.',
+  allCategories: 'All categories',
+  available: 'available'
+};
+
+const WS_TA = {
+  complianceTitle: 'இணக்கம் மற்றும் ஆவணங்கள்',
+  complianceSubtitle: 'வணிகப் பதிவு, உரிமங்கள் மற்றும் தேவையான ஆவணங்களைக் கண்காணிக்கவும்.',
+  officialReminder: 'விதிகள் மாறலாம். அதிகாரப்பூர்வ தளங்களில் அல்லது தகுதியான ஆலோசகரிடம் தற்போதைய விதிகளை உறுதிப்படுத்தவும்.',
+  registration: 'பதிவுச் சரிபார்ப்பு பட்டியல்',
+  licences: 'உரிமங்கள் மற்றும் அதிகாரப்பூர்வ தளங்கள்',
+  schemesTitle: 'அரசுத் திட்டங்கள் மற்றும் கடன்கள்',
+  schemesSubtitle: 'திட்டப் பொருத்தங்களைப் பார்த்து கடன் விண்ணப்பங்களைக் கண்காணிக்கவும்.',
+  schemeMatch: 'சாத்தியமான பொருத்தம்',
+  noMatch: 'தகுதியைச் சரிபார்க்கவும்',
+  applicationTracker: 'விண்ணப்பக் கண்காணிப்பு',
+  requestedAmount: 'கோரிய தொகை (₹)',
+  addApplication: 'விண்ணப்பத்தைக் கண்காணி',
+  applicationStatus: 'விண்ணப்ப நிலை',
+  applicationNotes: 'குறிப்புகள்',
+  officialPortal: 'அதிகாரப்பூர்வ தளம்',
+  requested: 'கோரப்பட்டது',
+  completed: 'முடிந்தது',
+  quantity: 'அளவு',
+  orders: 'விநியோகஸ்தர் ஆர்டர்கள்',
+  accepted: 'ஏற்றுக்கொள்ளப்பட்டது',
+  declined: 'நிராகரிக்கப்பட்டது',
+  order: 'ஆர்டர்',
+  business: 'வணிகம்',
+  category: 'பிரிவு',
+  location: 'இடம்',
+  language: 'மொழி',
+  planning: 'திட்டமிடல்',
+  preparing: 'தயாரித்தல்',
+  submitted: 'சமர்ப்பிக்கப்பட்டது',
+  inReview: 'மதிப்பாய்வில்',
+  approved: 'ஒப்புதல்',
+  rejected: 'நிராகரிக்கப்பட்டது',
+  validAmount: 'பூஜ்யத்தை விட அதிகமான தொகையை உள்ளிடவும்.',
+  eligibility: 'தகுதி',
+  chooseScheme: 'திட்டத்தைத் தேர்ந்தெடுக்கவும்',
+  schemeDisclaimer: 'பொருத்தம் வணிகப் பிரிவை மட்டுமே அடிப்படையாகக் கொண்டது. தகுதி மற்றும் விதிகளை அதிகாரப்பூர்வ திட்டத்தில் உறுதிப்படுத்தவும்.',
+  searchSchemes: 'திட்டம், துறை அல்லது தகுதியைத் தேடுங்கள்...',
+  noApplications: 'கண்காணிக்கப்படும் விண்ணப்பங்கள் இல்லை.',
+  allCategories: 'அனைத்து பிரிவுகள்',
+  available: 'கிடைக்கும்'
+};
+
+const WS_TE = {
+  complianceTitle: 'అనుసరణ & పత్రాలు',
+  complianceSubtitle: 'వ్యాపార నమోదు, లైసెన్సులు మరియు అవసరమైన పత్రాలను ట్రాక్ చేయండి.',
+  officialReminder: 'నిబంధనలు మారవచ్చు. అధికారిక పోర్టల్‌లో లేదా అర్హత కలిగిన సలహాదారుతో ప్రస్తుత వివరాలను నిర్ధారించండి.',
+  registration: 'నమోదు చెక్‌లిస్ట్',
+  licences: 'లైసెన్సులు & అధికారిక పోర్టల్‌లు',
+  schemesTitle: 'ప్రభుత్వ పథకాలు & రుణాలు',
+  schemesSubtitle: 'పథకాల సరిపోలికను పరిశీలించి రుణ దరఖాస్తులను ట్రాక్ చేయండి.',
+  schemeMatch: 'సాధ్యమైన సరిపోలిక',
+  noMatch: 'అర్హతను పరిశీలించండి',
+  applicationTracker: 'దరఖాస్తు ట్రాకర్',
+  requestedAmount: 'కోరిన మొత్తం (₹)',
+  addApplication: 'దరఖాస్తును ట్రాక్ చేయండి',
+  applicationStatus: 'దరఖాస్తు స్థితి',
+  applicationNotes: 'గమనికలు',
+  officialPortal: 'అధికారిక పోర్టల్',
+  requested: 'అభ్యర్థించబడింది',
+  completed: 'పూర్తయింది',
+  quantity: 'పరిమాణం',
+  orders: 'డిస్ట్రిబ్యూటర్ ఆర్డర్లు',
+  accepted: 'అంగీకరించబడింది',
+  declined: 'తిరస్కరించబడింది',
+  order: 'ఆర్డర్',
+  business: 'వ్యాపారం',
+  category: 'విభాగం',
+  location: 'ప్రాంతం',
+  language: 'భాష',
+  planning: 'ప్రణాళిక',
+  preparing: 'సిద్ధం చేస్తోంది',
+  submitted: 'సమర్పించబడింది',
+  inReview: 'పరిశీలనలో ఉంది',
+  approved: 'ఆమోదించబడింది',
+  rejected: 'తిరస్కరించబడింది',
+  validAmount: 'సున్నా కంటే ఎక్కువ మొత్తాన్ని నమోదు చేయండి.',
+  eligibility: 'అర్హత',
+  chooseScheme: 'పథకాన్ని ఎంచుకోండి',
+  schemeDisclaimer: 'సరిపోలిక వ్యాపార విభాగం ఆధారంగా మాత్రమే సూచనాత్మకం. అర్హత, నిబంధనలను అధికారిక పథకంలో నిర్ధారించండి.',
+  searchSchemes: 'పథకం, రంగం లేదా అర్హతను వెతకండి...',
+  noApplications: 'ట్రాక్ చేయబడుతున్న దరఖాస్తులు లేవు.',
+  allCategories: 'అన్ని విభాగాలు',
+  available: 'అందుబాటులో'
+};
+
+const WS_KN = {
+  complianceTitle: 'ಅನುಸರಣೆ ಮತ್ತು ದಾಖಲೆಗಳು',
+  complianceSubtitle: 'ವ್ಯಾಪಾರ ನೋಂದಣಿ, ಪರವಾನಗಿ ಮತ್ತು ಅಗತ್ಯ ದಾಖಲೆಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.',
+  officialReminder: 'ನಿಯಮಗಳು ಬದಲಾಗಬಹುದು. ಅಧಿಕೃತ ಪೋರ್ಟಲ್‌ನಲ್ಲಿ ಅಥವಾ ಅರ್ಹ ಸಲಹೆಗಾರರೊಂದಿಗೆ ಪ್ರಸ್ತುತ ನಿಯಮಗಳನ್ನು ದೃಢೀಕರಿಸಿ.',
+  registration: 'ನೋಂದಣಿ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ',
+  licences: 'ಪರವಾನಗಿಗಳು ಮತ್ತು ಅಧಿಕೃತ ಪೋರ್ಟಲ್‌ಗಳು',
+  schemesTitle: 'ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ಮತ್ತು ಸಾಲಗಳು',
+  schemesSubtitle: 'ಸಂಭಾವ್ಯ ಯೋಜನೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಸಾಲ ಅರ್ಜಿಗಳನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ.',
+  schemeMatch: 'ಸಂಭಾವ್ಯ ಹೊಂದಾಣಿಕೆ',
+  noMatch: 'ಅರ್ಹತೆಯನ್ನು ಪರಿಶೀಲಿಸಿ',
+  applicationTracker: 'ಅರ್ಜಿ ಟ್ರ್ಯಾಕರ್',
+  requestedAmount: 'ಕೋರಿದ ಮೊತ್ತ (₹)',
+  addApplication: 'ಅರ್ಜಿಯನ್ನು ಟ್ರ್ಯಾಕ್ ಮಾಡಿ',
+  applicationStatus: 'ಅರ್ಜಿ ಸ್ಥಿತಿ',
+  applicationNotes: 'ಟಿಪ್ಪಣಿಗಳು',
+  officialPortal: 'ಅಧಿಕೃತ ಪೋರ್ಟಲ್',
+  requested: 'ವಿನಂತಿಸಲಾಗಿದೆ',
+  completed: 'ಪೂರ್ಣಗೊಂಡಿದೆ',
+  quantity: 'ಪ್ರಮಾಣ',
+  orders: 'ವಿತರಕ ಆರ್ಡರ್‌ಗಳು',
+  accepted: 'ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+  declined: 'ನಿರಾಕರಿಸಲಾಗಿದೆ',
+  order: 'ಆರ್ಡರ್',
+  business: 'ವ್ಯಾಪಾರ',
+  category: 'ವಿಭಾಗ',
+  location: 'ಸ್ಥಳ',
+  language: 'ಭಾಷೆ',
+  planning: 'ಯೋಜನೆ',
+  preparing: 'ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ',
+  submitted: 'ಸಲ್ಲಿಸಲಾಗಿದೆ',
+  inReview: 'ಪರಿಶೀಲನೆಯಲ್ಲಿದೆ',
+  approved: 'ಅನುಮೋದಿಸಲಾಗಿದೆ',
+  rejected: 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+  validAmount: 'ಶೂನ್ಯಕ್ಕಿಂತ ಹೆಚ್ಚಿನ ಮೊತ್ತ ನಮೂದಿಸಿ.',
+  eligibility: 'ಅರ್ಹತೆ',
+  chooseScheme: 'ಯೋಜನೆ ಆಯ್ಕೆಮಾಡಿ',
+  schemeDisclaimer: 'ಹೊಂದಾಣಿಕೆ ವ್ಯಾಪಾರ ವಿಭಾಗವನ್ನು ಮಾತ್ರ ಆಧರಿಸಿದ ಸೂಚನೆ. ಅರ್ಹತೆ ಮತ್ತು ನಿಯಮಗಳನ್ನು ಅಧಿಕೃತ ಯೋಜನೆಯಲ್ಲಿ ದೃಢೀಕರಿಸಿ.',
+  searchSchemes: 'ಯೋಜನೆ, ಕ್ಷೇತ್ರ ಅಥವಾ ಅರ್ಹತೆಯನ್ನು ಹುಡುಕಿ...',
+  noApplications: 'ಟ್ರ್ಯಾಕ್ ಮಾಡುತ್ತಿರುವ ಅರ್ಜಿಗಳಿಲ್ಲ.',
+  allCategories: 'ಎಲ್ಲಾ ವಿಭಾಗಗಳು',
+  available: 'ಲಭ್ಯವಿದೆ'
+};
+
+const INTELLIGENCE_EN = {
+  healthGrowing: 'Growing',
+  healthStable: 'Stable',
+  healthAttention: 'Needs attention',
+  healthNoActivity: 'No activity yet',
+  insightLowStock: '{name} is at {quantity} units, at or below its minimum stock level.',
+  insightLoss: 'Recorded expenses are higher than sales. Review spending before adding new costs.',
+  insightExpenses: 'Expenses rose {percent}% this week compared with the previous week.',
+  insightExpensesNew: 'Expenses were recorded this week, but none were recorded in the previous week.',
+  insightBestSeller: '{name} is your best seller with {quantity} units sold.',
+  insightSlowMoving: '{name} has stock but no recorded sales in the last 30 days.',
+  insightDeclining: 'Sales of {name} fell from {previous} to {current} units over the last two weeks.',
+  insightRepeatCustomer: '{count} customers have purchased more than once.',
+  insightGrowth: 'Sales are up {percent}% compared with the previous 30 days.',
+  insightCostMissing: 'Add product costs to see product profit and margin comparisons.',
+  taskRestock: 'Review stock and restock {name}.',
+  taskExpenses: 'Review this week’s expense entries and identify one cost to reduce.',
+  taskSales: 'Contact recent customers and share your best-selling product.',
+  taskProfile: 'Complete your business profile and registration checklist.',
+  salesRecommendation: 'Promote {name}, your best-selling product, to recent customers.',
+  costRecommendation: 'Review the largest expense category and compare supplier prices.',
+  priorityAction: 'Check low-stock products before accepting new orders.',
+  noWarnings: 'No urgent risks are visible in the records entered so far.',
+  riskLoss: 'Recorded expenses exceed recorded sales for the selected day.',
+  riskLowStock: '{count} product(s) are at or below their minimum stock level.',
+  riskExpense: 'Expenses increased compared with the previous day.',
+  noProduct: 'No product sales recorded',
+  noCustomer: 'No customer-linked transactions recorded',
+  pendingOrders: 'Pending orders',
+  generatedAt: 'Generated at',
+  transactions: 'Transactions',
+  previousDay: 'Previous day',
+  highMarginProducts: 'Highest known margins',
+  lowStockProducts: 'Low-stock products',
+  accepted: 'Accepted',
+  rejected: 'Rejected',
+  pending: 'Pending',
+  completed: 'Completed',
+  newCustomers: 'New customers today',
+  repeatCustomers: 'Repeat customers today',
+  performance: 'Business performance',
+  expenseChange: 'Expense change',
+  profitable: 'Profit',
+  loss: 'Loss',
+  tomorrowTasks: 'Three actions for tomorrow',
+  warnings: 'Important warnings',
+  productPerformance: 'Product performance',
+  profitMargin: 'Profit margin',
+  unitCost: 'Unit cost (₹)'
+};
+
+const INTELLIGENCE_TA = {
+  healthGrowing: 'வளர்ச்சி',
+  healthStable: 'நிலையானது',
+  healthAttention: 'கவனம் தேவை',
+  healthNoActivity: 'இன்னும் செயல்பாடு இல்லை',
+  insightLowStock: '{name} இருப்பு {quantity} அலகுகள்; குறைந்தபட்ச அளவிற்கு சமமாக அல்லது குறைவாக உள்ளது.',
+  insightLoss: 'பதிவான செலவுகள் விற்பனையை விட அதிகம். புதிய செலவுக்கு முன் செலவுகளைப் பரிசீலிக்கவும்.',
+  insightExpenses: 'முந்தைய வாரத்துடன் ஒப்பிடும்போது இந்த வாரச் செலவு {percent}% உயர்ந்துள்ளது.',
+  insightExpensesNew: 'இந்த வாரம் செலவுகள் பதிவாகியுள்ளன; முந்தைய வாரத்தில் இல்லை.',
+  insightBestSeller: '{name} சிறந்த விற்பனைப் பொருள்; {quantity} அலகுகள் விற்றன.',
+  insightSlowMoving: '{name} இருப்பில் உள்ளது, ஆனால் கடந்த 30 நாட்களில் விற்பனை பதிவு இல்லை.',
+  insightDeclining: '{name} விற்பனை கடந்த இரு வாரங்களில் {previous} இலிருந்து {current} அலகுகளாகக் குறைந்தது.',
+  insightRepeatCustomer: '{count} வாடிக்கையாளர்கள் ஒன்றுக்கு மேற்பட்ட முறை வாங்கியுள்ளனர்.',
+  insightGrowth: 'முந்தைய 30 நாட்களுடன் ஒப்பிடும்போது விற்பனை {percent}% அதிகரித்துள்ளது.',
+  insightCostMissing: 'பொருள் செலவு மற்றும் லாப விகிதத்தை ஒப்பிட அதன் செலவைச் சேர்க்கவும்.',
+  taskRestock: '{name} இருப்பைச் சரிபார்த்து மீண்டும் வாங்கவும்.',
+  taskExpenses: 'இந்த வாரச் செலவுகளைப் பார்த்து குறைக்கக்கூடிய ஒன்றைத் தேர்வு செய்யவும்.',
+  taskSales: 'சமீபத்திய வாடிக்கையாளர்களைத் தொடர்புகொண்டு சிறந்த விற்பனைப் பொருளைப் பகிரவும்.',
+  taskProfile: 'வணிக விவரத்தையும் பதிவுச் சரிபார்ப்புப் பட்டியலையும் முடிக்கவும்.',
+  salesRecommendation: 'சிறந்த விற்பனைப் பொருளான {name}-ஐ சமீபத்திய வாடிக்கையாளர்களிடம் பகிரவும்.',
+  costRecommendation: 'அதிக செலவுப் பிரிவைப் பார்த்து சப்ளையர் விலைகளை ஒப்பிடவும்.',
+  priorityAction: 'புதிய ஆர்டர்களை ஏற்கும் முன் குறைந்த இருப்புப் பொருட்களைச் சரிபார்க்கவும்.',
+  noWarnings: 'இதுவரை உள்ள பதிவுகளில் அவசர அபாயம் தெரியவில்லை.',
+  riskLoss: 'இன்றைய பதிவான செலவுகள் விற்பனையை விட அதிகம்.',
+  riskLowStock: '{count} பொருட்களின் இருப்பு குறைந்தபட்ச அளவிற்கு சமமாக அல்லது குறைவாக உள்ளது.',
+  riskExpense: 'நேற்றுடன் ஒப்பிடும்போது செலவு அதிகரித்துள்ளது.',
+  noProduct: 'பொருள் விற்பனை பதிவு இல்லை',
+  noCustomer: 'வாடிக்கையாளருடன் இணைக்கப்பட்ட பரிவர்த்தனை இல்லை',
+  pendingOrders: 'நிலுவை ஆர்டர்கள்',
+  generatedAt: 'உருவாக்கிய நேரம்',
+  transactions: 'பரிவர்த்தனைகள்',
+  previousDay: 'முந்தைய நாள்',
+  highMarginProducts: 'அதிக லாப விகிதம்',
+  lowStockProducts: 'குறைந்த இருப்புப் பொருட்கள்',
+  accepted: 'ஏற்றுக்கொண்டது',
+  rejected: 'நிராகரித்தது',
+  pending: 'நிலுவை',
+  completed: 'முடிந்தது',
+  newCustomers: 'இன்றைய புதிய வாடிக்கையாளர்கள்',
+  repeatCustomers: 'இன்று மீண்டும் வாங்கியவர்கள்',
+  performance: 'வணிகச் செயல்திறன்',
+  expenseChange: 'செலவு மாற்றம்',
+  profitable: 'லாபம்',
+  loss: 'இழப்பு',
+  tomorrowTasks: 'நாளைக்கான மூன்று செயல்கள்',
+  warnings: 'முக்கிய எச்சரிக்கைகள்',
+  productPerformance: 'பொருள் செயல்திறன்',
+  profitMargin: 'லாப விகிதம்',
+  unitCost: 'அலகு செலவு (₹)'
+};
+
+const INTELLIGENCE_TE = {
+  healthGrowing: 'వృద్ధి చెందుతోంది',
+  healthStable: 'స్థిరంగా ఉంది',
+  healthAttention: 'శ్రద్ధ అవసరం',
+  healthNoActivity: 'ఇంకా కార్యకలాపాలు లేవు',
+  insightLowStock: '{name} వద్ద {quantity} యూనిట్లు మాత్రమే ఉన్నాయి; కనీస నిల్వ స్థాయికి సమానం లేదా తక్కువ.',
+  insightLoss: 'నమోదైన ఖర్చులు అమ్మకాల కంటే ఎక్కువ. కొత్త ఖర్చులకు ముందు ఖర్చులను సమీక్షించండి.',
+  insightExpenses: 'గత వారంతో పోలిస్తే ఈ వారం ఖర్చులు {percent}% పెరిగాయి.',
+  insightExpensesNew: 'ఈ వారం ఖర్చులు నమోదయ్యాయి; గత వారం ఖర్చులు నమోదు కాలేదు.',
+  insightBestSeller: '{name} మీ అత్యధికంగా అమ్ముడైన ఉత్పత్తి; {quantity} యూనిట్లు అమ్ముడయ్యాయి.',
+  insightSlowMoving: '{name} నిల్వలో ఉంది, కానీ గత 30 రోజుల్లో అమ్మకాలు నమోదు కాలేదు.',
+  insightDeclining: 'గత రెండు వారాల్లో {name} అమ్మకాలు {previous} నుండి {current} యూనిట్లకు తగ్గాయి.',
+  insightRepeatCustomer: '{count} మంది కస్టమర్లు ఒకటి కంటే ఎక్కువసార్లు కొనుగోలు చేశారు.',
+  insightGrowth: 'గత 30 రోజులతో పోలిస్తే అమ్మకాలు {percent}% పెరిగాయి.',
+  insightCostMissing: 'ఉత్పత్తి లాభం, మార్జిన్ పోల్చడానికి యూనిట్ ఖర్చును నమోదు చేయండి.',
+  taskRestock: '{name} నిల్వను తనిఖీ చేసి మళ్లీ నిల్వ చేయండి.',
+  taskExpenses: 'ఈ వారం ఖర్చులను సమీక్షించి తగ్గించగల ఒక ఖర్చును గుర్తించండి.',
+  taskSales: 'ఇటీవలి కస్టమర్లను సంప్రదించి అత్యధికంగా అమ్ముడైన ఉత్పత్తిని పంచుకోండి.',
+  taskProfile: 'వ్యాపార ప్రొఫైల్ మరియు నమోదు చెక్‌లిస్ట్‌ను పూర్తి చేయండి.',
+  salesRecommendation: 'ఇటీవలి కస్టమర్లకు అత్యధికంగా అమ్ముడైన {name} ఉత్పత్తిని సూచించండి.',
+  costRecommendation: 'అత్యధిక ఖర్చు విభాగాన్ని సమీక్షించి సరఫరాదారుల ధరలను పోల్చండి.',
+  priorityAction: 'కొత్త ఆర్డర్లు అంగీకరించే ముందు తక్కువ నిల్వ ఉత్పత్తులను తనిఖీ చేయండి.',
+  noWarnings: 'ఇప్పటివరకు నమోదు చేసిన వివరాల్లో అత్యవసర ప్రమాదాలు కనిపించడం లేదు.',
+  riskLoss: 'ఈ రోజు నమోదు చేసిన ఖర్చులు అమ్మకాల కంటే ఎక్కువ.',
+  riskLowStock: '{count} ఉత్పత్తులు కనీస నిల్వ స్థాయికి సమానం లేదా తక్కువగా ఉన్నాయి.',
+  riskExpense: 'గత రోజుతో పోలిస్తే ఖర్చులు పెరిగాయి.',
+  noProduct: 'ఉత్పత్తి అమ్మకాలు నమోదు కాలేదు',
+  noCustomer: 'కస్టమర్‌కు సంబంధించిన లావాదేవీలు నమోదు కాలేదు',
+  pendingOrders: 'పెండింగ్ ఆర్డర్లు',
+  generatedAt: 'రూపొందించిన సమయం',
+  transactions: 'లావాదేవీలు',
+  previousDay: 'మునుపటి రోజు',
+  highMarginProducts: 'అధిక మార్జిన్ ఉన్నవి',
+  lowStockProducts: 'తక్కువ నిల్వ ఉత్పత్తులు',
+  accepted: 'అంగీకరించినవి',
+  rejected: 'తిరస్కరించినవి',
+  pending: 'పెండింగ్',
+  completed: 'పూర్తయినవి',
+  newCustomers: 'ఈ రోజు కొత్త కస్టమర్లు',
+  repeatCustomers: 'ఈ రోజు మళ్లీ కొనుగోలు చేసినవారు',
+  performance: 'వ్యాపార పనితీరు',
+  expenseChange: 'ఖర్చుల మార్పు',
+  profitable: 'లాభం',
+  loss: 'నష్టం',
+  tomorrowTasks: 'రేపటి కోసం మూడు పనులు',
+  warnings: 'ముఖ్య హెచ్చరికలు',
+  productPerformance: 'ఉత్పత్తి పనితీరు',
+  profitMargin: 'లాభ మార్జిన్',
+  unitCost: 'యూనిట్ ఖర్చు (₹)'
+};
+
+const INTELLIGENCE_KN = {
+  healthGrowing: 'ಬೆಳೆಯುತ್ತಿದೆ',
+  healthStable: 'ಸ್ಥಿರವಾಗಿದೆ',
+  healthAttention: 'ಗಮನ ಅಗತ್ಯ',
+  healthNoActivity: 'ಇನ್ನೂ ಚಟುವಟಿಕೆ ಇಲ್ಲ',
+  insightLowStock: '{name} ಬಳಿ {quantity} ಘಟಕಗಳಿವೆ; ಇದು ಕನಿಷ್ಠ ಸಂಗ್ರಹ ಮಟ್ಟಕ್ಕೆ ಸಮ ಅಥವಾ ಕಡಿಮೆ.',
+  insightLoss: 'ದಾಖಲಾದ ವೆಚ್ಚಗಳು ಮಾರಾಟಕ್ಕಿಂತ ಹೆಚ್ಚಿವೆ. ಹೊಸ ವೆಚ್ಚ ಮಾಡುವ ಮೊದಲು ಖರ್ಚು ಪರಿಶೀಲಿಸಿ.',
+  insightExpenses: 'ಹಿಂದಿನ ವಾರಕ್ಕೆ ಹೋಲಿಸಿದರೆ ಈ ವಾರದ ವೆಚ್ಚ {percent}% ಹೆಚ್ಚಾಗಿದೆ.',
+  insightExpensesNew: 'ಈ ವಾರ ವೆಚ್ಚ ದಾಖಲಾಗಿದೆ; ಹಿಂದಿನ ವಾರ ಯಾವುದೇ ವೆಚ್ಚ ದಾಖಲಾಗಿಲ್ಲ.',
+  insightBestSeller: '{name} ಅತ್ಯುತ್ತಮ ಮಾರಾಟ ಉತ್ಪನ್ನ; {quantity} ಘಟಕಗಳು ಮಾರಾಟವಾಗಿವೆ.',
+  insightSlowMoving: '{name} ಸಂಗ್ರಹದಲ್ಲಿದೆ, ಆದರೆ ಕಳೆದ 30 ದಿನಗಳಲ್ಲಿ ಮಾರಾಟ ದಾಖಲಾಗಿಲ್ಲ.',
+  insightDeclining: 'ಕಳೆದ ಎರಡು ವಾರಗಳಲ್ಲಿ {name} ಮಾರಾಟ {previous} ರಿಂದ {current} ಘಟಕಗಳಿಗೆ ಇಳಿದಿದೆ.',
+  insightRepeatCustomer: '{count} ಗ್ರಾಹಕರು ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಬಾರಿ ಖರೀದಿಸಿದ್ದಾರೆ.',
+  insightGrowth: 'ಹಿಂದಿನ 30 ದಿನಗಳಿಗೆ ಹೋಲಿಸಿದರೆ ಮಾರಾಟ {percent}% ಹೆಚ್ಚಾಗಿದೆ.',
+  insightCostMissing: 'ಉತ್ಪನ್ನದ ಲಾಭ ಮತ್ತು ಮಾರ್ಜಿನ್ ಹೋಲಿಸಲು ಘಟಕ ವೆಚ್ಚವನ್ನು ಸೇರಿಸಿ.',
+  taskRestock: '{name} ಸಂಗ್ರಹ ಪರಿಶೀಲಿಸಿ ಮರುಪೂರಣ ಮಾಡಿ.',
+  taskExpenses: 'ಈ ವಾರದ ವೆಚ್ಚಗಳನ್ನು ಪರಿಶೀಲಿಸಿ ಕಡಿಮೆ ಮಾಡಬಹುದಾದ ಒಂದು ವೆಚ್ಚವನ್ನು ಗುರುತಿಸಿ.',
+  taskSales: 'ಇತ್ತೀಚಿನ ಗ್ರಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ ಉತ್ತಮ ಮಾರಾಟ ಉತ್ಪನ್ನವನ್ನು ತಿಳಿಸಿ.',
+  taskProfile: 'ವ್ಯವಹಾರ ಪ್ರೊಫೈಲ್ ಮತ್ತು ನೋಂದಣಿ ಪರಿಶೀಲನಾ ಪಟ್ಟಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಿ.',
+  salesRecommendation: 'ಇತ್ತೀಚಿನ ಗ್ರಾಹಕರಿಗೆ ಉತ್ತಮ ಮಾರಾಟದ {name} ಉತ್ಪನ್ನವನ್ನು ಪ್ರಚಾರ ಮಾಡಿ.',
+  costRecommendation: 'ಅತಿ ಹೆಚ್ಚು ವೆಚ್ಚದ ವಿಭಾಗವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತು ಪೂರೈಕೆದಾರರ ಬೆಲೆ ಹೋಲಿಸಿ.',
+  priorityAction: 'ಹೊಸ ಆರ್ಡರ್ ಸ್ವೀಕರಿಸುವ ಮೊದಲು ಕಡಿಮೆ ಸಂಗ್ರಹದ ಉತ್ಪನ್ನಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.',
+  noWarnings: 'ಇಲ್ಲಿಯವರೆಗೆ ದಾಖಲಿಸಿದ ಮಾಹಿತಿಯಲ್ಲಿ ತುರ್ತು ಅಪಾಯ ಕಾಣುತ್ತಿಲ್ಲ.',
+  riskLoss: 'ಇಂದಿನ ದಾಖಲೆಗಳ ವೆಚ್ಚಗಳು ಮಾರಾಟಕ್ಕಿಂತ ಹೆಚ್ಚಿವೆ.',
+  riskLowStock: '{count} ಉತ್ಪನ್ನಗಳ ಸಂಗ್ರಹ ಕನಿಷ್ಠ ಮಟ್ಟಕ್ಕೆ ಸಮ ಅಥವಾ ಕಡಿಮೆ.',
+  riskExpense: 'ಹಿಂದಿನ ದಿನಕ್ಕೆ ಹೋಲಿಸಿದರೆ ವೆಚ್ಚ ಹೆಚ್ಚಾಗಿದೆ.',
+  noProduct: 'ಉತ್ಪನ್ನ ಮಾರಾಟ ದಾಖಲಾಗಿಲ್ಲ',
+  noCustomer: 'ಗ್ರಾಹಕರಿಗೆ ಸಂಬಂಧಿಸಿದ ವ್ಯವಹಾರ ದಾಖಲಾಗಿಲ್ಲ',
+  pendingOrders: 'ಬಾಕಿ ಆರ್ಡರ್‌ಗಳು',
+  generatedAt: 'ರಚಿಸಿದ ಸಮಯ',
+  transactions: 'ವಹಿವಾಟುಗಳು',
+  previousDay: 'ಹಿಂದಿನ ದಿನ',
+  highMarginProducts: 'ಹೆಚ್ಚಿನ ಮಾರ್ಜಿನ್',
+  lowStockProducts: 'ಕಡಿಮೆ ಸಂಗ್ರಹದ ಉತ್ಪನ್ನಗಳು',
+  accepted: 'ಸ್ವೀಕರಿಸಿದವು',
+  rejected: 'ತಿರಸ್ಕರಿಸಿದವು',
+  pending: 'ಬಾಕಿ',
+  completed: 'ಪೂರ್ಣಗೊಂಡವು',
+  newCustomers: 'ಇಂದಿನ ಹೊಸ ಗ್ರಾಹಕರು',
+  repeatCustomers: 'ಇಂದು ಮರುಖರೀದಿ ಮಾಡಿದವರು',
+  performance: 'ವ್ಯವಹಾರ ಕಾರ್ಯಕ್ಷಮತೆ',
+  expenseChange: 'ವೆಚ್ಚ ಬದಲಾವಣೆ',
+  profitable: 'ಲಾಭ',
+  loss: 'ನಷ್ಟ',
+  tomorrowTasks: 'ನಾಳೆಗಾಗಿ ಮೂರು ಕೆಲಸಗಳು',
+  warnings: 'ಮುಖ್ಯ ಎಚ್ಚರಿಕೆಗಳು',
+  productPerformance: 'ಉತ್ಪನ್ನ ಕಾರ್ಯಕ್ಷಮತೆ',
+  profitMargin: 'ಲಾಭ ಮಾರ್ಜಿನ್',
+  unitCost: 'ಘಟಕ ವೆಚ್ಚ (₹)'
+};
+
+const INTELLIGENCE_BY_LANGUAGE = {
+  en: INTELLIGENCE_EN,
+  ta: INTELLIGENCE_TA,
+  te: INTELLIGENCE_TE,
+  kn: INTELLIGENCE_KN
+};
+
+export function getFounderWorkspaceCopy(language) {
+  return {
+    ...WS_EN,
+    ...(language === 'ta' ? WS_TA : language === 'te' ? WS_TE : language === 'kn' ? WS_KN : {}),
+    ...(INTELLIGENCE_BY_LANGUAGE[language] || INTELLIGENCE_EN)
+  };
 }
