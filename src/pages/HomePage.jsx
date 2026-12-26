@@ -64,23 +64,23 @@ export default function HomePage() {
 
   const roleOverview = [
     {
+      key: 'founders',
       role: t('home.roles.founders.title'),
-      route: '/founder/*',
       detail: t('home.roles.founders.detail'),
     },
     {
+      key: 'mentors',
       role: t('home.roles.mentors.title'),
-      route: '/mentor/*',
       detail: t('home.roles.mentors.detail'),
     },
     {
+      key: 'distributors',
       role: t('home.roles.distributors.title'),
-      route: '/distributor/*',
       detail: t('home.roles.distributors.detail'),
     },
     {
+      key: 'ai',
       role: t('home.roles.ai.title'),
-      route: '/ai/*',
       detail: t('home.roles.ai.detail'),
     },
   ];
@@ -210,21 +210,13 @@ export default function HomePage() {
 
               <div className="divide-y">
                 {roleOverview.map((item) => (
-                  <div key={item.route} className="flex items-start justify-between gap-4 py-3.5">
-                    <div>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                        {item.role}
-                      </p>
-                      <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {item.detail}
-                      </p>
-                    </div>
-                    <code
-                      className="shrink-0 rounded px-2 py-0.5 text-[11px] font-medium"
-                      style={{ backgroundColor: 'var(--soft-green)', color: 'var(--primary)' }}
-                    >
-                      {item.route}
-                    </code>
+                  <div key={item.key} className="py-3.5">
+                    <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                      {item.role}
+                    </p>
+                    <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {item.detail}
+                    </p>
                   </div>
                 ))}
               </div>

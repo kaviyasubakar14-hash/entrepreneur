@@ -296,16 +296,6 @@ export function PublicLayout({ children }) {
                     {t('footer.signIn')}
                   </Link>
                 </li>
-                <li>
-                  <Link to="/profile" className="hover:underline">
-                    {t('nav.profile')}
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/settings" className="hover:underline">
-                    {t('nav.settings')}
-                  </Link>
-                </li>
               </ul>
             </div>
           </div>
@@ -315,7 +305,6 @@ export function PublicLayout({ children }) {
             style={{ borderColor: 'var(--border)', color: 'var(--text-subtle)' }}
           >
             <p>{t('footer.copyright', { year: new Date().getFullYear() })}</p>
-            <p>{t('footer.reservedPaths')}</p>
           </div>
         </div>
       </footer>
@@ -372,8 +361,8 @@ export function AppShell({ children }) {
   const moduleLinks = [
     { to: '/founder', label: t('nav.founderHub'), icon: Briefcase },
     { to: '/ai', label: t('nav.aiGuidance'), icon: Sparkles },
-    { to: '/mentor', label: t('nav.mentorHub'), icon: Users },
-    { to: '/distributor', label: t('nav.distributorHub'), icon: Truck },
+    { to: '/mentor/discover', label: t('nav.mentorHub'), icon: Users },
+    { to: '/distributor/discover', label: t('nav.distributorHub'), icon: Truck },
   ];
 
   const accountLinks = [

@@ -1,7 +1,8 @@
 import React from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
-import { AppProvider } from './store';
+import { AppProvider, useApp } from './store';
+import { NetworkModule } from './modules/network';
 import { AppShell, ProtectedRoute, PublicLayout } from './components/Layout';
 import HomePage from './pages/HomePage';
 import { AboutPage, ContactPage, FeaturesPage } from './pages/PublicPages';
@@ -12,10 +13,35 @@ import AiRoutes from './modules/ai/AiRoutes';
 import FounderDashboard from './modules/founder/FounderDashboard.jsx';
 import {
   AdminPage,
-  ModulePlaceholderPage,
   NotFoundPage,
 } from './pages/AdminAndModules';
+function NetworkRouteWrapper() {
+  const { currentUser } = useApp();
 
+  const networkUser = currentUser
+    ? {
+        id: currentUser.id,
+        name: currentUser.fullName,
+        email: currentUser.email,
+        role: currentUser.role,
+        business:
+          currentUser.details?.businessName ||
+          currentUser.details?.companyName ||
+          '',
+        mentorProfileId: currentUser.mentorProfileId || null,
+        distributorProfileId: currentUser.distributorProfileId || null,
+      }
+    : null;
+
+  return (
+  <NetworkModule
+  currentUser={networkUser}
+  demoMode={false}
+  withFallback={false}
+  withShell={false}
+  />
+  );
+}
 export default function App() {
   return (
     <LanguageProvider>
@@ -44,12 +70,8 @@ export default function App() {
               <Route path="/founder/*" element={<FounderDashboard />} />
               <Route path="/ai/*" element={<AiRoutes />} />
               <Route
-                path="/mentor/*"
-                element={<ModulePlaceholderPage moduleKey="mentor" />}
-              />
-              <Route
-                path="/distributor/*"
-                element={<ModulePlaceholderPage moduleKey="distributor" />}
+                path="/*"
+                element={<NetworkRouteWrapper />}
               />
             </Route>
 

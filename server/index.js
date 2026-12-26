@@ -1,11 +1,14 @@
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { getPublicStatus, getSettings } from './config/settings.js';
+import chatRoutes from './routes/chat.js';
+import voiceRoutes from './routes/voice.js';
+import businessRoutes from './routes/business.js';
+import schemeRoutes from './routes/schemes.js';
 
-dotenv.config();
-
-const PORT = Number(process.env.PORT) || 5000;
+const settings = getSettings();
+const PORT = settings.port;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
@@ -20,7 +23,8 @@ const SUPPORTED_LANGUAGES = {
 const app = express();
 
 const allowedOrigins = (
-  process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173'
+  process.env.ALLOWED_ORIGINS ||
+  'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174'
 )
   .split(',')
   .map((s) => s.trim())
@@ -36,12 +40,11 @@ app.use(
     },
   })
 );
-app.use(express.json({ limit: '128kb' }));
+app.use(express.json({ limit: '2mb' }));
 
-// Initialize official Google GenAI SDK only when key is present
+// Existing Google GenAI translation integration (preserved)
 const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
-// Simple in-memory server cache to reduce redundant Gemini API calls
 const translationCache = new Map();
 const MAX_CACHE_ENTRIES = 2000;
 
@@ -64,13 +67,12 @@ app.get('/api/health', (_req, res) => {
     model: GEMINI_MODEL,
     supportedLanguages: Object.keys(SUPPORTED_LANGUAGES),
     cacheSize: translationCache.size,
+    ai: getPublicStatus(),
   });
 });
 
 /**
- * POST /api/translate
- * Body: { texts: string[] | string, targetLanguage: 'en' | 'ta' | 'te' | 'kn' | 'hi' }
- * Returns: { translations: string[], targetLanguage: string, cachedCount: number }
+ * Existing POST /api/translate endpoint (preserved intact)
  */
 app.post('/api/translate', async (req, res) => {
   try {
@@ -104,7 +106,6 @@ app.post('/api/translate', async (req, res) => {
       typeof item === 'string' ? item.slice(0, 2000) : ''
     );
 
-    // Return immediately when target language is English or input is empty
     if (targetLanguage === 'en') {
       return res.json({
         translations: sanitized,
@@ -211,8 +212,15 @@ app.post('/api/translate', async (req, res) => {
   }
 });
 
+// Lakshmi AI Assistant Routes (Qwen 2.5 + Sarvam AI + BGE-M3 RAG)
+app.use('/api/ai', chatRoutes);
+app.use('/api/ai/voice', voiceRoutes);
+app.use('/api/ai/business', businessRoutes);
+app.use('/api/ai/schemes', schemeRoutes);
+
 app.listen(PORT, '127.0.0.1', () => {
+  const status = getPublicStatus();
   console.log(
-    `Udyora translation server listening on http://127.0.0.1:${PORT} (model: ${GEMINI_MODEL}, key configured: ${Boolean(ai)})`
+    `[Udyora Server] Listening on http://127.0.0.1:${PORT} | Primary LLM: ${status.primaryProvider} | Qwen: ${status.providers.qwen.configured} | Sarvam: ${status.providers.sarvam.configured}`
   );
 });

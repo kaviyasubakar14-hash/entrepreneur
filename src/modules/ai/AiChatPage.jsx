@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ExternalLink,
+  Bot,
   History,
   Loader2,
   MessageSquarePlus,
@@ -12,6 +12,7 @@ import {
   Search,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Volume2,
   VolumeX,
@@ -21,15 +22,17 @@ import { SUGGESTED_QUESTIONS, UI_COPY } from './aiContent';
 import {
   createChatThread,
   deriveThreadTitle,
+  generateSarvamTtsAudio,
   getVoiceCapabilities,
   loadActiveThreadId,
   loadChatThreads,
-  requestAiGeneration,
   saveActiveThreadId,
   saveChatThreads,
-  speakText,
-  startVoiceRecognition,
-  stopSpeaking,
+  sendChatMessageStream,
+  speakWithBrowserFallback,
+  startBrowserSpeechRecognition,
+  startSarvamAudioRecording,
+  stopBrowserSpeaking,
 } from './aiService';
 import { FormattedText, TomorrowActionPlan } from './AiLayout';
 
@@ -38,8 +41,7 @@ function formatShortTime(isoString) {
   try {
     const date = new Date(isoString);
     const now = new Date();
-    const isToday = date.toDateString() === now.toDateString();
-    if (isToday) {
+    if (date.toDateString() === now.toDateString()) {
       return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
     return date.toLocaleDateString([], { day: 'numeric', month: 'short' });
@@ -48,7 +50,7 @@ function formatShortTime(isoString) {
   }
 }
 
-export default function AiChatPage({ language, onModeDetected }) {
+export default function AiChatPage({ language, backendStatus, onProviderUsed }) {
   const copy = UI_COPY[language] || UI_COPY.en;
 
   const [threads, setThreads] = useState(() => {
@@ -63,29 +65,36 @@ export default function AiChatPage({ language, onModeDetected }) {
     return loaded[0]?.id || '';
   });
 
-  // Slide-out sidebar state: open by default on desktop, closed on smaller screens
   const [sidebarOpen, setSidebarOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+    typeof window !== 'undefined' ? window.innerWidth >= 1440 : false
   );
   const [threadSearch, setThreadSearch] = useState('');
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceStage, setVoiceStage] = useState('');
   const [voiceInterim, setVoiceInterim] = useState('');
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [autoSendVoice, setAutoSendVoice] = useState(true);
   const [autoSpeakReply, setAutoSpeakReply] = useState(true);
   const [voiceNotice, setVoiceNotice] = useState('');
+  const [ttsLoadingId, setTtsLoadingId] = useState(null);
   const [speakingMessageId, setSpeakingMessageId] = useState(null);
+  const [audioUrlsByMsg, setAudioUrlsByMsg] = useState({});
   const [voiceCaps, setVoiceCaps] = useState(() => getVoiceCapabilities(language));
 
-  const recognitionRef = useRef(null);
+  const recorderRef = useRef(null);
+  const audioPlayerRef = useRef(null);
+  const timerRef = useRef(null);
   const handleSendRef = useRef(null);
   const bottomRef = useRef(null);
 
-  // Ensure activeThreadId always points to a valid thread
+  const sarvamSttReady = Boolean(backendStatus?.voice?.sttConfigured);
+  const sarvamTtsReady = Boolean(backendStatus?.voice?.ttsConfigured);
+
   const activeThread = useMemo(() => {
     return threads.find((t) => t.id === activeThreadId) || threads[0];
   }, [threads, activeThreadId]);
@@ -115,19 +124,31 @@ export default function AiChatPage({ language, onModeDetected }) {
   useEffect(() => {
     const refreshCaps = () => setVoiceCaps(getVoiceCapabilities(language));
     refreshCaps();
-
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.addEventListener?.('voiceschanged', refreshCaps);
-      return () => {
-        window.speechSynthesis.removeEventListener?.('voiceschanged', refreshCaps);
-      };
+      return () => window.speechSynthesis.removeEventListener?.('voiceschanged', refreshCaps);
     }
   }, [language]);
 
   useEffect(() => {
+    if (voiceListening && voiceStage === 'recording') {
+      setRecordingSeconds(0);
+      timerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
+    }
     return () => {
-      recognitionRef.current?.stop?.();
-      stopSpeaking();
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [voiceListening, voiceStage]);
+
+  useEffect(() => {
+    return () => {
+      recorderRef.current?.stop?.();
+      stopBrowserSpeaking();
+      audioPlayerRef.current?.pause?.();
     };
   }, []);
 
@@ -163,6 +184,67 @@ export default function AiChatPage({ language, onModeDetected }) {
     );
   }
 
+  async function playAssistantAudio(msg) {
+    const replyLang = msg.detectedLanguage || language;
+    setVoiceNotice('');
+    const fullText = [
+      msg.text,
+      msg.tomorrowActions?.length
+        ? `${(UI_COPY[replyLang] || copy).tomorrowTitle}: ${msg.tomorrowActions.join('. ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('. ');
+
+    if (sarvamTtsReady) {
+      try {
+        setTtsLoadingId(msg.id);
+        let audioUrl = audioUrlsByMsg[msg.id];
+        if (!audioUrl) {
+          const tts = await generateSarvamTtsAudio({ text: fullText, languageCode: replyLang });
+          audioUrl = tts.audioUrl;
+          setAudioUrlsByMsg((prev) => ({ ...prev, [msg.id]: audioUrl }));
+        }
+        setSpeakingMessageId(msg.id);
+        if (audioPlayerRef.current) audioPlayerRef.current.pause();
+        const audio = new Audio(audioUrl);
+        audioPlayerRef.current = audio;
+        audio.onended = () => setSpeakingMessageId(null);
+        audio.onerror = () => {
+          setSpeakingMessageId(null);
+          setVoiceNotice('Could not play generated Tamil audio.');
+        };
+        await audio.play();
+      } catch (err) {
+        setSpeakingMessageId(null);
+        setVoiceNotice(err?.message || 'Sarvam Bulbul TTS failed.');
+      } finally {
+        setTtsLoadingId(null);
+      }
+      return;
+    }
+
+    const started = speakWithBrowserFallback({
+      text: fullText,
+      languageCode: replyLang,
+      onEnd: () => setSpeakingMessageId(null),
+      onError: (errMsg) => {
+        setSpeakingMessageId(null);
+        setVoiceNotice(errMsg);
+      },
+    });
+    if (started) setSpeakingMessageId(msg.id);
+  }
+
+  function stopAnyAudioPlayback() {
+    stopBrowserSpeaking();
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current.currentTime = 0;
+    }
+    setSpeakingMessageId(null);
+  }
+
   async function handleSend(customText, options = {}) {
     const text = (typeof customText === 'string' ? customText : input).trim();
     if (!text || loading || !activeThread) return;
@@ -175,59 +257,78 @@ export default function AiChatPage({ language, onModeDetected }) {
       id: `u-${Date.now()}`,
       role: 'user',
       text,
+      viaVoice: Boolean(options.fromVoice),
       timestamp: new Date().toISOString(),
     };
 
+    const streamMsgId = `a-${Date.now()}`;
     const nextHistory = [...messages, userMsg];
-    updateThreadMessages(targetThreadId, () => nextHistory);
+    updateThreadMessages(targetThreadId, () => [
+      ...nextHistory,
+      {
+        id: streamMsgId,
+        role: 'assistant',
+        text: '',
+        sources: [],
+        tomorrowActions: [],
+        verificationNote: '',
+        isStreaming: true,
+        timestamp: new Date().toISOString(),
+      },
+    ]);
     if (typeof customText !== 'string') setInput('');
     setLoading(true);
 
     try {
-      const response = await requestAiGeneration({
-        task: 'chat',
+      const response = await sendChatMessageStream({
+        message: text,
         language,
-        payload: { message: text },
         history: nextHistory,
+        onToken: (delta) => {
+          updateThreadMessages(targetThreadId, (prevMsgs) =>
+            prevMsgs.map((m) =>
+              m.id === streamMsgId ? { ...m, text: `${m.text}${delta}` } : m
+            )
+          );
+        },
       });
 
-      onModeDetected?.(response.mode);
+      onProviderUsed?.({
+        providerUsed: response.providerUsed,
+        modelUsed: response.modelUsed,
+        fallbackUsed: response.fallbackUsed,
+      });
 
       const aiData = response.data || {};
-      const assistantMsg = {
-        id: `a-${Date.now()}`,
+      const finalMsg = {
+        id: streamMsgId,
         role: 'assistant',
         text: aiData.answer || 'I could not generate a response right now.',
         sources: Array.isArray(aiData.sources) ? aiData.sources : [],
         tomorrowActions: Array.isArray(aiData.tomorrowActions) ? aiData.tomorrowActions : [],
-        isDemo: response.mode === 'demo' || Boolean(aiData.isDemo),
+        verificationNote: aiData.verificationNote || '',
+        isPreview: Boolean(response.isPreview),
+        isStreaming: false,
+        detectedLanguage: response.detectedLanguage || language,
+        providerUsed: response.providerUsed,
+        modelUsed: response.modelUsed,
+        fallbackUsed: response.fallbackUsed,
+        retrievalMethod: response.retrievalMethod,
         timestamp: new Date().toISOString(),
       };
 
-      updateThreadMessages(targetThreadId, (prevMsgs) => [...prevMsgs, assistantMsg]);
+      updateThreadMessages(targetThreadId, (prevMsgs) =>
+        prevMsgs.map((m) => (m.id === streamMsgId ? finalMsg : m))
+      );
 
-      if (options.fromVoice && autoSpeakReply && voiceCaps.ttsSupported) {
-        const spokenSummary = [
-          assistantMsg.text,
-          assistantMsg.tomorrowActions?.length
-            ? `${copy.tomorrowTitle}: ${assistantMsg.tomorrowActions.join('. ')}`
-            : '',
-        ]
-          .filter(Boolean)
-          .join('. ');
-
-        const started = speakText({
-          text: spokenSummary,
-          languageCode: language,
-          onEnd: () => setSpeakingMessageId(null),
-          onError: () => setSpeakingMessageId(null),
-        });
-        if (started) {
-          setSpeakingMessageId(assistantMsg.id);
-        }
+      if (options.fromVoice && autoSpeakReply && (sarvamTtsReady || voiceCaps.ttsSupported)) {
+        playAssistantAudio(finalMsg);
       }
     } catch (err) {
-      setError(err?.message || 'Unable to reach AI service. Please try again.');
+      updateThreadMessages(targetThreadId, (prevMsgs) =>
+        prevMsgs.filter((m) => !(m.id === streamMsgId && !m.text))
+      );
+      setError(err?.message || 'Unable to reach Lakshmi AI service. Check Ollama or server/.env keys.');
     } finally {
       setLoading(false);
     }
@@ -236,12 +337,9 @@ export default function AiChatPage({ language, onModeDetected }) {
   handleSendRef.current = handleSend;
 
   function handleNewChat() {
-    stopSpeaking();
-    setSpeakingMessageId(null);
+    stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
-
-    // Reuse an existing empty chat if already on one
     const existingEmpty = threads.find((t) => t.messages.length === 0);
     if (existingEmpty) {
       setActiveThreadId(existingEmpty.id);
@@ -250,28 +348,20 @@ export default function AiChatPage({ language, onModeDetected }) {
       setThreads((prev) => [fresh, ...prev]);
       setActiveThreadId(fresh.id);
     }
-
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setSidebarOpen(false);
-    }
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
   }
 
   function handleSelectThread(threadId) {
-    stopSpeaking();
-    setSpeakingMessageId(null);
+    stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
     setActiveThreadId(threadId);
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      setSidebarOpen(false);
-    }
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
   }
 
   function handleDeleteThread(e, threadId) {
     e.stopPropagation();
-    stopSpeaking();
-    setSpeakingMessageId(null);
-
+    stopAnyAudioPlayback();
     setThreads((prev) => {
       const remaining = prev.filter((t) => t.id !== threadId);
       if (remaining.length === 0) {
@@ -279,25 +369,21 @@ export default function AiChatPage({ language, onModeDetected }) {
         setActiveThreadId(fresh.id);
         return [fresh];
       }
-      if (activeThreadId === threadId) {
-        setActiveThreadId(remaining[0].id);
-      }
+      if (activeThreadId === threadId) setActiveThreadId(remaining[0].id);
       return remaining;
     });
   }
 
   function handleClearCurrent() {
     if (!activeThread) return;
-    stopSpeaking();
-    setSpeakingMessageId(null);
+    stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
     updateThreadMessages(activeThread.id, () => []);
   }
 
   function handleClearAllChats() {
-    stopSpeaking();
-    setSpeakingMessageId(null);
+    stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
     const fresh = createChatThread(language);
@@ -309,32 +395,46 @@ export default function AiChatPage({ language, onModeDetected }) {
     setVoiceNotice('');
     setVoiceInterim('');
     if (voiceListening) {
-      recognitionRef.current?.stop?.();
-      setVoiceListening(false);
-      setVoiceStage('');
+      recorderRef.current?.stop?.();
+      if (!sarvamSttReady) {
+        setVoiceListening(false);
+        setVoiceStage('');
+      }
       return;
     }
 
-    if (!voiceCaps.recognitionSupported) {
-      setVoiceNotice(
-        'Voice mic is not supported in this browser. Open http://localhost:5173/ai/chat in Google Chrome or Microsoft Edge, or type your question below.'
-      );
-      return;
-    }
-
-    stopSpeaking();
-    setSpeakingMessageId(null);
+    stopAnyAudioPlayback();
     setVoiceListening(true);
-    setVoiceStage('requesting');
 
-    recognitionRef.current = startVoiceRecognition({
+    if (sarvamSttReady) {
+      recorderRef.current = startSarvamAudioRecording({
+        languageCode: language,
+        mode: 'transcribe',
+        onStatusChange: (stage) => setVoiceStage(stage),
+        onTranscript: (sttResult) => {
+          setVoiceListening(false);
+          setVoiceStage('');
+          if (autoSendVoice) {
+            handleSendRef.current?.(sttResult.transcript, { fromVoice: true });
+          } else {
+            setInput((prev) =>
+              prev ? `${prev} ${sttResult.transcript}` : sttResult.transcript
+            );
+          }
+        },
+        onError: (msg) => {
+          setVoiceNotice(msg);
+          setVoiceListening(false);
+          setVoiceStage('');
+        },
+      });
+      return;
+    }
+
+    recorderRef.current = startBrowserSpeechRecognition({
       languageCode: language,
-      onStatusChange: (stage) => {
-        setVoiceStage(stage);
-      },
-      onInterimResult: (partial) => {
-        setVoiceInterim(partial);
-      },
+      onStatusChange: (stage) => setVoiceStage(stage),
+      onInterimResult: (partial) => setVoiceInterim(partial),
       onResult: (transcript) => {
         setVoiceInterim('');
         setVoiceStage('');
@@ -360,45 +460,20 @@ export default function AiChatPage({ language, onModeDetected }) {
   }
 
   function handleToggleSpeak(msg) {
-    setVoiceNotice('');
     if (speakingMessageId === msg.id) {
-      stopSpeaking();
-      setSpeakingMessageId(null);
+      stopAnyAudioPlayback();
       return;
     }
-
-    const fullText = [
-      msg.text,
-      msg.tomorrowActions?.length
-        ? `${copy.tomorrowTitle}: ${msg.tomorrowActions.join('. ')}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join('. ');
-
-    const started = speakText({
-      text: fullText,
-      languageCode: language,
-      onEnd: () => setSpeakingMessageId(null),
-      onError: (errMsg) => {
-        setSpeakingMessageId(null);
-        setVoiceNotice(errMsg);
-      },
-    });
-
-    if (started) {
-      setSpeakingMessageId(msg.id);
-    }
+    playAssistantAudio(msg);
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col rounded-2xl border border-[#315C49]/20 bg-[#F4FAF6] shadow-xs">
-      {/* Sidebar Header */}
+    <div className="flex h-full flex-col rounded-2xl border border-[#315C49]/15 bg-[#F4FAF6] shadow-sm">
       <div className="flex items-center justify-between border-b border-[#315C49]/15 px-3.5 py-3">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-[#315C49]" />
           <h2 className="text-sm font-semibold text-[#1E3529]">Past Chats</h2>
-          <span className="rounded-full bg-[#E8F3EC] px-2 py-0.5 text-[11px] font-semibold text-[#315C49]">
+          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#315C49] border border-[#315C49]/15">
             {savedThreadsCount}
           </span>
         </div>
@@ -413,15 +488,14 @@ export default function AiChatPage({ language, onModeDetected }) {
         </button>
       </div>
 
-      {/* New Chat + Search */}
       <div className="space-y-2.5 p-3">
         <button
           type="button"
           onClick={handleNewChat}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#315C49] px-3 py-2 text-sm font-medium text-white shadow-xs transition hover:bg-[#254738]"
+          className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#315C49] px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#254738]"
         >
           <MessageSquarePlus className="h-4 w-4" />
-          <span>New Chat</span>
+          <span>Start New Chat</span>
         </button>
 
         <div className="relative">
@@ -430,13 +504,12 @@ export default function AiChatPage({ language, onModeDetected }) {
             type="text"
             value={threadSearch}
             onChange={(e) => setThreadSearch(e.target.value)}
-            placeholder="Search past chats..."
-            className="w-full rounded-lg border border-[#315C49]/25 bg-white py-1.5 pr-3 pl-8 text-xs text-[#1E3529] placeholder:text-[#1E3529]/50 focus:border-[#315C49] focus:outline-none"
+            placeholder="Search conversations..."
+            className="w-full rounded-xl border border-[#315C49]/20 bg-white py-1.5 pr-3 pl-8 text-xs text-[#1E3529] placeholder:text-[#1E3529]/50 focus:border-[#315C49] focus:outline-none"
           />
         </div>
       </div>
 
-      {/* Past Chats List */}
       <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
         {sortedPastThreads.length === 0 ? (
           <p className="rounded-xl bg-white p-3 text-center text-xs text-[#1E3529]/65">
@@ -459,20 +532,20 @@ export default function AiChatPage({ language, onModeDetected }) {
                 }}
                 className={`group flex cursor-pointer items-start justify-between gap-2 rounded-xl border px-3 py-2.5 transition ${
                   isActive
-                    ? 'border-[#315C49] bg-[#E8F3EC] shadow-xs'
-                    : 'border-[#315C49]/15 bg-white hover:border-[#315C49]/40 hover:bg-[#E8F3EC]/50'
+                    ? 'border-[#315C49] bg-white shadow-xs ring-1 ring-[#315C49]/20'
+                    : 'border-transparent bg-white/75 hover:border-[#315C49]/30 hover:bg-white'
                 }`}
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[#1E3529]">
                     {thread.title || 'New conversation'}
                   </p>
-                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1E3529]/65">
+                  <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1E3529]/60">
                     <span>{formatShortTime(thread.updatedAt)}</span>
                     <span>•</span>
                     <span>{thread.messages.length} msgs</span>
                     <span>•</span>
-                    <span className="uppercase">{thread.language || 'en'}</span>
+                    <span className="uppercase">{thread.language || 'ta'}</span>
                   </div>
                 </div>
 
@@ -481,7 +554,7 @@ export default function AiChatPage({ language, onModeDetected }) {
                   onClick={(e) => handleDeleteThread(e, thread.id)}
                   title="Delete conversation"
                   aria-label="Delete conversation"
-                  className="shrink-0 rounded-md p-1 text-[#1E3529]/45 opacity-80 transition hover:bg-white hover:text-red-700 group-hover:opacity-100"
+                  className="shrink-0 rounded-md p-1 text-[#1E3529]/45 opacity-80 transition hover:bg-[#F4FAF6] hover:text-red-700 group-hover:opacity-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -491,13 +564,12 @@ export default function AiChatPage({ language, onModeDetected }) {
         )}
       </div>
 
-      {/* Footer: Clear All + Voice Status */}
-      <div className="space-y-2.5 border-t border-[#315C49]/15 p-3">
+      <div className="space-y-2 border-t border-[#315C49]/15 p-3">
         {savedThreadsCount > 0 && (
           <button
             type="button"
             onClick={handleClearAllChats}
-            className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
+            className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#315C49]/20 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
           >
             <Trash2 className="h-3.5 w-3.5" />
             <span>Clear all past chats</span>
@@ -505,22 +577,12 @@ export default function AiChatPage({ language, onModeDetected }) {
         )}
 
         <div className="rounded-xl border border-[#315C49]/15 bg-white p-2.5 text-[11px] text-[#1E3529]/80">
-          <p className="font-semibold text-[#315C49]">Voice ({voiceCaps.locale})</p>
+          <p className="font-semibold text-[#315C49]">Tamil Voice Status</p>
           <p className="mt-0.5">
-            Mic:{' '}
-            <span className="font-medium text-[#1E3529]">
-              {voiceCaps.recognitionSupported ? 'Ready' : 'Browser unsupported'}
-            </span>{' '}
-            • Audio:{' '}
-            <span className="font-medium text-[#1E3529]">
-              {!voiceCaps.ttsSupported
-                ? 'Unsupported'
-                : voiceCaps.ttsLanguageSupported
-                ? 'Ready'
-                : voiceCaps.voicesLoaded
-                ? 'No device voice'
-                : 'Checking'}
-            </span>
+            STT: <span className="font-medium">{sarvamSttReady ? 'Sarvam Saaras v4' : 'Browser fallback'}</span>
+          </p>
+          <p className="mt-0.5">
+            TTS: <span className="font-medium">{sarvamTtsReady ? 'Sarvam Bulbul v4' : 'Browser fallback'}</span>
           </p>
         </div>
       </div>
@@ -528,8 +590,7 @@ export default function AiChatPage({ language, onModeDetected }) {
   );
 
   return (
-    <div className="relative flex gap-5">
-      {/* Mobile Slide-Over Backdrop */}
+    <div className="relative flex gap-4">
       {sidebarOpen && (
         <div
           onClick={() => setSidebarOpen(false)}
@@ -537,28 +598,27 @@ export default function AiChatPage({ language, onModeDetected }) {
         />
       )}
 
-      {/* Slide-out Side Bar (Past Chats) */}
       <aside
         aria-label="Past chats sidebar"
-        className={`fixed inset-y-0 left-0 z-40 w-76 p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:p-0 lg:transition-all ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:p-0 lg:transition-all ${
           sidebarOpen
-            ? 'translate-x-0 lg:w-76 lg:shrink-0 lg:opacity-100'
+            ? 'translate-x-0 lg:w-64 lg:shrink-0 lg:opacity-100'
             : '-translate-x-full lg:hidden'
         }`}
       >
         <div className="h-full lg:h-[640px]">{sidebarContent}</div>
       </aside>
 
-      {/* Main Chat Panel */}
-      <section className="flex min-h-[600px] min-w-0 flex-1 flex-col rounded-2xl border border-[#315C49]/20 bg-white shadow-xs lg:h-[640px]">
-        {/* Chat Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border-b border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 sm:px-5">
-          <div className="flex items-center gap-2.5 min-w-0">
+      {/* Main Chat Card */}
+      <section className="flex min-h-[580px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[#315C49]/15 bg-white shadow-sm lg:h-[640px]">
+        {/* Chat Card Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 sm:px-5">
+          <div className="flex min-w-0 items-center gap-2.5">
             {!sidebarOpen && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#315C49]/30 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/25 bg-white px-3 py-1.5 text-xs font-semibold text-[#315C49] shadow-2xs transition hover:bg-[#E8F3EC]"
               >
                 <PanelLeftOpen className="h-4 w-4" />
                 <span>Past Chats ({savedThreadsCount})</span>
@@ -566,12 +626,10 @@ export default function AiChatPage({ language, onModeDetected }) {
             )}
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-[#1E3529] sm:text-base">
-                {activeThread?.messages?.length > 0
-                  ? activeThread.title
-                  : 'AI Co-Founder Assistant'}
+                {activeThread?.messages?.length > 0 ? activeThread.title : 'Ask Lakshmi'}
               </h2>
-              <p className="text-xs text-[#1E3529]/70">
-                Type or tap the mic to ask questions. Past chats stay saved in the side bar.
+              <p className="truncate text-xs text-[#1E3529]/65">
+                Tamil, Tanglish, or English · Saved locally in Past Chats
               </p>
             </div>
           </div>
@@ -580,7 +638,7 @@ export default function AiChatPage({ language, onModeDetected }) {
             <button
               type="button"
               onClick={handleNewChat}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#315C49]/30 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/25 bg-white px-3 py-1.5 text-xs font-semibold text-[#315C49] transition hover:bg-[#E8F3EC]"
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">New Chat</span>
@@ -589,7 +647,7 @@ export default function AiChatPage({ language, onModeDetected }) {
               <button
                 type="button"
                 onClick={handleClearCurrent}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/20 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">{copy.clearChat}</span>
@@ -598,38 +656,44 @@ export default function AiChatPage({ language, onModeDetected }) {
           </div>
         </div>
 
-        {/* Messages */}
-        <div className="flex-1 space-y-4 overflow-y-auto bg-white p-4 sm:p-5">
+        {/* Scrollable Message Thread */}
+        <div className="flex-1 space-y-5 overflow-y-auto bg-white px-4 py-5 sm:px-6">
           {messages.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center py-6 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E8F3EC] text-[#315C49]">
-                <Sparkles className="h-6 w-6" />
+            <div className="flex h-full flex-col items-center justify-center py-4 text-center">
+              <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E8F3EC] text-[#315C49] shadow-xs">
+                <Sparkles className="h-7 w-7" />
               </div>
-              <h3 className="text-base font-semibold text-[#1E3529]">
-                Ask anything about starting or growing your business
+              <h3 className="text-lg font-semibold text-[#1E3529]">
+                Vanakkam! Ask Lakshmi about your business
               </h3>
-              <p className="mt-1 max-w-md text-sm text-[#1E3529]/70">
-                Use your microphone, type below, or pick a suggested question to begin.
+              <p className="mt-1 max-w-lg text-sm text-[#1E3529]/70">
+                Speak in Tamil or English, or pick a common starter question below to get practical steps and Tamil Nadu government scheme guidance.
               </p>
 
               <button
                 type="button"
                 onClick={handleToggleMic}
-                className={`mt-4 inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium shadow-xs transition ${
+                className={`mt-5 inline-flex cursor-pointer items-center gap-2.5 rounded-full px-6 py-3 text-sm font-semibold shadow-sm transition ${
                   voiceListening
                     ? 'bg-red-600 text-white hover:bg-red-700'
                     : 'bg-[#315C49] text-white hover:bg-[#254738]'
                 }`}
               >
-                {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                <span>{voiceListening ? 'Listening... Tap to stop' : 'Ask a question with Mic'}</span>
+                {voiceListening ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <span>
+                  {voiceListening
+                    ? voiceStage === 'transcribing'
+                      ? 'Transcribing Tamil speech...'
+                      : `Listening (${recordingSeconds}s)... Tap to Stop & Send`
+                    : copy.voiceStart}
+                </span>
               </button>
 
-              <div className="mt-6 w-full max-w-2xl">
-                <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-[#315C49]">
+              <div className="mt-7 w-full max-w-2xl text-left">
+                <p className="mb-2.5 text-center text-xs font-semibold uppercase tracking-wider text-[#315C49]">
                   {copy.suggestedTitle}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   {SUGGESTED_QUESTIONS.map((q) => {
                     const localized = q[language] || q.en;
                     return (
@@ -638,11 +702,11 @@ export default function AiChatPage({ language, onModeDetected }) {
                         type="button"
                         disabled={loading}
                         onClick={() => handleSend(localized)}
-                        className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] px-3.5 py-2.5 text-left text-xs text-[#1E3529] transition hover:border-[#315C49] hover:bg-[#E8F3EC] disabled:opacity-50 sm:text-sm"
+                        className="cursor-pointer rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 text-left text-xs text-[#1E3529] transition hover:border-[#315C49]/45 hover:bg-[#E8F3EC] disabled:opacity-50 sm:text-sm"
                       >
-                        <div className="font-medium">{localized}</div>
+                        <div className="font-medium text-[#1E3529]">{localized}</div>
                         {language !== 'en' && (
-                          <div className="mt-0.5 text-[11px] text-[#1E3529]/65">{q.en}</div>
+                          <div className="mt-0.5 text-[11px] text-[#1E3529]/60">{q.en}</div>
                         )}
                       </button>
                     );
@@ -654,75 +718,137 @@ export default function AiChatPage({ language, onModeDetected }) {
             messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                className={`flex items-start gap-2.5 ${
+                  msg.role === 'user' ? 'justify-end' : 'justify-start'
+                }`}
               >
+                {msg.role === 'assistant' && (
+                  <div className="mt-0.5 hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#315C49] text-white sm:flex">
+                    <Bot className="h-4 w-4" />
+                  </div>
+                )}
+
                 <div
-                  className={`max-w-[92%] rounded-2xl px-4 py-3 sm:max-w-[85%] ${
+                  className={`max-w-[92%] rounded-2xl px-4 py-3.5 sm:max-w-[82%] ${
                     msg.role === 'user'
-                      ? 'bg-[#315C49] text-white'
-                      : 'border border-[#315C49]/20 bg-[#F4FAF6] text-[#1E3529]'
+                      ? 'rounded-tr-sm bg-[#315C49] text-white shadow-xs'
+                      : 'rounded-tl-sm border border-[#315C49]/15 bg-[#F4FAF6] text-[#1E3529]'
                   }`}
                 >
                   {msg.role === 'user' ? (
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                    <div>
+                      <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
+                      {msg.viaVoice && (
+                        <span className="mt-1 inline-block text-[10px] text-white/75">
+                          Sent via voice
+                        </span>
+                      )}
+                    </div>
                   ) : (
                     <div>
-                      <div className="mb-2 flex items-center justify-between gap-3">
-                        <span className="text-xs font-semibold text-[#315C49]">
-                          AI Co-Founder {msg.isDemo ? '• Demo Sample' : ''}
-                        </span>
-                        {voiceCaps.ttsSupported && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleSpeak(msg)}
-                            disabled={voiceCaps.voicesLoaded && !voiceCaps.ttsLanguageSupported}
-                            title={
-                              voiceCaps.voicesLoaded && !voiceCaps.ttsLanguageSupported
-                                ? `No ${language.toUpperCase()} voice installed on device`
-                                : copy.listen
-                            }
-                            className="inline-flex items-center gap-1 rounded-md border border-[#315C49]/30 bg-white px-2 py-1 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC] disabled:cursor-not-allowed disabled:opacity-45"
-                          >
-                            {speakingMessageId === msg.id ? (
-                              <>
-                                <VolumeX className="h-3.5 w-3.5" />
-                                <span>{copy.stopListeningTts}</span>
-                              </>
-                            ) : (
-                              <>
-                                <Volume2 className="h-3.5 w-3.5" />
-                                <span>{copy.listen}</span>
-                              </>
-                            )}
-                          </button>
-                        )}
+                      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-bold text-[#315C49]">Lakshmi</span>
+                          {msg.providerUsed && (
+                            <span className="rounded-full border border-[#315C49]/20 bg-white px-2.5 py-0.5 text-[10px] font-medium text-[#315C49]">
+                              {msg.isPreview
+                                ? 'Offline Preview (Verified RAG + Sample)'
+                                : `${msg.providerUsed.toUpperCase()}${msg.fallbackUsed ? ' (Fallback)' : ''}`}
+                            </span>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleSpeak(msg)}
+                          disabled={ttsLoadingId === msg.id}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC] disabled:opacity-50"
+                        >
+                          {ttsLoadingId === msg.id ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <span>Preparing audio...</span>
+                            </>
+                          ) : speakingMessageId === msg.id ? (
+                            <>
+                              <VolumeX className="h-3.5 w-3.5" />
+                              <span>{copy.stopListeningTts}</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="h-3.5 w-3.5" />
+                              <span>{copy.listen}</span>
+                            </>
+                          )}
+                        </button>
                       </div>
 
-                      <FormattedText text={msg.text} />
+                      {audioUrlsByMsg[msg.id] && (
+                        <audio
+                          controls
+                          src={audioUrlsByMsg[msg.id]}
+                          className="mb-3 h-8 w-full"
+                        />
+                      )}
 
-                      {msg.sources?.length > 0 && (
-                        <div className="mt-3 border-t border-[#315C49]/15 pt-2.5">
-                          <p className="text-xs font-semibold text-[#315C49]">Sources & Dates</p>
-                          <ul className="mt-1 space-y-1">
-                            {msg.sources.map((src, idx) => (
-                              <li key={idx} className="text-xs text-[#1E3529]/85">
-                                <a
-                                  href={src.url}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 font-medium text-[#315C49] underline"
-                                >
-                                  {src.label}
-                                  <ExternalLink className="h-3 w-3" />
-                                </a>
-                                {src.date ? ` (${src.date})` : ''}
-                              </li>
-                            ))}
-                          </ul>
+                      {msg.text ? (
+                        <FormattedText text={msg.text} />
+                      ) : (
+                        <div className="inline-flex items-center gap-2 text-sm text-[#315C49]">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>{copy.thinking}</span>
                         </div>
                       )}
 
-                      <TomorrowActionPlan actions={msg.tomorrowActions} language={language} />
+                      {msg.verificationNote && (
+                        <p className="mt-3 rounded-xl border border-[#315C49]/15 bg-white px-3 py-2 text-xs text-[#1E3529]/80">
+                          <strong className="text-[#315C49]">
+                            {(msg.detectedLanguage || language) === 'ta'
+                              ? 'குறிப்பு: '
+                              : (msg.detectedLanguage || language) === 'te'
+                              ? 'గమనిక: '
+                              : (msg.detectedLanguage || language) === 'kn'
+                              ? 'ಸೂಚನೆ: '
+                              : 'Note: '}
+                          </strong>
+                          {msg.verificationNote}
+                        </p>
+                      )}
+
+                      {msg.sources?.length > 0 && (
+                        <div className="mt-3 border-t border-[#315C49]/15 pt-2.5">
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#315C49]">
+                            {(msg.detectedLanguage || language) === 'ta'
+                              ? 'பயன்படுத்தப்பட்ட அரசு திட்டத் தகவல்கள்'
+                              : (msg.detectedLanguage || language) === 'te'
+                              ? 'ఉపయోగించిన ప్రభుత్వ పథక వివరాలు'
+                              : (msg.detectedLanguage || language) === 'kn'
+                              ? 'ಬಳಸಿದ ಸರ್ಕಾರಿ ಯೋಜನೆ ವಿವರಗಳು'
+                              : 'Referenced Schemes'}{' '}
+                            ({msg.retrievalMethod || 'RAG'})
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.sources.map((src, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#315C49]/20 bg-white px-2.5 py-1 text-xs font-medium text-[#315C49]"
+                              >
+                                <span>{src.label}</span>
+                                {src.date && (
+                                  <span className="text-[10px] text-[#1E3529]/55">
+                                    ({src.date})
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <TomorrowActionPlan
+                        actions={msg.tomorrowActions}
+                        language={msg.detectedLanguage || language}
+                      />
                     </div>
                   )}
                 </div>
@@ -730,9 +856,12 @@ export default function AiChatPage({ language, onModeDetected }) {
             ))
           )}
 
-          {loading && (
-            <div className="flex justify-start">
-              <div className="inline-flex items-center gap-2 rounded-2xl border border-[#315C49]/20 bg-[#F4FAF6] px-4 py-3 text-sm text-[#315C49]">
+          {loading && !messages.some((m) => m.isStreaming) && (
+            <div className="flex items-start gap-2.5">
+              <div className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#315C49] text-white sm:flex">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-sm border border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 text-sm text-[#315C49]">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 <span>{copy.thinking}</span>
               </div>
@@ -742,37 +871,32 @@ export default function AiChatPage({ language, onModeDetected }) {
           <div ref={bottomRef} />
         </div>
 
-        {/* Live Listening Indicator */}
-        {voiceListening && (
-          <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl border border-[#315C49]/35 bg-[#E8F3EC] px-3.5 py-2.5 text-xs text-[#1E3529] sm:mx-5">
+        {/* Live Recording Status */}
+        {(voiceListening || voiceStage === 'transcribing') && (
+          <div className="mx-4 mb-2 flex items-center justify-between gap-3 rounded-xl border border-[#315C49]/30 bg-[#E8F3EC] px-3.5 py-2.5 text-xs text-[#1E3529] sm:mx-5">
             <div className="flex items-center gap-2">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#315C49]" />
               <span className="font-semibold text-[#315C49]">
-                {voiceStage === 'requesting'
-                  ? 'Checking mic permission...'
-                  : voiceStage === 'hearing'
-                  ? `Hearing your voice (${voiceCaps.locale})...`
-                  : `Mic is ON (${voiceCaps.locale})...`}
-              </span>
-              <span className="text-[#1E3529]/85">
-                {voiceInterim
-                  ? `"${voiceInterim}"`
+                {voiceStage === 'transcribing'
+                  ? 'Transcribing Tamil speech with Sarvam Saaras v4...'
                   : voiceStage === 'requesting'
-                  ? 'Allow microphone access if prompted'
-                  : 'Speak your question clearly now'}
+                  ? 'Allow microphone access...'
+                  : `Recording (${recordingSeconds}s) — Speak Tamil, Tanglish, or English`}
               </span>
+              {voiceInterim && <span className="text-[#1E3529]/85">"{voiceInterim}"</span>}
             </div>
-            <button
-              type="button"
-              onClick={handleToggleMic}
-              className="rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-xs font-medium text-[#315C49] hover:bg-[#F4FAF6]"
-            >
-              Stop
-            </button>
+            {voiceStage !== 'transcribing' && (
+              <button
+                type="button"
+                onClick={handleToggleMic}
+                className="cursor-pointer rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-xs font-semibold text-[#315C49] hover:bg-[#F4FAF6]"
+              >
+                Stop & Send
+              </button>
+            )}
           </div>
         )}
 
-        {/* Notices & Error */}
         {(error || voiceNotice) && (
           <div className="mx-4 mb-2 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 sm:mx-5">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -780,7 +904,7 @@ export default function AiChatPage({ language, onModeDetected }) {
           </div>
         )}
 
-        {/* Quick Suggested Chips when already chatting */}
+        {/* Quick Prompts Strip while chatting */}
         {messages.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto border-t border-[#315C49]/10 bg-white px-3 py-2 sm:px-4">
             {SUGGESTED_QUESTIONS.map((q) => {
@@ -791,7 +915,7 @@ export default function AiChatPage({ language, onModeDetected }) {
                   type="button"
                   disabled={loading}
                   onClick={() => handleSend(localized)}
-                  className="shrink-0 rounded-full border border-[#315C49]/25 bg-[#F4FAF6] px-3 py-1 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC] disabled:opacity-50"
+                  className="shrink-0 cursor-pointer rounded-full border border-[#315C49]/20 bg-[#F4FAF6] px-3 py-1 text-xs font-medium text-[#315C49] transition hover:border-[#315C49]/40 hover:bg-[#E8F3EC] disabled:opacity-50"
                 >
                   {localized}
                 </button>
@@ -800,15 +924,15 @@ export default function AiChatPage({ language, onModeDetected }) {
           </div>
         )}
 
-        {/* Composer */}
+        {/* Clean Composer Dock */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSend();
           }}
-          className="rounded-b-2xl border-t border-[#315C49]/15 bg-[#F4FAF6]/75 p-3 sm:p-4"
+          className="border-t border-[#315C49]/15 bg-[#F4FAF6] p-3 sm:p-4"
         >
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="flex flex-col gap-2 rounded-2xl border border-[#315C49]/20 bg-white p-2 shadow-2xs sm:flex-row sm:items-end">
             <textarea
               rows={2}
               value={input}
@@ -820,19 +944,19 @@ export default function AiChatPage({ language, onModeDetected }) {
                 }
               }}
               placeholder={copy.inputPlaceholder}
-              className="flex-1 resize-none rounded-xl border border-[#315C49]/30 bg-white px-3.5 py-2.5 text-sm text-[#1E3529] placeholder:text-[#1E3529]/50 focus:border-[#315C49] focus:outline-none"
+              className="flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-[#1E3529] placeholder:text-[#1E3529]/50 focus:outline-none"
             />
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 px-1 pb-0.5 sm:px-0 sm:pb-0">
               <button
                 type="button"
                 onClick={handleToggleMic}
-                disabled={loading}
+                disabled={loading || voiceStage === 'transcribing'}
                 title={voiceListening ? copy.voiceStop : copy.voiceStart}
-                className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition ${
+                className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition ${
                   voiceListening
                     ? 'border-red-500 bg-red-50 text-red-700'
-                    : 'border-[#315C49]/35 bg-white text-[#315C49] hover:bg-[#E8F3EC]'
+                    : 'border-[#315C49]/25 bg-[#F4FAF6] text-[#315C49] hover:bg-[#E8F3EC]'
                 } disabled:cursor-not-allowed disabled:opacity-45`}
               >
                 {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -842,7 +966,7 @@ export default function AiChatPage({ language, onModeDetected }) {
               <button
                 type="submit"
                 disabled={!input.trim() || loading}
-                className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-[#315C49] px-4 text-sm font-medium text-white transition hover:bg-[#254738] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#315C49] px-5 text-sm font-semibold text-white transition hover:bg-[#254738] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
               >
                 <Send className="h-4 w-4" />
                 <span>{copy.send}</span>
@@ -850,7 +974,7 @@ export default function AiChatPage({ language, onModeDetected }) {
             </div>
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#1E3529]/70">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#1E3529]/70">
             <div className="flex flex-wrap items-center gap-4">
               <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
                 <input
@@ -871,7 +995,7 @@ export default function AiChatPage({ language, onModeDetected }) {
                 <span>Speak reply aloud</span>
               </label>
             </div>
-            <span className="hidden sm:inline">Press Enter to send</span>
+            <span className="hidden sm:inline">Enter to send · Shift+Enter for new line</span>
           </div>
         </form>
       </section>
