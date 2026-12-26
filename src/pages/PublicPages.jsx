@@ -319,49 +319,6 @@ export function FeaturesPage() {
             );
           })}
         </div>
-
-        <div className="register-form-surface overflow-x-auto rounded-2xl backdrop-blur-md">
-          <table className="w-full min-w-[600px] text-left text-sm">
-            <thead>
-              <tr className="border-b" style={{ backgroundColor: 'var(--surface-subtle)' }}>
-                <th className="px-5 py-3.5 font-semibold" style={{ color: 'var(--text)' }}>
-                  Capability
-                </th>
-                <th className="px-5 py-3.5 font-semibold" style={{ color: 'var(--text)' }}>
-                  Founder
-                </th>
-                <th className="px-5 py-3.5 font-semibold" style={{ color: 'var(--text)' }}>
-                  Mentor
-                </th>
-                <th className="px-5 py-3.5 font-semibold" style={{ color: 'var(--text)' }}>
-                  Distributor
-                </th>
-                <th className="px-5 py-3.5 font-semibold" style={{ color: 'var(--text)' }}>
-                  Admin
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {[
-                ['Role-specific profile fields', 'Yes', 'Yes', 'Yes', 'Yes'],
-                ['Admin verification workflow', 'Active on signup', 'Reviewed', 'Reviewed', 'Manages'],
-                ['Theme, font size & language settings', 'Yes', 'Yes', 'Yes', 'Yes'],
-                ['Dedicated workspace route', '/founder/*', '/mentor/*', '/distributor/*', '/admin'],
-              ].map(([label, ...cols]) => (
-                <tr key={label}>
-                  <td className="px-5 py-3.5 font-medium" style={{ color: 'var(--text)' }}>
-                    {label}
-                  </td>
-                  {cols.map((val, i) => (
-                    <td key={i} className="px-5 py-3.5" style={{ color: 'var(--text-muted)' }}>
-                      {val}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
       </div>
     </PageBackdrop>
   );
