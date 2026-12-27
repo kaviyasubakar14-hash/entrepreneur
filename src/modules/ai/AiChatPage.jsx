@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   Bot,
@@ -28,7 +29,7 @@ import {
   loadChatThreads,
   saveActiveThreadId,
   saveChatThreads,
-  sendChatMessageStream,
+  sendChatMessage,
   speakWithBrowserFallback,
   startBrowserSpeechRecognition,
   startSarvamAudioRecording,
@@ -51,7 +52,20 @@ function formatShortTime(isoString) {
 }
 
 export default function AiChatPage({ language, backendStatus, onProviderUsed }) {
+  const { t } = useTranslation();
   const copy = UI_COPY[language] || UI_COPY.en;
+
+  const localizedQuestions = useMemo(
+    () => [
+      { id: 'snacks', text: t('ai.questions.snacks') },
+      { id: 'start', text: t('ai.questions.start') },
+      { id: 'practical', text: t('ai.questions.practical') },
+      { id: 'investment', text: t('ai.questions.investment') },
+      { id: 'sales', text: t('ai.questions.sales') },
+      { id: 'schemes', text: t('ai.questions.schemes') },
+    ],
+    [t]
+  );
 
   const [threads, setThreads] = useState(() => {
     const loaded = loadChatThreads(language);
@@ -212,12 +226,12 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
         audio.onended = () => setSpeakingMessageId(null);
         audio.onerror = () => {
           setSpeakingMessageId(null);
-          setVoiceNotice('Could not play generated Tamil audio.');
+          setVoiceNotice(t('ai.audioPlayError'));
         };
         await audio.play();
       } catch (err) {
         setSpeakingMessageId(null);
-        setVoiceNotice(err?.message || 'Sarvam Bulbul TTS failed.');
+        setVoiceNotice(err?.message || t('ai.ttsError'));
       } finally {
         setTtsLoadingId(null);
       }
@@ -280,40 +294,42 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
     setLoading(true);
 
     try {
-      const response = await sendChatMessageStream({
+      const response = await sendChatMessage({
         message: text,
         language,
         history: nextHistory,
-        onToken: (delta) => {
-          updateThreadMessages(targetThreadId, (prevMsgs) =>
-            prevMsgs.map((m) =>
-              m.id === streamMsgId ? { ...m, text: `${m.text}${delta}` } : m
-            )
-          );
-        },
       });
+
+      const answerText =
+        response?.answer ||
+        response?.data?.answer ||
+        t('ai.emptyReplyError');
+
+      const providerUsed = response?.provider || response?.providerUsed || 'gemini';
+      const modelUsed = response?.provider || response?.modelUsed || 'gemini-3.5-flash-lite';
 
       onProviderUsed?.({
-        providerUsed: response.providerUsed,
-        modelUsed: response.modelUsed,
-        fallbackUsed: response.fallbackUsed,
+        providerUsed,
+        modelUsed,
+        fallbackUsed: Boolean(response?.fallbackUsed),
       });
 
-      const aiData = response.data || {};
       const finalMsg = {
         id: streamMsgId,
         role: 'assistant',
-        text: aiData.answer || 'I could not generate a response right now.',
-        sources: Array.isArray(aiData.sources) ? aiData.sources : [],
-        tomorrowActions: Array.isArray(aiData.tomorrowActions) ? aiData.tomorrowActions : [],
-        verificationNote: aiData.verificationNote || '',
-        isPreview: Boolean(response.isPreview),
+        text: answerText,
+        sources: Array.isArray(response?.data?.sources) ? response.data.sources : [],
+        tomorrowActions: Array.isArray(response?.data?.tomorrowActions)
+          ? response.data.tomorrowActions
+          : [],
+        verificationNote: response?.data?.verificationNote || '',
+        isPreview: Boolean(response?.isPreview),
         isStreaming: false,
-        detectedLanguage: response.detectedLanguage || language,
-        providerUsed: response.providerUsed,
-        modelUsed: response.modelUsed,
-        fallbackUsed: response.fallbackUsed,
-        retrievalMethod: response.retrievalMethod,
+        detectedLanguage: response?.language || response?.detectedLanguage || language,
+        providerUsed,
+        modelUsed,
+        fallbackUsed: Boolean(response?.fallbackUsed),
+        retrievalMethod: response?.retrievalMethod,
         timestamp: new Date().toISOString(),
       };
 
@@ -328,7 +344,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
       updateThreadMessages(targetThreadId, (prevMsgs) =>
         prevMsgs.filter((m) => !(m.id === streamMsgId && !m.text))
       );
-      setError(err?.message || 'Unable to reach Lakshmi AI service. Check Ollama or server/.env keys.');
+      setError(err?.message || t('ai.serviceError'));
     } finally {
       setLoading(false);
     }
@@ -472,7 +488,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
       <div className="flex items-center justify-between border-b border-[#315C49]/15 px-3.5 py-3">
         <div className="flex items-center gap-2">
           <History className="h-4 w-4 text-[#315C49]" />
-          <h2 className="text-sm font-semibold text-[#1E3529]">Past Chats</h2>
+          <h2 className="text-sm font-semibold text-[#1E3529]">{t('ai.pastChats')}</h2>
           <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#315C49] border border-[#315C49]/15">
             {savedThreadsCount}
           </span>
@@ -480,7 +496,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
         <button
           type="button"
           onClick={() => setSidebarOpen(false)}
-          aria-label="Close past chats sidebar"
+          aria-label={t('ai.closeSidebar')}
           className="rounded-lg p-1 text-[#315C49] hover:bg-[#E8F3EC]"
         >
           <X className="h-4 w-4 lg:hidden" />
@@ -495,7 +511,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
           className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#315C49] px-3 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#254738]"
         >
           <MessageSquarePlus className="h-4 w-4" />
-          <span>Start New Chat</span>
+          <span>{t('ai.startNewChat')}</span>
         </button>
 
         <div className="relative">
@@ -504,7 +520,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
             type="text"
             value={threadSearch}
             onChange={(e) => setThreadSearch(e.target.value)}
-            placeholder="Search conversations..."
+            placeholder={t('ai.searchPlaceholder')}
             className="w-full rounded-xl border border-[#315C49]/20 bg-white py-1.5 pr-3 pl-8 text-xs text-[#1E3529] placeholder:text-[#1E3529]/50 focus:border-[#315C49] focus:outline-none"
           />
         </div>
@@ -513,7 +529,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
       <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
         {sortedPastThreads.length === 0 ? (
           <p className="rounded-xl bg-white p-3 text-center text-xs text-[#1E3529]/65">
-            No matching past chats.
+            {t('ai.noPastChats')}
           </p>
         ) : (
           sortedPastThreads.map((thread) => {
@@ -538,22 +554,24 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-[#1E3529]">
-                    {thread.title || 'New conversation'}
+                    {thread.title && thread.title !== 'New conversation'
+                      ? thread.title
+                      : t('ai.newConversation')}
                   </p>
                   <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#1E3529]/60">
                     <span>{formatShortTime(thread.updatedAt)}</span>
                     <span>•</span>
-                    <span>{thread.messages.length} msgs</span>
+                    <span>{t('ai.msgsCount', { count: thread.messages.length })}</span>
                     <span>•</span>
-                    <span className="uppercase">{thread.language || 'ta'}</span>
+                    <span className="uppercase">{thread.language || language}</span>
                   </div>
                 </div>
 
                 <button
                   type="button"
                   onClick={(e) => handleDeleteThread(e, thread.id)}
-                  title="Delete conversation"
-                  aria-label="Delete conversation"
+                  title={t('ai.deleteConversation')}
+                  aria-label={t('ai.deleteConversation')}
                   className="shrink-0 rounded-md p-1 text-[#1E3529]/45 opacity-80 transition hover:bg-[#F4FAF6] hover:text-red-700 group-hover:opacity-100"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -572,17 +590,17 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
             className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#315C49]/20 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
           >
             <Trash2 className="h-3.5 w-3.5" />
-            <span>Clear all past chats</span>
+            <span>{t('ai.clearAllChats')}</span>
           </button>
         )}
 
         <div className="rounded-xl border border-[#315C49]/15 bg-white p-2.5 text-[11px] text-[#1E3529]/80">
-          <p className="font-semibold text-[#315C49]">Tamil Voice Status</p>
+          <p className="font-semibold text-[#315C49]">{t('ai.voiceStatusTitle')}</p>
           <p className="mt-0.5">
-            STT: <span className="font-medium">{sarvamSttReady ? 'Sarvam Saaras v4' : 'Browser fallback'}</span>
+            STT: <span className="font-medium">{sarvamSttReady ? 'Sarvam Saaras v4' : t('ai.browserFallback')}</span>
           </p>
           <p className="mt-0.5">
-            TTS: <span className="font-medium">{sarvamTtsReady ? 'Sarvam Bulbul v4' : 'Browser fallback'}</span>
+            TTS: <span className="font-medium">{sarvamTtsReady ? 'Sarvam Bulbul v4' : t('ai.browserFallback')}</span>
           </p>
         </div>
       </div>
@@ -599,7 +617,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
       )}
 
       <aside
-        aria-label="Past chats sidebar"
+        aria-label={t('ai.pastChats')}
         className={`fixed inset-y-0 left-0 z-40 w-64 p-3 transition-transform duration-200 ease-out lg:static lg:z-auto lg:p-0 lg:transition-all ${
           sidebarOpen
             ? 'translate-x-0 lg:w-64 lg:shrink-0 lg:opacity-100'
@@ -621,15 +639,15 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/25 bg-white px-3 py-1.5 text-xs font-semibold text-[#315C49] shadow-2xs transition hover:bg-[#E8F3EC]"
               >
                 <PanelLeftOpen className="h-4 w-4" />
-                <span>Past Chats ({savedThreadsCount})</span>
+                <span>{t('ai.pastChatsCount', { count: savedThreadsCount })}</span>
               </button>
             )}
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-[#1E3529] sm:text-base">
-                {activeThread?.messages?.length > 0 ? activeThread.title : 'Ask Lakshmi'}
+                {activeThread?.messages?.length > 0 ? activeThread.title : t('ai.askTitle')}
               </h2>
               <p className="truncate text-xs text-[#1E3529]/65">
-                Tamil, Tanglish, or English · Saved locally in Past Chats
+                {t('ai.chatSubtitle')}
               </p>
             </div>
           </div>
@@ -641,7 +659,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/25 bg-white px-3 py-1.5 text-xs font-semibold text-[#315C49] transition hover:bg-[#E8F3EC]"
             >
               <MessageSquarePlus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Chat</span>
+              <span className="hidden sm:inline">{t('ai.newChat')}</span>
             </button>
             {messages.length > 0 && (
               <button
@@ -650,7 +668,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#315C49]/20 bg-white px-2.5 py-1.5 text-xs font-medium text-[#315C49] transition hover:bg-[#E8F3EC]"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{copy.clearChat}</span>
+                <span className="hidden sm:inline">{t('ai.clearChat')}</span>
               </button>
             )}
           </div>
@@ -664,10 +682,10 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 <Sparkles className="h-7 w-7" />
               </div>
               <h3 className="text-lg font-semibold text-[#1E3529]">
-                Vanakkam! Ask Lakshmi about your business
+                {t('ai.welcomeTitle')}
               </h3>
               <p className="mt-1 max-w-lg text-sm text-[#1E3529]/70">
-                Speak in Tamil or English, or pick a common starter question below to get practical steps and Tamil Nadu government scheme guidance.
+                {t('ai.welcomeDesc')}
               </p>
 
               <button
@@ -683,34 +701,28 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 <span>
                   {voiceListening
                     ? voiceStage === 'transcribing'
-                      ? 'Transcribing Tamil speech...'
-                      : `Listening (${recordingSeconds}s)... Tap to Stop & Send`
-                    : copy.voiceStart}
+                      ? t('ai.transcribing')
+                      : t('ai.listeningSeconds', { seconds: recordingSeconds })
+                    : t('ai.voiceStart')}
                 </span>
               </button>
 
               <div className="mt-7 w-full max-w-2xl text-left">
                 <p className="mb-2.5 text-center text-xs font-semibold uppercase tracking-wider text-[#315C49]">
-                  {copy.suggestedTitle}
+                  {t('ai.suggestedTitle')}
                 </p>
                 <div className="grid gap-2.5 sm:grid-cols-2">
-                  {SUGGESTED_QUESTIONS.map((q) => {
-                    const localized = q[language] || q.en;
-                    return (
-                      <button
-                        key={q.id}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => handleSend(localized)}
-                        className="cursor-pointer rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 text-left text-xs text-[#1E3529] transition hover:border-[#315C49]/45 hover:bg-[#E8F3EC] disabled:opacity-50 sm:text-sm"
-                      >
-                        <div className="font-medium text-[#1E3529]">{localized}</div>
-                        {language !== 'en' && (
-                          <div className="mt-0.5 text-[11px] text-[#1E3529]/60">{q.en}</div>
-                        )}
-                      </button>
-                    );
-                  })}
+                  {localizedQuestions.map((q) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleSend(q.text)}
+                      className="cursor-pointer rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 text-left text-xs text-[#1E3529] transition hover:border-[#315C49]/45 hover:bg-[#E8F3EC] disabled:opacity-50 sm:text-sm"
+                    >
+                      <div className="font-medium text-[#1E3529]">{q.text}</div>
+                    </button>
+                  ))}
                 </div>
               </div>
             </div>
@@ -740,7 +752,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                       <p className="text-[14.5px] leading-relaxed whitespace-pre-wrap">{msg.text}</p>
                       {msg.viaVoice && (
                         <span className="mt-1 inline-block text-[10px] text-white/75">
-                          Sent via voice
+                          {t('ai.sentViaVoice')}
                         </span>
                       )}
                     </div>
@@ -748,12 +760,25 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                     <div>
                       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-[#315C49]">Lakshmi</span>
+                          <span className="text-xs font-bold text-[#315C49]">
+                            {t('ai.assistantName')}
+                          </span>
+                          {msg.detectedLanguage && msg.detectedLanguage !== 'unknown' && (
+                            <span className="rounded-full border border-[#315C49]/20 bg-[#E8EFE9] px-2 py-0.5 text-[10px] font-semibold text-[#315C49]">
+                              {({
+                                en: 'English',
+                                ta: 'தமிழ்',
+                                te: 'తెలుగు',
+                                kn: 'ಕನ್ನಡ',
+                                hi: 'हिन्दी',
+                              })[msg.detectedLanguage] || msg.detectedLanguage}
+                            </span>
+                          )}
                           {msg.providerUsed && (
                             <span className="rounded-full border border-[#315C49]/20 bg-white px-2.5 py-0.5 text-[10px] font-medium text-[#315C49]">
                               {msg.isPreview
-                                ? 'Offline Preview (Verified RAG + Sample)'
-                                : `${msg.providerUsed.toUpperCase()}${msg.fallbackUsed ? ' (Fallback)' : ''}`}
+                                ? t('ai.previewLabel')
+                                : `${msg.providerUsed.toUpperCase()}${msg.fallbackUsed ? ` (${t('ai.fallbackLabel')})` : ''}`}
                             </span>
                           )}
                         </div>
@@ -767,17 +792,17 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                           {ttsLoadingId === msg.id ? (
                             <>
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>Preparing audio...</span>
+                              <span>{t('ai.preparingAudio')}</span>
                             </>
                           ) : speakingMessageId === msg.id ? (
                             <>
                               <VolumeX className="h-3.5 w-3.5" />
-                              <span>{copy.stopListeningTts}</span>
+                              <span>{t('ai.stopAudio')}</span>
                             </>
                           ) : (
                             <>
                               <Volume2 className="h-3.5 w-3.5" />
-                              <span>{copy.listen}</span>
+                              <span>{t('ai.listen')}</span>
                             </>
                           )}
                         </button>
@@ -796,21 +821,13 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                       ) : (
                         <div className="inline-flex items-center gap-2 text-sm text-[#315C49]">
                           <Loader2 className="h-4 w-4 animate-spin" />
-                          <span>{copy.thinking}</span>
+                          <span>{t('ai.thinking')}</span>
                         </div>
                       )}
 
                       {msg.verificationNote && (
                         <p className="mt-3 rounded-xl border border-[#315C49]/15 bg-white px-3 py-2 text-xs text-[#1E3529]/80">
-                          <strong className="text-[#315C49]">
-                            {(msg.detectedLanguage || language) === 'ta'
-                              ? 'குறிப்பு: '
-                              : (msg.detectedLanguage || language) === 'te'
-                              ? 'గమనిక: '
-                              : (msg.detectedLanguage || language) === 'kn'
-                              ? 'ಸೂಚನೆ: '
-                              : 'Note: '}
-                          </strong>
+                          <strong className="text-[#315C49]">{t('ai.noteLabel')} </strong>
                           {msg.verificationNote}
                         </p>
                       )}
@@ -818,14 +835,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                       {msg.sources?.length > 0 && (
                         <div className="mt-3 border-t border-[#315C49]/15 pt-2.5">
                           <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#315C49]">
-                            {(msg.detectedLanguage || language) === 'ta'
-                              ? 'பயன்படுத்தப்பட்ட அரசு திட்டத் தகவல்கள்'
-                              : (msg.detectedLanguage || language) === 'te'
-                              ? 'ఉపయోగించిన ప్రభుత్వ పథక వివరాలు'
-                              : (msg.detectedLanguage || language) === 'kn'
-                              ? 'ಬಳಸಿದ ಸರ್ಕಾರಿ ಯೋಜನೆ ವಿವರಗಳು'
-                              : 'Referenced Schemes'}{' '}
-                            ({msg.retrievalMethod || 'RAG'})
+                            {t('ai.referencedSchemes')} ({msg.retrievalMethod || 'RAG'})
                           </p>
                           <div className="flex flex-wrap gap-1.5">
                             {msg.sources.map((src, idx) => (
@@ -863,7 +873,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
               </div>
               <div className="inline-flex items-center gap-2 rounded-2xl rounded-tl-sm border border-[#315C49]/15 bg-[#F4FAF6] px-4 py-3 text-sm text-[#315C49]">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>{copy.thinking}</span>
+                <span>{t('ai.thinking')}</span>
               </div>
             </div>
           )}
@@ -878,10 +888,10 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#315C49]" />
               <span className="font-semibold text-[#315C49]">
                 {voiceStage === 'transcribing'
-                  ? 'Transcribing Tamil speech with Sarvam Saaras v4...'
+                  ? t('ai.transcribing')
                   : voiceStage === 'requesting'
-                  ? 'Allow microphone access...'
-                  : `Recording (${recordingSeconds}s) — Speak Tamil, Tanglish, or English`}
+                  ? t('ai.allowMic')
+                  : t('ai.recordingStatus', { seconds: recordingSeconds })}
               </span>
               {voiceInterim && <span className="text-[#1E3529]/85">"{voiceInterim}"</span>}
             </div>
@@ -891,7 +901,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 onClick={handleToggleMic}
                 className="cursor-pointer rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-xs font-semibold text-[#315C49] hover:bg-[#F4FAF6]"
               >
-                Stop & Send
+                {t('ai.stopAndSend')}
               </button>
             )}
           </div>
@@ -907,20 +917,17 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
         {/* Quick Prompts Strip while chatting */}
         {messages.length > 0 && (
           <div className="flex gap-1.5 overflow-x-auto border-t border-[#315C49]/10 bg-white px-3 py-2 sm:px-4">
-            {SUGGESTED_QUESTIONS.map((q) => {
-              const localized = q[language] || q.en;
-              return (
-                <button
-                  key={q.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleSend(localized)}
-                  className="shrink-0 cursor-pointer rounded-full border border-[#315C49]/20 bg-[#F4FAF6] px-3 py-1 text-xs font-medium text-[#315C49] transition hover:border-[#315C49]/40 hover:bg-[#E8F3EC] disabled:opacity-50"
-                >
-                  {localized}
-                </button>
-              );
-            })}
+            {localizedQuestions.map((q) => (
+              <button
+                key={q.id}
+                type="button"
+                disabled={loading}
+                onClick={() => handleSend(q.text)}
+                className="shrink-0 cursor-pointer rounded-full border border-[#315C49]/20 bg-[#F4FAF6] px-3 py-1 text-xs font-medium text-[#315C49] transition hover:border-[#315C49]/40 hover:bg-[#E8F3EC] disabled:opacity-50"
+              >
+                {q.text}
+              </button>
+            ))}
           </div>
         )}
 
@@ -943,7 +950,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                   handleSend();
                 }
               }}
-              placeholder={copy.inputPlaceholder}
+              placeholder={t('ai.inputPlaceholder')}
               className="flex-1 resize-none bg-transparent px-2.5 py-2 text-sm text-[#1E3529] placeholder:text-[#1E3529]/50 focus:outline-none"
             />
 
@@ -952,7 +959,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 type="button"
                 onClick={handleToggleMic}
                 disabled={loading || voiceStage === 'transcribing'}
-                title={voiceListening ? copy.voiceStop : copy.voiceStart}
+                title={voiceListening ? t('ai.voiceStop') : t('ai.voiceStart')}
                 className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium transition ${
                   voiceListening
                     ? 'border-red-500 bg-red-50 text-red-700'
@@ -960,7 +967,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 } disabled:cursor-not-allowed disabled:opacity-45`}
               >
                 {voiceListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                <span>{voiceListening ? copy.voiceStop : 'Mic'}</span>
+                <span>{voiceListening ? t('ai.voiceStop') : t('ai.mic')}</span>
               </button>
 
               <button
@@ -969,7 +976,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                 className="inline-flex h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#315C49] px-5 text-sm font-semibold text-white transition hover:bg-[#254738] disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none"
               >
                 <Send className="h-4 w-4" />
-                <span>{copy.send}</span>
+                <span>{t('ai.send')}</span>
               </button>
             </div>
           </div>
@@ -983,7 +990,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                   onChange={(e) => setAutoSendVoice(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#315C49]"
                 />
-                <span>Auto-send voice question</span>
+                <span>{t('ai.autoSendVoice')}</span>
               </label>
               <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
                 <input
@@ -992,10 +999,10 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
                   onChange={(e) => setAutoSpeakReply(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#315C49]"
                 />
-                <span>Speak reply aloud</span>
+                <span>{t('ai.speakReply')}</span>
               </label>
             </div>
-            <span className="hidden sm:inline">Enter to send · Shift+Enter for new line</span>
+            <span className="hidden sm:inline">{t('ai.composerHint')}</span>
           </div>
         </form>
       </section>

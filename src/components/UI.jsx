@@ -9,33 +9,47 @@ import {
   X,
 } from 'lucide-react';
 
-export function UdyoraLogo({ compact = false, className = '' }) {
+export function UdyoraLogo({
+  compact = false,
+  size = 'md',
+  stacked = false,
+  className = '',
+}) {
+  const boxSize = {
+    sm: 'h-7 w-7 rounded-md',
+    md: 'h-9 w-9 rounded-lg',
+    lg: 'h-12 w-12 rounded-xl',
+    xl: 'h-20 w-20 sm:h-24 sm:w-24 rounded-2xl',
+  }[size] || 'h-9 w-9 rounded-lg';
+
+  const textSize = {
+    sm: 'text-base',
+    md: 'text-lg',
+    lg: 'text-xl',
+    xl: 'text-2xl',
+  }[size] || 'text-lg';
+
   return (
-    <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
+    <span
+      className={`inline-flex items-center select-none ${
+        stacked ? 'flex-col gap-2 text-center' : 'gap-2.5'
+      } ${className}`}
+    >
       <span
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-        style={{ backgroundColor: 'var(--primary)' }}
-        aria-hidden="true"
+        className={`flex shrink-0 items-center justify-center overflow-hidden border bg-white shadow-xs ${boxSize}`}
+        style={{ borderColor: 'var(--border)' }}
       >
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <path
-            d="M6.5 6.5V12.5C6.5 15.5376 8.96243 18 12 18C15.0376 18 17.5 15.5376 17.5 12.5V6.5"
-            stroke="#FFFFFF"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-          />
-          <circle cx="12" cy="9.2" r="2.2" fill="#E8EFE9" />
-        </svg>
+        <img
+          src="/assets/icon.jpeg"
+          alt="Udyora Logo"
+          className="h-full w-full object-contain"
+          loading="eager"
+          decoding="async"
+        />
       </span>
       {!compact && (
         <span
-          className="font-display text-lg font-semibold tracking-tight"
+          className={`font-display font-semibold tracking-tight ${textSize}`}
           style={{ color: 'var(--text)' }}
         >
           Udyora

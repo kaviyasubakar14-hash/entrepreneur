@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Bot,
   Briefcase,
@@ -25,15 +26,15 @@ const NAV_ITEMS = [
   { to: '/ai/funding', key: 'navFunding', icon: Landmark },
 ];
 
-export function TomorrowActionPlan({ actions, language = 'en' }) {
+export function TomorrowActionPlan({ actions }) {
+  const { t } = useTranslation();
   if (!Array.isArray(actions) || actions.length === 0) return null;
-  const copy = UI_COPY[language] || UI_COPY.en;
 
   return (
     <div className="mt-4 rounded-xl border border-[#315C49]/20 bg-[#E8F3EC]/70 p-4">
       <div className="mb-2.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#315C49]">
         <Compass className="h-4 w-4 shrink-0" />
-        <span>{copy.tomorrowTitle}</span>
+        <span>{t('ai.tomorrowTitle')}</span>
       </div>
       <ol className="space-y-2">
         {actions.slice(0, 3).map((action, idx) => (
@@ -183,13 +184,13 @@ export default function AiLayout({
   lastProviderInfo,
   children,
 }) {
-  const copy = UI_COPY[language] || UI_COPY.en;
+  const { t } = useTranslation();
   const isLiveReady = Boolean(backendStatus?.anyLlmConfigured);
   const [showSetupDetails, setShowSetupDetails] = useState(false);
 
   return (
-    <div className="min-h-full bg-white text-[#1E3529]">
-      <div className="mx-auto max-w-6xl space-y-4 px-3 py-4 sm:px-6 sm:py-5">
+    <div className="min-h-full text-[#1E3529]">
+      <div className="mx-auto max-w-6xl space-y-4 px-1 py-2 sm:px-2 sm:py-3">
         {/* Clean Green & White Module Header Card */}
         <header className="overflow-hidden rounded-2xl border border-[#315C49]/15 bg-white shadow-sm">
           <div className="bg-[#315C49] px-4 py-3.5 text-white sm:px-5">
@@ -201,7 +202,7 @@ export default function AiLayout({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-base font-semibold tracking-tight text-white sm:text-lg">
-                      {copy.moduleTitle}
+                      {t('ai.moduleTitle')}
                     </h1>
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
@@ -215,10 +216,10 @@ export default function AiLayout({
                       ) : (
                         <CheckCircle2 className="h-3 w-3" />
                       )}
-                      {!isLiveReady ? copy.demoBadge : copy.liveBadge}
+                      {!isLiveReady ? t('ai.demoBadge') : t('ai.liveBadge')}
                     </span>
                   </div>
-                  <p className="truncate text-xs text-white/85">{copy.moduleSubtitle}</p>
+                  <p className="truncate text-xs text-white/85">{t('ai.moduleSubtitle')}</p>
                 </div>
               </div>
 
@@ -226,21 +227,22 @@ export default function AiLayout({
                 <div className="flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs">
                   <Cpu className="h-3.5 w-3.5 text-white/90" />
                   <label htmlFor="udyora-llm-provider" className="text-white/85">
-                    Model:
+                    {t('ai.modelLabel')}
                   </label>
                   <select
                     id="udyora-llm-provider"
-                    value={backendStatus?.primaryProvider || 'qwen'}
+                    value={backendStatus?.primaryProvider || 'gemini'}
                     onChange={(e) => onProviderSwitch?.(e.target.value)}
                     className="cursor-pointer bg-transparent font-semibold text-white focus:outline-none"
                   >
+                    <option value="gemini" className="text-[#1E3529]">
+                      Gemini ({isLiveReady ? t('ai.live') : t('ai.offline')})
+                    </option>
                     <option value="qwen" className="text-[#1E3529]">
-                      {backendStatus?.providers?.qwen?.isLocalOllama
-                        ? `Ollama (${backendStatus.providers.qwen.model || 'qwen'}) (Live)`
-                        : `Qwen ${backendStatus?.providers?.qwen?.configured ? '(Live)' : '(Offline)'}`}
+                      Qwen ({backendStatus?.providers?.qwen?.configured ? t('ai.live') : t('ai.offline')})
                     </option>
                     <option value="sarvam" className="text-[#1E3529]">
-                      Sarvam 105B {backendStatus?.providers?.sarvam?.configured ? '(Live)' : '(Offline)'}
+                      Sarvam 105B ({backendStatus?.providers?.sarvam?.configured ? t('ai.live') : t('ai.offline')})
                     </option>
                   </select>
                 </div>
@@ -248,7 +250,7 @@ export default function AiLayout({
                 <div className="flex items-center gap-1.5 rounded-xl bg-white px-2.5 py-1 text-[#1E3529]">
                   <Globe className="h-3.5 w-3.5 text-[#315C49]" />
                   <label htmlFor="udyora-ai-lang" className="sr-only">
-                    Language
+                    {t('nav.language')}
                   </label>
                   <select
                     id="udyora-ai-lang"
@@ -258,7 +260,7 @@ export default function AiLayout({
                   >
                     {LANGUAGES.map((lang) => (
                       <option key={lang.code} value={lang.code}>
-                        {lang.nativeLabel} ({lang.label})
+                        {lang.nativeLabel}
                       </option>
                     ))}
                   </select>
@@ -269,7 +271,7 @@ export default function AiLayout({
 
           {/* Crisp White Sub-Navigation */}
           <nav
-            aria-label="Lakshmi AI Assistant sections"
+            aria-label={t('ai.moduleTitle')}
             className="flex items-center gap-1.5 overflow-x-auto bg-[#F4FAF6] px-3 py-2 sm:px-5"
           >
             {NAV_ITEMS.map((item) => {
@@ -287,29 +289,27 @@ export default function AiLayout({
                   }
                 >
                   <Icon className="h-4 w-4" />
-                  <span>{copy[item.key]}</span>
+                  <span>{t(`ai.${item.key}`)}</span>
                 </NavLink>
               );
             })}
           </nav>
         </header>
 
-        {/* Compact Collapsible Setup Notice (only when no API key / Ollama active) */}
+        {/* Compact Collapsible Setup Notice (only when no API key active) */}
         {!isLiveReady && (
           <div className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] px-4 py-2.5 text-xs text-[#1E3529]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Info className="h-4 w-4 shrink-0 text-[#315C49]" />
-                <span>
-                  <strong className="text-[#315C49]">Qwen 2.5 API key required:</strong> Configure <code>QWEN_API_KEY</code> in <code>server/.env</code> (or run local Ollama) for live AI reasoning. Verified scheme search & compliance checklists remain active.
-                </span>
+                <span>{t('ai.demoBadge')}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowSetupDetails((v) => !v)}
                 className="inline-flex items-center gap-1 rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#315C49] hover:bg-[#E8F3EC]"
               >
-                <span>{showSetupDetails ? 'Hide setup' : 'Setup live AI'}</span>
+                <span>{showSetupDetails ? t('ai.setupHide') : t('ai.setupShow')}</span>
                 {showSetupDetails ? (
                   <ChevronUp className="h-3.5 w-3.5" />
                 ) : (
@@ -319,13 +319,7 @@ export default function AiLayout({
             </div>
             {showSetupDetails && (
               <div className="mt-2.5 border-t border-[#315C49]/15 pt-2.5 text-xs text-[#1E3529]/85 space-y-1">
-                <p>{copy.demoBanner}</p>
-                {backendStatus?.missingCredentials?.length > 0 && (
-                  <p className="text-[#315C49]">
-                    <strong>Missing in <code>server/.env</code>:</strong>{' '}
-                    {backendStatus.missingCredentials.join(', ')}
-                  </p>
-                )}
+                <p>{(UI_COPY[language] || UI_COPY.en).demoBanner}</p>
               </div>
             )}
           </div>
@@ -334,11 +328,11 @@ export default function AiLayout({
         {lastProviderInfo?.providerUsed && isLiveReady && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#1E3529]/70">
             <span className="rounded-full border border-[#315C49]/20 bg-[#F4FAF6] px-2.5 py-0.5 font-medium text-[#315C49]">
-              Active response: {lastProviderInfo.providerUsed.toUpperCase()} ({lastProviderInfo.modelUsed})
+              {t('ai.activeResponse')} {lastProviderInfo.providerUsed.toUpperCase()} ({lastProviderInfo.modelUsed})
             </span>
             {lastProviderInfo.fallbackUsed && (
               <span className="rounded-full border border-[#315C49]/30 bg-[#E8F3EC] px-2.5 py-0.5 text-[#315C49]">
-                Fallback used
+                {t('ai.fallbackUsed')}
               </span>
             )}
           </div>

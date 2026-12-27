@@ -20,6 +20,7 @@ import {
 import { ROLE_LABELS, useApp } from '../store';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from './LanguageSelector';
+import AuthenticatedBackground from './AuthenticatedBackground';
 import { Badge, Button, UdyoraLogo } from './UI';
 
 function getInitials(name = '') {
@@ -359,10 +360,10 @@ export function AppShell({ children }) {
   };
 
   const moduleLinks = [
-    { to: '/founder', label: t('nav.founderHub'), icon: Briefcase },
-    { to: '/ai', label: t('nav.aiGuidance'), icon: Sparkles },
-    { to: '/mentor/discover', label: t('nav.mentorHub'), icon: Users },
-    { to: '/distributor/discover', label: t('nav.distributorHub'), icon: Truck },
+    { to: '/founder-hub', label: t('nav.founderHub'), icon: Briefcase, matchPrefix: '/founder' },
+    { to: '/ai-guidance', label: t('nav.aiGuidance'), icon: Sparkles, matchPrefix: '/ai' },
+    { to: '/mentor-hub', label: t('nav.mentorHub'), icon: Users, matchPrefix: '/mentor' },
+    { to: '/distributor-hub', label: t('nav.distributorHub'), icon: Truck, matchPrefix: '/distributor' },
   ];
 
   const accountLinks = [
@@ -388,7 +389,7 @@ export function AppShell({ children }) {
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between border-b px-5">
-        <Link to="/" className="shrink-0">
+        <Link to="/founder-hub" className="shrink-0">
           <UdyoraLogo />
         </Link>
         <button
@@ -412,15 +413,16 @@ export function AppShell({ children }) {
           </p>
           {moduleLinks.map((item) => {
             const Icon = item.icon;
+            const isModuleActive = location.pathname.startsWith(item.matchPrefix);
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors"
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? 'var(--soft-green)' : 'transparent',
-                  color: isActive ? 'var(--primary)' : 'var(--text-muted)',
-                })}
+                style={{
+                  backgroundColor: isModuleActive ? 'var(--soft-green)' : 'transparent',
+                  color: isModuleActive ? 'var(--primary)' : 'var(--text-muted)',
+                }}
               >
                 <Icon className="h-[18px] w-[18px] shrink-0" />
                 <span className="truncate">{item.label}</span>
@@ -501,10 +503,10 @@ export function AppShell({ children }) {
   );
 
   return (
-    <div className="flex min-h-screen" style={{ backgroundColor: 'var(--bg)' }}>
+    <div className="relative flex min-h-screen" style={{ backgroundColor: 'var(--bg)' }}>
       {/* Desktop Sidebar */}
       <aside
-        className="hidden w-64 shrink-0 border-r lg:fixed lg:inset-y-0 lg:flex lg:flex-col"
+        className="hidden w-64 shrink-0 border-r lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         {renderSidebarContent()}
@@ -526,8 +528,11 @@ export function AppShell({ children }) {
         </div>
       )}
 
+      {/* Single reusable background strictly behind authenticated content */}
+      <AuthenticatedBackground />
+
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-64">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:pl-64">
         <header
           className="sticky top-0 z-20 flex h-16 items-center justify-between border-b px-4 sm:px-6 lg:px-8"
           style={{

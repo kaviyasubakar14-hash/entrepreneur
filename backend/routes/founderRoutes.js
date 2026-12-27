@@ -1,0 +1,255 @@
+import express from 'express';
+import { supabaseAdmin } from '../config/supabase.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+
+const router = express.Router();
+
+// GET /api/founder/dashboard
+router.get('/dashboard', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const [profileRes, plansRes, invRes, salesRes, expRes, notifRes] = await Promise.all([
+      supabaseAdmin.from('founder_profiles').select('*').eq('user_id', userId).maybeSingle(),
+      supabaseAdmin.from('business_plans').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+      supabaseAdmin.from('inventory').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
+      supabaseAdmin.from('sales').select('*').eq('user_id', userId).order('sale_date', { ascending: false }),
+      supabaseAdmin.from('expenses').select('*').eq('user_id', userId).order('expense_date', { ascending: false }),
+      supabaseAdmin.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(10),
+    ]);
+
+    const sales = salesRes.data || [];
+    const expenses = expRes.data || [];
+    const inventory = invRes.data || [];
+
+    const totalSales = sales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+    const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+    const stockValue = inventory.reduce(
+      (sum, i) => sum + Number(i.quantity || 0) * Number(i.price || 0),
+      0
+    );
+
+    return res.json({
+      founderProfile: profileRes.data || null,
+      businessPlans: plansRes.data || [],
+      inventory,
+      sales,
+      expenses,
+      notifications: notifRes.data || [],
+      summary: {
+        totalSales,
+        totalExpenses,
+        netProfit: totalSales - totalExpenses,
+        stockValue,
+        lowStockCount: inventory.filter(
+          (i) => Number(i.quantity) <= Number(i.low_stock_threshold ?? 5)
+        ).length,
+      },
+    });
+  } catch (err) {
+    console.error('[founder/dashboard] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load founder dashboard.' });
+  }
+});
+
+// GET /api/founder/profile
+router.get('/profile', requireAuth, async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('founder_profiles')
+      .select('*')
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ founderProfile: data || null });
+  } catch {
+    return res.status(500).json({ error: 'Unable to fetch founder profile.' });
+  }
+});
+
+// PUT /api/founder/profile
+router.put('/profile', requireAuth, async (req, res) => {
+  try {
+    const {
+      businessName,
+      businessCategory,
+      businessLocation,
+      businessDescription,
+      businessStage,
+      productsAndServices,
+      fundingRange,
+    } = req.body || {};
+
+    const payload = {
+      user_id: req.user.id,
+      business_name: String(businessName || '').trim(),
+      business_category: String(businessCategory || '').trim(),
+      business_location: String(businessLocation || '').trim(),
+      business_description: String(businessDescription || '').trim(),
+      business_stage: String(businessStage || 'Idea').trim(),
+      products_and_services: String(productsAndServices || '').trim(),
+      funding_range: String(fundingRange || 'Under ₹5L').trim(),
+    };
+
+    const { data, error } = await supabaseAdmin
+      .from('founder_profiles')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ founderProfile: data });
+  } catch {
+    return res.status(500).json({ error: 'Unable to save founder profile.' });
+  }
+});
+
+// Inventory CRUD
+router.get('/inventory', requireAuth, async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from('inventory')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('created_at', { ascending: false });
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ items: data || [] });
+});
+
+router.post('/inventory', requireAuth, async (req, res) => {
+  const { productName, category = '', quantity = 0, price = 0, costPrice = null, lowStockThreshold = 5 } = req.body || {};
+  if (!String(productName || '').trim()) {
+    return res.status(400).json({ error: 'Product name is required.' });
+  }
+  const { data, error } = await supabaseAdmin
+    .from('inventory')
+    .insert({
+      user_id: req.user.id,
+      product_name: String(productName).trim(),
+      category: String(category).trim(),
+      quantity: Math.max(0, Number(quantity) || 0),
+      price: Math.max(0, Number(price) || 0),
+      cost_price: costPrice === null || costPrice === '' ? null : Math.max(0, Number(costPrice) || 0),
+      low_stock_threshold: Math.max(0, Number(lowStockThreshold) || 5),
+    })
+    .select()
+    .single();
+  if (error) return res.status(400).json({ error: error.message });
+  return res.status(201).json({ item: data });
+});
+
+router.put('/inventory/:id', requireAuth, async (req, res) => {
+  const updates = {};
+  const { productName, category, quantity, price, costPrice, lowStockThreshold } = req.body || {};
+  if (productName !== undefined) updates.product_name = String(productName).trim();
+  if (category !== undefined) updates.category = String(category).trim();
+  if (quantity !== undefined) updates.quantity = Math.max(0, Number(quantity) || 0);
+  if (price !== undefined) updates.price = Math.max(0, Number(price) || 0);
+  if (costPrice !== undefined) updates.cost_price = costPrice === null ? null : Math.max(0, Number(costPrice) || 0);
+  if (lowStockThreshold !== undefined) updates.low_stock_threshold = Math.max(0, Number(lowStockThreshold) || 5);
+
+  const { data, error } = await supabaseAdmin
+    .from('inventory')
+    .update(updates)
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.id)
+    .select()
+    .single();
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ item: data });
+});
+
+router.delete('/inventory/:id', requireAuth, async (req, res) => {
+  const { error } = await supabaseAdmin
+    .from('inventory')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.id);
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ ok: true });
+});
+
+// Sales CRUD
+router.get('/sales', requireAuth, async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from('sales')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('sale_date', { ascending: false });
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ sales: data || [] });
+});
+
+router.post('/sales', requireAuth, async (req, res) => {
+  const { productName, quantity = 1, amount = 0, saleType = 'direct', customerName = '', saleDate } = req.body || {};
+  if (!String(productName || '').trim()) {
+    return res.status(400).json({ error: 'Product name is required.' });
+  }
+  const { data, error } = await supabaseAdmin
+    .from('sales')
+    .insert({
+      user_id: req.user.id,
+      product_name: String(productName).trim(),
+      quantity: Math.max(1, Number(quantity) || 1),
+      amount: Math.max(0, Number(amount) || 0),
+      sale_type: saleType === 'distributor' ? 'distributor' : 'direct',
+      customer_name: String(customerName).trim(),
+      sale_date: saleDate || new Date().toISOString().slice(0, 10),
+    })
+    .select()
+    .single();
+  if (error) return res.status(400).json({ error: error.message });
+  return res.status(201).json({ sale: data });
+});
+
+router.delete('/sales/:id', requireAuth, async (req, res) => {
+  const { error } = await supabaseAdmin
+    .from('sales')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.id);
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ ok: true });
+});
+
+// Expenses CRUD
+router.get('/expenses', requireAuth, async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from('expenses')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('expense_date', { ascending: false });
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ expenses: data || [] });
+});
+
+router.post('/expenses', requireAuth, async (req, res) => {
+  const { category, amount = 0, description = '', expenseDate } = req.body || {};
+  if (!String(category || '').trim()) {
+    return res.status(400).json({ error: 'Expense category is required.' });
+  }
+  const { data, error } = await supabaseAdmin
+    .from('expenses')
+    .insert({
+      user_id: req.user.id,
+      category: String(category).trim(),
+      amount: Math.max(0, Number(amount) || 0),
+      description: String(description).trim(),
+      expense_date: expenseDate || new Date().toISOString().slice(0, 10),
+    })
+    .select()
+    .single();
+  if (error) return res.status(400).json({ error: error.message });
+  return res.status(201).json({ expense: data });
+});
+
+router.delete('/expenses/:id', requireAuth, async (req, res) => {
+  const { error } = await supabaseAdmin
+    .from('expenses')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_id', req.user.id);
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ ok: true });
+});
+
+export default router;

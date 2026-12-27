@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   Building2,
@@ -46,6 +47,7 @@ function PageBackdrop({ image, scrim, children }) {
 }
 
 export function AboutPage() {
+  const { t } = useTranslation();
   return (
     <PageBackdrop
       image={aboutBg}
@@ -61,13 +63,13 @@ export function AboutPage() {
               backdropFilter: 'blur(8px)',
             }}
           >
-            About Udyora
+            {t('about.badge')}
           </span>
           <h1
             className="text-3xl font-semibold text-white sm:text-4xl"
             style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.45)' }}
           >
-            Supporting first-time founders with clarity, trust, and regional access.
+            {t('about.title')}
           </h1>
           <p
             className="text-base leading-relaxed"
@@ -76,27 +78,15 @@ export function AboutPage() {
               textShadow: '0 1px 6px rgba(0, 0, 0, 0.45)',
             }}
           >
-            Udyora was conceived to reduce the operational friction faced by new entrepreneurs
-            outside traditional startup hubs. By combining structured AI guidance, funding
-            awareness, vetted mentors, and distribution partners, we give emerging businesses a
-            steady foundation from day one.
+            {t('about.subtitle')}
           </p>
         </div>
 
         <div className="register-form-surface grid gap-8 rounded-2xl p-6 backdrop-blur-md sm:p-8 md:grid-cols-3">
           {[
-            {
-              title: 'Calm & practical',
-              text: 'No noisy dashboards or vanity metrics — only clear workflows that help entrepreneurs make informed decisions.',
-            },
-            {
-              title: 'Regional first',
-              text: 'Built around state, district, and city context with language preferences in English, Tamil, Telugu, and Kannada.',
-            },
-            {
-              title: 'Modular architecture',
-              text: 'Shared routing, authentication, and design primitives allow teams to develop Founder, AI, Mentor, and Distributor modules independently.',
-            },
+            { title: t('about.p1Title'), text: t('about.p1Text') },
+            { title: t('about.p2Title'), text: t('about.p2Text') },
+            { title: t('about.p3Title'), text: t('about.p3Text') },
           ].map((item) => (
             <div key={item.title} className="space-y-2">
               <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
@@ -195,54 +185,55 @@ export function AboutPage() {
 }
 
 export function FeaturesPage() {
+  const { t } = useTranslation();
   const capabilities = [
     {
       icon: Sparkles,
-      title: 'AI Guidance Workspace',
-      route: '/ai/*',
-      status: 'Reserved route',
-      description:
-        'A dedicated module space for business idea evaluation, pricing calculators, compliance checklists, and bilingual Q&A.',
+      title: t('features.c1Title'),
+      route: '/ai-guidance',
+      status: t('features.activeModule'),
+      isIncluded: true,
+      description: t('features.c1Desc'),
     },
     {
       icon: Landmark,
-      title: 'Funding Information Hub',
-      route: '/founder/*',
-      status: 'Reserved route',
-      description:
-        'Structured catalog of MSME schemes, eligibility snapshots, document checklists, and funding range tracking inside the founder hub.',
+      title: t('features.c2Title'),
+      route: '/founder-hub',
+      status: t('features.activeModule'),
+      isIncluded: true,
+      description: t('features.c2Desc'),
     },
     {
       icon: Users,
-      title: 'Mentor Directory & Matching',
-      route: '/mentor/*',
-      status: 'Reserved route',
-      description:
-        'Profiles detailing expertise, availability, and experience — backed by admin verification status before partner engagement.',
+      title: t('features.c3Title'),
+      route: '/mentor-hub',
+      status: t('features.activeModule'),
+      isIncluded: true,
+      description: t('features.c3Desc'),
     },
     {
       icon: Truck,
-      title: 'Distributor Network',
-      route: '/distributor/*',
-      status: 'Reserved route',
-      description:
-        'Regional agencies publish territories, categories, and outlet counts so founders can evaluate retail readiness.',
+      title: t('features.c4Title'),
+      route: '/distributor-hub',
+      status: t('features.activeModule'),
+      isIncluded: true,
+      description: t('features.c4Desc'),
     },
     {
       icon: Globe2,
-      title: 'Personalization & Languages',
+      title: t('features.c5Title'),
       route: '/settings',
-      status: 'Included',
-      description:
-        'Light/dark theme toggle, font-size scaling, notification preferences, privacy controls, and English/Tamil/Telugu/Kannada UI labels.',
+      status: t('features.included'),
+      isIncluded: true,
+      description: t('features.c5Desc'),
     },
     {
       icon: ShieldCheck,
-      title: 'Admin Verification Console',
+      title: t('features.c6Title'),
       route: '/admin',
-      status: 'Included',
-      description:
-        'Searchable user directory with filters and one-click verification status updates for Mentors and Distributors.',
+      status: t('features.included'),
+      isIncluded: true,
+      description: t('features.c6Desc'),
     },
   ];
 
@@ -261,13 +252,13 @@ export function FeaturesPage() {
               backdropFilter: 'blur(8px)',
             }}
           >
-            Platform features
+            {t('features.badge')}
           </span>
           <h1
             className="text-3xl font-semibold text-white sm:text-4xl"
             style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.45)' }}
           >
-            Shared foundation built for independent team delivery.
+            {t('features.title')}
           </h1>
           <p
             className="text-base leading-relaxed"
@@ -276,16 +267,14 @@ export function FeaturesPage() {
               textShadow: '0 1px 6px rgba(0, 0, 0, 0.45)',
             }}
           >
-            Every core experience — authentication, navigation shell, preferences, profile
-            management, and admin verification — is ready today, while domain modules plug
-            cleanly into reserved routes.
+            {t('features.subtitle')}
           </p>
         </div>
 
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
           {capabilities.map((item) => {
             const Icon = item.icon;
-            const isIncluded = item.status === 'Included';
+            const isIncluded = item.isIncluded;
             return (
               <div
                 key={item.title}
@@ -326,6 +315,7 @@ export function FeaturesPage() {
 
 export function ContactPage() {
   const { inquiries, submitInquiry, clearInquiries } = useApp();
+  const { t } = useTranslation();
   const [form, setForm] = useState({
     name: '',
     email: '',
@@ -395,13 +385,13 @@ export function ContactPage() {
                   backdropFilter: 'blur(8px)',
                 }}
               >
-                Contact us
+                {t('contact.badge')}
               </span>
               <h1
                 className="text-3xl font-semibold text-white"
                 style={{ textShadow: '0 2px 10px rgba(0, 0, 0, 0.45)' }}
               >
-                Get in touch with the Udyora team
+                {t('contact.title')}
               </h1>
               <p
                 className="text-sm leading-relaxed sm:text-base"
@@ -410,8 +400,7 @@ export function ContactPage() {
                   textShadow: '0 1px 6px rgba(0, 0, 0, 0.45)',
                 }}
               >
-                Questions about onboarding, mentor or distributor verification, or integrating a
-                new module? Send us a message below.
+                {t('contact.subtitle')}
               </p>
             </div>
 
@@ -540,7 +529,7 @@ export function ContactPage() {
 
               <div className="flex items-center justify-end">
                 <Button type="submit" className="w-full sm:w-auto">
-                  Send Message
+                  {t('contact.send')}
                 </Button>
               </div>
             </form>

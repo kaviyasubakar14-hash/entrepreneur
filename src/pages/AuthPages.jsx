@@ -12,6 +12,7 @@ import {
   Input,
   Modal,
   Select,
+  UdyoraLogo,
 } from '../components/UI';
 import {
   INDIAN_STATES,
@@ -193,7 +194,7 @@ export function RegisterPage() {
       return;
     }
 
-    navigate(ROLE_HOME_ROUTE[result.user.role] || '/profile', { replace: true });
+    navigate('/founder-hub', { replace: true });
   };
 
   const activeRole =
@@ -257,6 +258,10 @@ export function RegisterPage() {
           className="register-form-surface rounded-2xl p-5 backdrop-blur-md sm:p-8 space-y-7"
           noValidate
         >
+          <div className="flex justify-center pb-1">
+            <UdyoraLogo compact size="xl" />
+          </div>
+
           {formErrorKey && (
             <Alert tone="error" onClose={() => setFormErrorKey('')}>
               {t(formErrorKey)}
@@ -728,8 +733,8 @@ export function LoginPage() {
     }
 
     const intended = location.state?.from;
-    const roleHome = ROLE_HOME_ROUTE[result.user.role] || '/profile';
-    navigate(intended && intended !== '/login' ? intended : roleHome, { replace: true });
+    const roleHome = ROLE_HOME_ROUTE[result.user.role] || '/founder-hub';
+    navigate(intended && intended !== '/login' && intended !== '/' ? intended : roleHome, { replace: true });
   };
 
   const handleForgotSubmit = (e) => {
@@ -821,6 +826,10 @@ export function LoginPage() {
           className="register-form-surface rounded-2xl p-5 backdrop-blur-md sm:p-8 space-y-7"
           noValidate
         >
+          <div className="flex justify-center pb-1">
+            <UdyoraLogo compact size="xl" />
+          </div>
+
           {errorKey && (
             <Alert tone="error" onClose={() => setErrorKey('')}>
               {t(errorKey)}

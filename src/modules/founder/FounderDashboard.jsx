@@ -1,11 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   ArrowUpRight,
+  Bell,
   Building2,
   CheckCircle2,
   ClipboardCheck,
@@ -13,6 +16,7 @@ import {
   IndianRupee,
   Landmark,
   LayoutDashboard,
+  Lightbulb,
   MapPin,
   Menu,
   Package,
@@ -25,8 +29,10 @@ import {
   Search,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Trash2,
   TrendingUp,
+  Truck,
   Users,
   Wallet,
   X
@@ -39,8 +45,6 @@ import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useApp } from '../../store.jsx';
 import { GOVERNMENT_SCHEMES, LICENCES_DATA, REGISTRATION_CHECKLIST } from '../ai/aiContent.js';
 import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
-
-const udyoraIcon = '/favicon.png';
 
 // --- Founder Data Constants & Storage Helpers ---
 
@@ -1403,6 +1407,41 @@ export const secondaryBtnClass =
 
 export function FounderOverview() {
   const { business, summary, sales, expenses, t } = useFounder();
+  const { t: ti } = useTranslation();
+  const { currentUser, notifications } = useApp();
+
+  const profileFields = [
+    business.name,
+    business.category,
+    business.stage,
+    business.location,
+    business.description,
+    business.productsAndServices,
+  ];
+  const completedCount = profileFields.filter((v) => String(v || '').trim().length > 0).length;
+  const profileProgress = Math.round((completedCount / profileFields.length) * 100);
+  const recentNotifications = (notifications || []).slice(0, 4);
+
+  const hubShortcuts = [
+    {
+      to: '/ai-guidance',
+      title: ti('founderHub.aiTitle'),
+      desc: ti('founderHub.aiDesc'),
+      icon: Sparkles,
+    },
+    {
+      to: '/mentor-hub',
+      title: ti('founderHub.mentorTitle'),
+      desc: ti('founderHub.mentorDesc'),
+      icon: Users,
+    },
+    {
+      to: '/distributor-hub',
+      title: ti('founderHub.distributorTitle'),
+      desc: ti('founderHub.distributorDesc'),
+      icon: Truck,
+    },
+  ];
 
   // Build simple 14-day daily sales & expenses chart series
   const chartData = useMemo(() => {
@@ -1463,15 +1502,130 @@ export function FounderOverview() {
   return (
     <div>
       <PageHeader
-        title={business.name ? `${t('overview.welcomeBack')}, ${business.name}` : t('overview.welcome')}
-        subtitle={t('overview.subtitle')}
+        title={
+          currentUser?.fullName
+            ? `${t('overview.welcomeBack')}, ${currentUser.fullName}`
+            : business.name
+            ? `${t('overview.welcomeBack')}, ${business.name}`
+            : t('overview.welcome')
+        }
+        subtitle={
+          business.name
+            ? `${business.name}${business.stage ? ` • ${business.stage}` : ''} — ${t('overview.subtitle')}`
+            : t('overview.subtitle')
+        }
         action={
-          <Link to="/founder/sales" className={primaryBtnClass}>
+          <Link to="/founder-hub/sales" className={primaryBtnClass}>
             <ShoppingBag className="w-4 h-4" />
             {t('common.recordSale')}
           </Link>
         }
       />
+
+      {/* Business Idea & Planning + Progress Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="lg:col-span-2 bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+                <Lightbulb className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
+                  {ti('founderHub.ideaPlanning')}
+                </p>
+                <h2 className="text-base font-semibold text-[#24332B] mt-0.5 truncate">
+                  {business.name || currentUser?.details?.businessName || ti('founderHub.defineConcept')}
+                </h2>
+                <p className="text-sm text-[#5B6B62] mt-1 leading-relaxed line-clamp-2">
+                  {business.description ||
+                    currentUser?.bio ||
+                    ti('founderHub.defineConceptDesc')}
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/founder-hub/business"
+              className="text-xs font-semibold text-[#315C49] hover:underline whitespace-nowrap shrink-0"
+            >
+              {ti('founderHub.editDetails')}
+            </Link>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EDF1EE]">
+            <Link
+              to="/ai-guidance/idea-analysis"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[#E8EFE9] text-[#315C49] hover:bg-[#DCE7DE] transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {ti('founderHub.aiIdeaAnalysis')}
+            </Link>
+            <Link
+              to="/ai-guidance/business-plan"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#DCE4DD] text-[#24332B] hover:bg-[#F7F8F5] transition-colors"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5 text-[#315C49]" />
+              {ti('founderHub.businessPlan')}
+            </Link>
+            <span className="ml-auto text-xs text-[#6B7A71]">
+              {business.category || currentUser?.details?.industry || ti('founderHub.categoryNotSet')}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
+              {ti('founderHub.progressStatus')}
+            </p>
+            <StatusBadge variant="primary">
+              {business.stage || currentUser?.details?.businessStage || ti('founderHub.gettingStarted')}
+            </StatusBadge>
+          </div>
+          <div>
+            <div className="flex items-baseline justify-between mb-1.5">
+              <span className="text-2xl font-semibold text-[#24332B]">{profileProgress}%</span>
+              <span className="text-xs text-[#6B7A71]">
+                {ti('founderHub.profileFields', { done: completedCount, total: profileFields.length })}
+              </span>
+            </div>
+            <div className="h-2 w-full rounded-full bg-[#E8EFE9] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#315C49] transition-all duration-300"
+                style={{ width: `${profileProgress}%` }}
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-between text-xs text-[#5B6B62] pt-1 border-t border-[#EDF1EE]">
+            <span>{ti('founderHub.salesRecorded', { count: sales.length })}</span>
+            <span>{business.location || currentUser?.city || ti('founderHub.locationPending')}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Connected Hubs Quick Access */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        {hubShortcuts.map((hub) => {
+          const HubIcon = hub.icon;
+          return (
+            <Link
+              key={hub.to}
+              to={hub.to}
+              className="group bg-white border border-[#DCE4DD] hover:border-[#789783] rounded-xl p-4 flex items-start gap-3 transition-colors"
+            >
+              <div className="w-9 h-9 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+                <HubIcon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-semibold text-[#24332B] truncate">{hub.title}</p>
+                  <ArrowRight className="w-4 h-4 text-[#789783] group-hover:text-[#315C49] shrink-0" />
+                </div>
+                <p className="text-xs text-[#5B6B62] mt-0.5 leading-relaxed">{hub.desc}</p>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
 
       {/* Primary KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
@@ -1703,6 +1857,41 @@ export function FounderOverview() {
             })}
           </div>
         </div>
+      </div>
+
+      {/* Recent Notifications */}
+      <div className="mt-5 bg-white border border-[#DCE4DD] rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-[#E5ECE6] flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-[#24332B] inline-flex items-center gap-2">
+            <Bell className="w-4 h-4 text-[#315C49]" />
+            {ti('founderHub.recentNotifications')}
+          </h2>
+          <span className="text-xs text-[#6B7A71]">
+            {ti('founderHub.updatesCount', { count: recentNotifications.length })}
+          </span>
+        </div>
+        {recentNotifications.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[#6B7A71] text-center">
+            {ti('founderHub.noNotifications')}
+          </p>
+        ) : (
+          <div className="divide-y divide-[#EDF1EE]">
+            {recentNotifications.map((item) => (
+              <div
+                key={item.id}
+                className="px-5 py-3 flex items-start justify-between gap-4 hover:bg-[#F7F8F5]/70"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[#24332B] truncate">{item.title}</p>
+                  <p className="text-xs text-[#5B6B62] mt-0.5 leading-relaxed">{item.message}</p>
+                </div>
+                <span className="text-[11px] text-[#789783] whitespace-nowrap shrink-0 mt-0.5">
+                  {item.time}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -4230,9 +4419,14 @@ const NAV_GROUPS = [
 ];
 
 function FounderShell() {
-  const { business, notice, dismissNotice, summary, clearAllData, language, t } = useFounder();
+  const { notice, dismissNotice, summary, clearAllData, language, t } = useFounder();
+  const { t: ti } = useTranslation();
   const copy = getFounderWorkspaceCopy(language);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const basePath = location.pathname.startsWith('/founder-hub') ? '/founder-hub' : '/founder';
+
+  const allNavItems = useMemo(() => NAV_GROUPS.flatMap((g) => g.items), []);
 
   const handleClearData = () => {
     if (window.confirm(t('shell.clearConfirm'))) {
@@ -4240,146 +4434,104 @@ function FounderShell() {
     }
   };
 
+  // Safe back navigation: never sends authenticated users back to /login or /register
+  const handleBack = () => {
+    const pathname = location.pathname.replace(/\/+$/, '');
+    const isRootHub = pathname === '/founder-hub' || pathname === '/founder' || pathname === '/founder/dashboard' || pathname === '/founder-hub/dashboard';
+    const fromPath = location.state?.from;
+    const isSafeFrom =
+      typeof fromPath === 'string' &&
+      fromPath.startsWith('/') &&
+      !fromPath.startsWith('/login') &&
+      !fromPath.startsWith('/register');
+
+    if (!isRootHub) {
+      navigate('/founder-hub');
+      return;
+    }
+    if (isSafeFrom) {
+      navigate(fromPath);
+      return;
+    }
+    navigate('/');
+  };
+
   return (
-    <div className="w-full text-[#24332B] flex flex-col lg:flex-row lg:items-start gap-5 lg:gap-6">
-      {/* Mobile Header */}
-      <header className="lg:hidden sticky top-16 z-20 bg-white border border-[#DCE4DD] rounded-xl px-3.5 h-13 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="p-1.5 rounded-lg text-[#24332B] hover:bg-[#E8EFE9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/40"
-            aria-label="Open founder menu"
-          >
-            <Menu className="w-5 h-5" />
-          </button>
-          <img
-            src={udyoraIcon}
-            alt="Udyora logo"
-            className="w-6 h-6 object-contain shrink-0"
-          />
-          <span className="font-semibold text-sm tracking-tight text-[#315C49]">Udyora</span>
-          <span className="text-xs text-[#789783] truncate">• {business.name || t('shell.myBusiness')}</span>
-        </div>
-      </header>
-
-      {/* Mobile Backdrop */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-[#24332B]/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Sidebar Navigation */}
-      <aside
-        className={`fixed lg:sticky top-0 lg:top-20 left-0 z-50 lg:z-10 h-screen lg:h-auto lg:max-h-[calc(100vh-6rem)] w-72 max-w-[85vw] lg:w-[272px] shrink-0 bg-white border-r lg:border border-[#DCE4DD] lg:rounded-xl lg:shadow-sm flex flex-col transition-transform duration-200 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        }`}
-      >
-        {/* Brand Header */}
-        <div className="px-4 py-4 border-b border-[#E5ECE6] flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#E8EFE9] border border-[#DCE4DD] flex items-center justify-center shrink-0 p-1.5">
-              <img
-                src={udyoraIcon}
-                alt="Udyora logo"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="min-w-0 leading-tight">
-              <span className="block font-semibold text-base tracking-tight text-[#24332B]">
-                Udyora
-              </span>
-              <p className="text-xs text-[#6B7A71] truncate mt-0.5">
-                {t('shell.founder')} • {business.name || t('shell.myBusiness')}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-[#5B6B62] hover:bg-[#E8EFE9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/40"
-            aria-label="Close menu"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Grouped Navigation Links */}
-        <nav
-          className="flex-1 px-3 py-3 space-y-4 overflow-y-auto"
-          aria-label="Founder module navigation"
+    <div className="w-full text-[#24332B] flex flex-col gap-5">
+      {/* Compact Workspace Top Bar: Back Arrow + Wrapping Section Tabs (no clipping/scrollbar) */}
+      <div className="bg-white border border-[#DCE4DD] rounded-xl px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex items-start gap-2.5 shadow-xs">
+        <button
+          type="button"
+          onClick={handleBack}
+          title={ti('common.backToDashboard')}
+          aria-label={ti('common.backToDashboard')}
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DCE4DD] bg-[#F7F8F5] text-[#24332B] hover:bg-[#E8EFE9] hover:border-[#789783] hover:text-[#315C49] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/40"
         >
-          {NAV_GROUPS.map((group) => (
-            <div key={group.id} className="space-y-1">
-              <p className="px-3 pb-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#789783]">
-                {group.label}
-              </p>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const showLowBadge = item.path === 'inventory' && summary.lowStockProducts.length > 0;
-                const label = item.workspaceKey ? copy[item.workspaceKey] : t(item.labelKey);
+          <ArrowLeft className="w-4 h-4" />
+        </button>
 
-                return (
-                  <NavLink
-                    key={item.path}
-                    to={item.fullPath}
-                    title={label}
-                    onClick={() => setSidebarOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13.5px] leading-snug font-medium transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/35 ${
-                        isActive
-                          ? 'bg-[#315C49] text-white shadow-sm'
-                          : 'text-[#3A4B41] hover:bg-[#E8EFE9] hover:text-[#24332B]'
-                      }`
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        <span className="flex items-center gap-2.5 min-w-0">
-                          <Icon
-                            className={`w-[17px] h-[17px] shrink-0 ${
-                              isActive ? 'text-white' : 'text-[#789783]'
-                            }`}
-                          />
-                          <span className="break-words">{label}</span>
-                        </span>
-                        {showLowBadge && (
-                          <span
-                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
-                              isActive
-                                ? 'bg-white/20 text-white'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {summary.lowStockProducts.length}
-                          </span>
-                        )}
-                      </>
+        <nav
+          className="flex-1 min-w-0 flex flex-wrap items-center gap-1"
+          aria-label="Founder Hub workspace navigation"
+        >
+          {allNavItems.map((item) => {
+            const Icon = item.icon;
+            const showLowBadge = item.path === 'inventory' && summary.lowStockProducts.length > 0;
+            const label = item.workspaceKey ? copy[item.workspaceKey] : t(item.labelKey);
+            const targetTo = item.path === 'dashboard' ? basePath : `${basePath}/${item.path}`;
+
+            return (
+              <NavLink
+                key={item.path}
+                to={targetTo}
+                end={item.path === 'dashboard'}
+                title={label}
+                className={({ isActive }) =>
+                  `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12.5px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315C49]/35 ${
+                    isActive
+                      ? 'bg-[#315C49] text-white shadow-xs'
+                      : 'text-[#3A4B41] hover:bg-[#E8EFE9] hover:text-[#24332B]'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isActive ? 'text-white' : 'text-[#789783]'
+                      }`}
+                    />
+                    <span>{label}</span>
+                    {showLowBadge && (
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {summary.lowStockProducts.length}
+                      </span>
                     )}
-                  </NavLink>
-                );
-              })}
-            </div>
-          ))}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        {/* Local Storage Footer */}
-        <div className="p-3 border-t border-[#E5ECE6] shrink-0">
-          <button
-            type="button"
-            onClick={handleClearData}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg border border-[#CBD6CE] text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            {t('shell.clearData')}
-          </button>
-        </div>
-      </aside>
+        <button
+          type="button"
+          onClick={handleClearData}
+          title={t('shell.clearData')}
+          aria-label={t('shell.clearData')}
+          className="mt-0.5 hidden sm:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#DCE4DD] text-[#5B6B62] hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
 
-      {/* Main Content Area */}
+      {/* Main Content Area (Full Width) */}
       <main className="flex-1 min-w-0 w-full">
         {notice && (
           <div
@@ -4406,7 +4558,7 @@ function FounderShell() {
         )}
 
         <Routes>
-          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route index element={<FounderOverview />} />
           <Route path="dashboard" element={<FounderOverview />} />
           <Route path="business" element={<BusinessProfile />} />
           <Route path="inventory" element={<InventoryManagement />} />
@@ -4417,7 +4569,7 @@ function FounderShell() {
           <Route path="customers" element={<CustomerRecords />} />
           <Route path="compliance" element={<ComplianceAndDocuments />} />
           <Route path="funding" element={<SchemesAndLoans />} />
-          <Route path="*" element={<Navigate to="dashboard" replace />} />
+          <Route path="*" element={<FounderOverview />} />
         </Routes>
       </main>
     </div>

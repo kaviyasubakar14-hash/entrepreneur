@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
 import { AppProvider, useApp } from './store';
 import { NetworkModule } from './modules/network';
@@ -15,6 +15,7 @@ import {
   AdminPage,
   NotFoundPage,
 } from './pages/AdminAndModules';
+
 function NetworkRouteWrapper() {
   const { currentUser } = useApp();
 
@@ -34,14 +35,15 @@ function NetworkRouteWrapper() {
     : null;
 
   return (
-  <NetworkModule
-  currentUser={networkUser}
-  demoMode={false}
-  withFallback={false}
-  withShell={false}
-  />
+    <NetworkModule
+      currentUser={networkUser}
+      demoMode={false}
+      withFallback={false}
+      withShell={false}
+    />
   );
 }
+
 export default function App() {
   return (
     <LanguageProvider>
@@ -67,8 +69,18 @@ export default function App() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/founder-hub/*" element={<FounderDashboard />} />
               <Route path="/founder/*" element={<FounderDashboard />} />
+              <Route path="/ai-guidance/*" element={<AiRoutes />} />
               <Route path="/ai/*" element={<AiRoutes />} />
+              <Route
+                path="/mentor-hub"
+                element={<Navigate to="/mentor/discover" replace />}
+              />
+              <Route
+                path="/distributor-hub"
+                element={<Navigate to="/distributor/discover" replace />}
+              />
               <Route
                 path="/*"
                 element={<NetworkRouteWrapper />}

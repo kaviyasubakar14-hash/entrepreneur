@@ -5,9 +5,9 @@ import AiChatPage from './AiChatPage';
 import IdeaAnalysisPage from './IdeaAnalysisPage';
 import BusinessPlanPage from './BusinessPlanPage';
 import ComplianceFundingPage from './ComplianceFundingPage';
+import { useLanguage } from '../../context/LanguageContext';
 import {
   fetchAiBackendStatus,
-  loadStoredLanguage,
   saveStoredLanguage,
   updateAiProviderConfig,
 } from './aiService';
@@ -21,11 +21,12 @@ export const AI_MODULE_ROUTES = [
 ];
 
 export default function AiRoutes() {
-  const [language, setLanguage] = useState(() => loadStoredLanguage());
+  // Single global language source of truth — synced with top-navbar LanguageSelector & Supabase
+  const { language, setLanguage } = useLanguage();
   const [backendStatus, setBackendStatus] = useState({
     ok: false,
     anyLlmConfigured: false,
-    primaryProvider: 'qwen',
+    primaryProvider: 'gemini',
     secondaryProvider: 'sarvam',
     providers: { qwen: { configured: false }, sarvam: { configured: false } },
     voice: { sttConfigured: false, ttsConfigured: false },

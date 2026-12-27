@@ -1,4 +1,5 @@
 import { LANGUAGES } from './aiContent';
+import { getAccessToken } from '../../services/apiClient';
 
 const STORAGE_KEYS = {
   language: 'udyora_ai_language',
@@ -163,9 +164,12 @@ export async function updateAiProviderConfig({ primaryProvider, secondaryProvide
 }
 
 export async function sendChatMessage({ message, language, history = [] }) {
+  const token = getAccessToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch('/api/ai/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ message, language, history }),
   });
   return parseApiJson(res);

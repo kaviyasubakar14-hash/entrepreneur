@@ -3,6 +3,7 @@ export const LANGUAGES = [
   { code: 'ta', label: 'Tamil', nativeLabel: 'தமிழ்', speechLocale: 'ta-IN' },
   { code: 'te', label: 'Telugu', nativeLabel: 'తెలుగు', speechLocale: 'te-IN' },
   { code: 'kn', label: 'Kannada', nativeLabel: 'ಕನ್ನಡ', speechLocale: 'kn-IN' },
+  { code: 'hi', label: 'Hindi', nativeLabel: 'हिन्दी', speechLocale: 'hi-IN' },
 ];
 
 export const UI_COPY = {
@@ -98,6 +99,29 @@ export const UI_COPY = {
     listen: 'ಕೇಳಿಸಿ',
     stopListeningTts: 'ಆಡಿಯೋ ನಿಲ್ಲಿಸಿ',
   },
+  hi: {
+    moduleTitle: 'लक्ष्मी — उद्योरा AI सहायक',
+    moduleSubtitle: 'पहली बार के और छोटे शहरों के उद्यमियों के लिए व्यावहारिक मार्गदर्शन',
+    navChat: 'लक्ष्मी से पूछें',
+    navIdea: 'विचार विश्लेषण',
+    navPlan: 'योजना और चेकलिस्ट',
+    navCompliance: 'अनुपालन',
+    navFunding: 'सरकारी योजनाएँ',
+    demoBadge: 'API सेटअप आवश्यक',
+    liveBadge: 'लक्ष्मी AI तैयार',
+    demoBanner:
+      'लाइव AI चैट और वॉयस सेवाओं के लिए backend/.env में GEMINI_API_KEY सेट करें।',
+    tomorrowTitle: 'कल करने योग्य 3 कदम',
+    clearChat: 'चैट साफ़ करें',
+    send: 'भेजें',
+    thinking: 'लक्ष्मी आपका मार्गदर्शन तैयार कर रही हैं...',
+    suggestedTitle: 'सुझाए गए प्रश्न',
+    inputPlaceholder: 'हिंदी, अंग्रेज़ी, तमिल, तेलुगु या कन्नड़ में लिखें...',
+    voiceStart: 'आवाज़ से पूछें',
+    voiceStop: 'माइक बंद करें',
+    listen: 'सुनें',
+    stopListeningTts: 'ऑडियो रोकें',
+  },
 };
 
 export const SUGGESTED_QUESTIONS = [
@@ -142,6 +166,7 @@ export const SUGGESTED_QUESTIONS = [
     ta: 'என் தொழிலுக்கு தமிழ்நாடு மற்றும் மத்திய அரசு திட்டங்கள் எவை உதவும்?',
     te: 'నా వ్యాపారానికి ఏ ప్రభుత్వ పథకాలు సహాయపడతాయి?',
     kn: 'ನನ್ನ ವ್ಯಾಪಾರಕ್ಕೆ ಯಾವ ಸರ್ಕಾರಿ ಯೋಜನೆಗಳು ನೆರವಾಗಬಹುದು?',
+    hi: 'मेरे व्यवसाय के लिए कौन सी सरकारी योजनाएँ सहायक हो सकती हैं?',
   },
 ];
 
@@ -355,6 +380,11 @@ const DEMO_TOMORROW_BY_LANG = {
     'ನಿಮ್ಮ ಪ್ರದೇಶದ 5 ಸಂಭಾವ್ಯ ಗ್ರಾಹಕರೊಂದಿಗೆ ಮಾತನಾಡಿ ಅವರ ಪ್ರಸ್ತುತ ಸಮಸ್ಯೆ ಮತ್ತು ಬೆಲೆ ನಿರೀಕ್ಷೆಯನ್ನು ತಿಳಿಯಿರಿ.',
     'ಮಾಸಿಕ ಸ್ಥಿರ ವೆಚ್ಚಗಳು ಮತ್ತು ಪ್ರತಿ ಯೂನಿಟ್ ವೆಚ್ಚವನ್ನು ಒಂದು ಪುಟದಲ್ಲಿ [ಅಂದಾಜು] ಆಗಿ ಬರೆಯಿರಿ.',
     'ವ್ಯಾಪಾರದ ಹೆಸರು ಮತ್ತು ಬ್ಯಾಂಕ್ ವಿವರಗಳನ್ನು ಖಚಿತಪಡಿಸಿದ ನಂತರ udyamregistration.gov.in ನಲ್ಲಿ ಉಚಿತವಾಗಿ ನೋಂದಾಯಿಸಿ.',
+  ],
+  hi: [
+    'अपने क्षेत्र के 5 संभावित ग्राहकों से उनकी ज़रूरत और वर्तमान मूल्य पर बात करें।',
+    'मासिक निश्चित खर्च और प्रति यूनिट लागत को एक पेज पर लिखें।',
+    'व्यवसाय का नाम और बैंक विवरण तय करने के बाद udyamregistration.gov.in पर मुफ़्त पंजीकरण करें।',
   ],
 };
 

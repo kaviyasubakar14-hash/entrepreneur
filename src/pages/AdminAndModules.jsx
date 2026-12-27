@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
   Briefcase,
@@ -33,6 +34,7 @@ function statusBadgeTone(status) {
 
 export function AdminPage() {
   const { currentUser, users, updateVerificationStatus, logout } = useApp();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState('all');
@@ -112,9 +114,9 @@ export function AdminPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Governance"
-        title="Admin Console"
-        description="Manage registered users and update Mentor and Distributor verification statuses."
+        eyebrow={t('admin.eyebrow')}
+        title={t('admin.title')}
+        description={t('admin.description')}
       />
 
       {feedback && (

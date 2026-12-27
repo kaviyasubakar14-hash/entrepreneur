@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { apiRequest, getAccessToken, setAccessToken } from './services/apiClient';
 
 const STORAGE_KEYS = {
   users: 'udyora_users_v1',
@@ -38,10 +39,10 @@ export const ROLE_LABELS = {
 };
 
 export const ROLE_HOME_ROUTE = {
-  founder: '/founder',
-  mentor: '/mentor',
-  distributor: '/distributor',
-  admin: '/admin',
+  founder: '/founder-hub',
+  mentor: '/founder-hub',
+  distributor: '/founder-hub',
+  admin: '/founder-hub',
 };
 
 // Concise UI strings for key navigation & shell controls so language preference gives live feedback.
@@ -552,8 +553,48 @@ export function AppProvider({ children }) {
   };
 
   const logout = () => {
+    const token = getAccessToken();
+    if (token) {
+      apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
+      setAccessToken('');
+    }
     setCurrentUserId(null);
   };
+
+  // Restore Supabase session on mount when a valid Bearer token is present
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) return;
+    apiRequest('/auth/me')
+      .then((res) => {
+        if (!res?.user?.id) return;
+        const p = res.user;
+        const mapped = {
+          id: p.id,
+          fullName: p.full_name || 'Entrepreneur',
+          mobile: p.phone || '',
+          email: p.email,
+          role: p.role || 'founder',
+          state: p.state || '',
+          district: p.district || '',
+          city: p.city || '',
+          language: p.preferred_language || 'en',
+          bio: p.bio || '',
+          verificationStatus: p.verification_status || 'verified',
+          details: res.roleDetails || {},
+          createdAt: p.created_at || new Date().toISOString(),
+        };
+        setUsers((prev) =>
+          prev.some((u) => u.id === mapped.id)
+            ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+            : [mapped, ...prev]
+        );
+        setCurrentUserId(mapped.id);
+      })
+      .catch(() => {
+        // Token expired or backend offline
+      });
+  }, []);
 
   const resetPasswordByMobile = (mobileInput, newPassword) => {
     const mobile = normalizeMobile(mobileInput);

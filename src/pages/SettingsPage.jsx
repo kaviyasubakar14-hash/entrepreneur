@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Bell,
   ChevronDown,
@@ -27,11 +28,11 @@ import { LANGUAGES, ROLE_LABELS, useApp } from '../store';
 import { useLanguage } from '../context/LanguageContext';
 
 const TABS = [
-  { id: 'appearance', label: 'Appearance & Language', icon: Palette },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'privacy', label: 'Privacy & Security', icon: Shield },
-  { id: 'help', label: 'Help & Support', icon: HelpCircle },
-  { id: 'account', label: 'Account Management', icon: UserCog },
+  { id: 'appearance', labelKey: 'settings.tabAppearance', icon: Palette },
+  { id: 'notifications', labelKey: 'settings.tabNotifications', icon: Bell },
+  { id: 'privacy', labelKey: 'settings.tabPrivacy', icon: Shield },
+  { id: 'help', labelKey: 'settings.tabHelp', icon: HelpCircle },
+  { id: 'account', labelKey: 'settings.tabAccount', icon: UserCog },
 ];
 
 const FAQS = [
@@ -64,6 +65,7 @@ export default function SettingsPage() {
     resetDemoData,
   } = useApp();
   const { languageName, setLanguage } = useLanguage();
+  const { t } = useTranslation();
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('appearance');
@@ -119,9 +121,9 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Preferences"
-        title="Settings"
-        description="Manage appearance, language, notifications, privacy controls, help resources, and your account."
+        eyebrow={t('settings.eyebrow')}
+        title={t('settings.title')}
+        description={t('settings.description')}
       />
 
       {savedNotice && (
@@ -152,7 +154,7 @@ export default function SettingsPage() {
                   }}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="whitespace-nowrap">{tab.label}</span>
+                  <span className="whitespace-nowrap">{t(tab.labelKey)}</span>
                 </button>
               );
             })}
@@ -165,30 +167,30 @@ export default function SettingsPage() {
             <div className="surface-card rounded-xl p-6 sm:p-7 space-y-6">
               <div className="space-y-1 border-b pb-4">
                 <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-                  Appearance & Language
+                  {t('settings.appearanceTitle')}
                 </h2>
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-                  Changes apply immediately and are persisted in your browser.
+                  {t('settings.appearanceDesc')}
                 </p>
               </div>
 
               {/* Theme */}
               <div className="space-y-2.5">
                 <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                  Theme
+                  {t('settings.theme')}
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {[
                     {
                       id: 'light',
-                      label: 'Light mode',
-                      desc: 'Calm off-white background with white surfaces.',
+                      label: t('settings.lightMode'),
+                      desc: t('settings.lightDesc'),
                       icon: Sun,
                     },
                     {
                       id: 'dark',
-                      label: 'Dark mode',
-                      desc: 'Low-glare deep forest surfaces for evening use.',
+                      label: t('settings.darkMode'),
+                      desc: t('settings.darkDesc'),
                       icon: Moon,
                     },
                   ].map((option) => {

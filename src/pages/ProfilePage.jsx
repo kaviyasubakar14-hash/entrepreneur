@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, Edit3, Lock, MapPin, Phone, Mail, Globe2 } from 'lucide-react';
 import {
   Alert,
@@ -26,6 +27,7 @@ function getStatusTone(status) {
 
 export default function ProfilePage() {
   const { currentUser, updateProfile, changePassword } = useApp();
+  const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(null);
   const [errors, setErrors] = useState({});
@@ -185,23 +187,23 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Account"
-        title="Profile"
-        description="View and update your personal details, location, preferred language, and role-specific information."
+        eyebrow={t('profile.eyebrow')}
+        title={t('profile.title')}
+        description={t('profile.description')}
         actions={
           !editing ? (
             <Button onClick={() => setEditing(true)}>
               <Edit3 className="h-4 w-4" />
-              Edit Profile
+              {t('profile.editBtn')}
             </Button>
           ) : (
             <>
               <Button variant="secondary" onClick={handleCancel}>
-                Cancel
+                {t('profile.cancelBtn')}
               </Button>
               <Button onClick={handleSave}>
                 <Check className="h-4 w-4" />
-                Save Changes
+                {t('profile.saveBtn')}
               </Button>
             </>
           )
@@ -265,7 +267,7 @@ export default function ProfilePage() {
       <form onSubmit={handleSave} className="grid gap-6 lg:grid-cols-12">
         <div className="surface-card rounded-xl p-6 space-y-5 lg:col-span-7">
           <h3 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-            Personal information
+            {t('profile.personalInfo')}
           </h3>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Full name" htmlFor="p-name" error={errors.fullName} required={editing}>
@@ -403,7 +405,7 @@ export default function ProfilePage() {
         <div className="surface-card rounded-xl p-6 space-y-5 lg:col-span-5">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              {ROLE_LABELS[currentUser.role]} details
+              {t('profile.roleDetails', { role: ROLE_LABELS[currentUser.role] })}
             </h3>
             <Badge tone="neutral">{ROLE_LABELS[currentUser.role]}</Badge>
           </div>
@@ -445,7 +447,7 @@ export default function ProfilePage() {
         <div className="flex items-center gap-2">
           <Lock className="h-4 w-4" style={{ color: 'var(--primary)' }} />
           <h3 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-            Update password
+            {t('profile.updatePassword')}
           </h3>
         </div>
         {pwdFeedback.text && (
@@ -484,7 +486,7 @@ export default function ProfilePage() {
         </div>
         <div className="flex justify-end">
           <Button type="submit" variant="secondary">
-            Change Password
+            {t('profile.changePasswordBtn')}
           </Button>
         </div>
       </form>

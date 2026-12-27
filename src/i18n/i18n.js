@@ -1,10 +1,11 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
-import en from './en.json';
-import ta from './ta.json';
-import te from './te.json';
-import kn from './kn.json';
-import hi from './hi.json';
+import LanguageDetector from 'i18next-browser-languagedetector';
+import en from '../locales/en.json';
+import ta from '../locales/ta.json';
+import te from '../locales/te.json';
+import kn from '../locales/kn.json';
+import hi from '../locales/hi.json';
 
 export const LANGUAGE_STORAGE_KEY = 'udyora_language';
 
@@ -44,14 +45,29 @@ const resources = {
   hi: { translation: hi },
 };
 
-i18n.use(initReactI18next).init({
-  resources,
-  lng: getInitialLanguage(),
-  fallbackLng: 'en',
-  interpolation: {
-    escapeValue: false,
-  },
-  returnEmptyString: false,
-});
+i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources,
+    lng: getInitialLanguage(),
+    fallbackLng: 'en',
+    supportedLngs: ['en', 'ta', 'te', 'kn', 'hi'],
+    saveMissing: import.meta.env.DEV,
+    missingKeyHandler: (lngs, ns, key) => {
+      if (import.meta.env.DEV) {
+        console.warn(`[i18n] Missing translation key "${key}" in [${lngs.join(', ')}] (ns: ${ns})`);
+      }
+    },
+    detection: {
+      order: ['localStorage', 'navigator'],
+      lookupLocalStorage: LANGUAGE_STORAGE_KEY,
+      caches: ['localStorage'],
+    },
+    interpolation: {
+      escapeValue: false,
+    },
+    returnEmptyString: false,
+  });
 
 export default i18n;
