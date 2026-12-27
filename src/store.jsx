@@ -177,7 +177,17 @@ const SEEDED_USERS = [
     details: {
       businessName: 'Deccan Grain Foods',
       businessStage: 'Early Stage',
-      industry: 'Food & Agribusiness',
+      industry: 'Food & Beverages',
+      businessDomain: 'food_beverages',
+      businessSubdomain: 'Packaged Foods & Snacks',
+      secondaryDomains: ['agriculture_produce'],
+      legalStructure: 'Sole Proprietorship',
+      annualTurnoverBand: 'Under ₹12L',
+      employeeCount: 3,
+      hasPhysicalPremises: true,
+      sellsOnline: true,
+      interstateSales: false,
+      exportsGoodsOrServices: false,
       fundingRange: '₹5L – ₹25L',
     },
     createdAt: '2026-10-03T10:30:00.000Z',
@@ -198,7 +208,17 @@ const SEEDED_USERS = [
     details: {
       businessName: 'GreenFold Packs',
       businessStage: 'Idea',
-      industry: 'Sustainable Manufacturing',
+      industry: 'Manufacturing & Wholesale',
+      businessDomain: 'manufacturing',
+      businessSubdomain: 'Sustainable / Eco Manufacturing',
+      secondaryDomains: [],
+      legalStructure: 'Partnership',
+      annualTurnoverBand: 'Under ₹12L',
+      employeeCount: 6,
+      hasPhysicalPremises: true,
+      sellsOnline: false,
+      interstateSales: true,
+      exportsGoodsOrServices: false,
       fundingRange: 'Under ₹5L',
     },
     createdAt: '2026-11-11T14:15:00.000Z',
@@ -569,6 +589,38 @@ export function AppProvider({ children }) {
       .then((res) => {
         if (!res?.user?.id) return;
         const p = res.user;
+        const rd = res.roleDetails || {};
+        const normalizedDetails =
+          p.role === 'founder'
+            ? {
+                ...rd,
+                businessName: rd.business_name || rd.businessName || '',
+                businessStage: rd.business_stage || rd.businessStage || 'Idea',
+                industry: rd.business_category || rd.industry || '',
+                businessDomain: rd.business_domain || rd.businessDomain || '',
+                businessSubdomain: rd.business_subdomain || rd.businessSubdomain || '',
+                secondaryDomains: Array.isArray(rd.secondary_domains)
+                  ? rd.secondary_domains
+                  : rd.secondaryDomains || [],
+                legalStructure: rd.legal_structure || rd.legalStructure || 'Sole Proprietorship',
+                businessActivities: Array.isArray(rd.business_activities)
+                  ? rd.business_activities
+                  : rd.businessActivities || [],
+                annualTurnoverBand: rd.annual_turnover_band || rd.annualTurnoverBand || 'Under ₹12L',
+                employeeCount: Number(rd.employee_count ?? rd.employeeCount ?? 0) || 0,
+                hasPhysicalPremises: Boolean(rd.has_physical_premises ?? rd.hasPhysicalPremises),
+                interstateSales: Boolean(rd.interstate_sales ?? rd.interstateSales),
+                sellsOnline: Boolean(rd.sells_online ?? rd.sellsOnline),
+                exportsGoodsOrServices: Boolean(
+                  rd.exports_goods_or_services ?? rd.exportsGoodsOrServices
+                ),
+                businessLocation: rd.business_location || rd.businessLocation || '',
+                businessDescription: rd.business_description || rd.businessDescription || '',
+                productsAndServices: rd.products_and_services || rd.productsAndServices || '',
+                fundingRange: rd.funding_range || rd.fundingRange || 'Under ₹5L',
+              }
+            : rd;
+
         const mapped = {
           id: p.id,
           fullName: p.full_name || 'Entrepreneur',
@@ -581,7 +633,7 @@ export function AppProvider({ children }) {
           language: p.preferred_language || 'en',
           bio: p.bio || '',
           verificationStatus: p.verification_status || 'verified',
-          details: res.roleDetails || {},
+          details: normalizedDetails,
           createdAt: p.created_at || new Date().toISOString(),
         };
         setUsers((prev) =>
@@ -650,6 +702,18 @@ export function AppProvider({ children }) {
 
     if (updates.language && UI_TEXT[updates.language]) {
       setSettings((prev) => ({ ...prev, language: updates.language }));
+    }
+
+    // Best-effort sync to backend Supabase if Bearer token is active
+    if (getAccessToken() && updates.details) {
+      const targetUser = users.find((u) => u.id === userId);
+      if (targetUser?.role === 'founder') {
+        const mergedDetails = { ...(targetUser.details || {}), ...updates.details };
+        apiRequest('/compliance/profile', {
+          method: 'PUT',
+          body: JSON.stringify(mergedDetails),
+        }).catch(() => {});
+      }
     }
 
     return { ok: true };

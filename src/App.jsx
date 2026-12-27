@@ -4,6 +4,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { AppProvider, useApp } from './store';
 import { NetworkModule } from './modules/network';
 import { AppShell, ProtectedRoute, PublicLayout } from './components/Layout';
+import FloatingVoiceNavigator from './components/FloatingVoiceNavigator';
 import HomePage from './pages/HomePage';
 import { AboutPage, ContactPage, FeaturesPage } from './pages/PublicPages';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
@@ -96,6 +97,7 @@ export default function App() {
               }
             />
           </Routes>
+          <FloatingVoiceNavigator />
         </BrowserRouter>
       </AppProvider>
     </LanguageProvider>

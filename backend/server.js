@@ -11,6 +11,8 @@ import mentorRoutes from './routes/mentorRoutes.js';
 import distributorRoutes from './routes/distributorRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import complianceRoutes from './routes/complianceRoutes.js';
+import navigationRoutes from './routes/navigationRoutes.js';
 
 dotenv.config();
 
@@ -84,6 +86,8 @@ app.use('/api/distributor-requests', (req, res, next) => {
 });
 app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/compliance', complianceRoutes);
+app.use('/api/navigation', navigationRoutes);
 
 // Secure Gemini dynamic UI translation endpoint (preserved)
 const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;

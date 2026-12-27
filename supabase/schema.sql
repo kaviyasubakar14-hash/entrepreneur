@@ -35,6 +35,17 @@ create table if not exists public.founder_profiles (
   user_id uuid not null unique references public.profiles (id) on delete cascade,
   business_name text not null default '',
   business_category text default '',
+  business_domain text default '',
+  business_subdomain text default '',
+  secondary_domains jsonb not null default '[]'::jsonb,
+  legal_structure text not null default 'Sole Proprietorship',
+  business_activities jsonb not null default '[]'::jsonb,
+  annual_turnover_band text default 'Under ₹12L',
+  employee_count integer not null default 0,
+  has_physical_premises boolean not null default false,
+  interstate_sales boolean not null default false,
+  sells_online boolean not null default false,
+  exports_goods_or_services boolean not null default false,
   business_location text default '',
   business_description text default '',
   business_stage text default 'Idea',
@@ -44,7 +55,21 @@ create table if not exists public.founder_profiles (
   updated_at timestamptz not null default now()
 );
 
+alter table public.founder_profiles
+  add column if not exists business_domain text default '',
+  add column if not exists business_subdomain text default '',
+  add column if not exists secondary_domains jsonb not null default '[]'::jsonb,
+  add column if not exists legal_structure text not null default 'Sole Proprietorship',
+  add column if not exists business_activities jsonb not null default '[]'::jsonb,
+  add column if not exists annual_turnover_band text default 'Under ₹12L',
+  add column if not exists employee_count integer not null default 0,
+  add column if not exists has_physical_premises boolean not null default false,
+  add column if not exists interstate_sales boolean not null default false,
+  add column if not exists sells_online boolean not null default false,
+  add column if not exists exports_goods_or_services boolean not null default false;
+
 create index if not exists idx_founder_profiles_user_id on public.founder_profiles (user_id);
+create index if not exists idx_founder_profiles_domain on public.founder_profiles (business_domain);
 
 -- -----------------------------------------------------------------------------
 -- 3. business_plans
@@ -217,6 +242,59 @@ create table if not exists public.notifications (
 create index if not exists idx_notifications_user_id on public.notifications (user_id, created_at desc);
 
 -- -----------------------------------------------------------------------------
+-- 13. compliance_records (per-user domain-specific compliance tracking)
+-- -----------------------------------------------------------------------------
+create table if not exists public.compliance_records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  requirement_id text not null,
+  domain_snapshot text default '',
+  application_status text not null default 'not_started' check (
+    application_status in ('not_started', 'preparing', 'submitted', 'in_review', 'approved', 'renewal_due', 'expired')
+  ),
+  is_completed boolean not null default false,
+  reference_number text default '',
+  issue_date date,
+  expiry_date date,
+  renewal_reminder_days integer not null default 45 check (renewal_reminder_days >= 0),
+  checklist_state jsonb not null default '{}'::jsonb,
+  notes text default '',
+  verified_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, requirement_id)
+);
+
+create index if not exists idx_compliance_records_user_id on public.compliance_records (user_id);
+create index if not exists idx_compliance_records_expiry on public.compliance_records (user_id, expiry_date);
+
+-- -----------------------------------------------------------------------------
+-- 14. compliance_documents (per-user uploaded & verified compliance documents)
+-- -----------------------------------------------------------------------------
+create table if not exists public.compliance_documents (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  requirement_id text not null,
+  doc_checklist_id text default '',
+  document_name text not null,
+  file_name text not null,
+  file_type text default '',
+  file_size integer not null default 0,
+  file_data_url text default '',
+  verification_status text not null default 'pending_review' check (
+    verification_status in ('pending_review', 'verified', 'rejected', 'expired')
+  ),
+  verification_notes text default '',
+  issue_date date,
+  expiry_date date,
+  uploaded_at timestamptz not null default now(),
+  verified_at timestamptz,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_compliance_documents_user_id on public.compliance_documents (user_id, requirement_id);
+
+-- -----------------------------------------------------------------------------
 -- Updated-at trigger helper
 -- -----------------------------------------------------------------------------
 create or replace function public.set_updated_at()
@@ -262,6 +340,14 @@ drop trigger if exists trg_inventory_updated_at on public.inventory;
 create trigger trg_inventory_updated_at before update on public.inventory
   for each row execute function public.set_updated_at();
 
+drop trigger if exists trg_compliance_records_updated_at on public.compliance_records;
+create trigger trg_compliance_records_updated_at before update on public.compliance_records
+  for each row execute function public.set_updated_at();
+
+drop trigger if exists trg_compliance_documents_updated_at on public.compliance_documents;
+create trigger trg_compliance_documents_updated_at before update on public.compliance_documents
+  for each row execute function public.set_updated_at();
+
 -- -----------------------------------------------------------------------------
 -- Row Level Security (RLS)
 -- -----------------------------------------------------------------------------
@@ -277,6 +363,8 @@ alter table public.sales enable row level security;
 alter table public.expenses enable row level security;
 alter table public.ai_chat_history enable row level security;
 alter table public.notifications enable row level security;
+alter table public.compliance_records enable row level security;
+alter table public.compliance_documents enable row level security;
 
 -- profiles: users can read/insert/update only their own profile
 drop policy if exists "profiles_select_own" on public.profiles;
@@ -420,6 +508,14 @@ drop policy if exists "notifications_own_all" on public.notifications;
 create policy "notifications_own_all" on public.notifications
   for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
+drop policy if exists "compliance_records_own_all" on public.compliance_records;
+create policy "compliance_records_own_all" on public.compliance_records
+  for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
+drop policy if exists "compliance_documents_own_all" on public.compliance_documents;
+create policy "compliance_documents_own_all" on public.compliance_documents
+  for all to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+
 -- -----------------------------------------------------------------------------
 -- Explicit Data API Grants (RLS enforces row ownership; anon gets no CRUD)
 -- -----------------------------------------------------------------------------
@@ -435,6 +531,8 @@ grant select, insert, update, delete on public.sales to authenticated;
 grant select, insert, update, delete on public.expenses to authenticated;
 grant select, insert, update, delete on public.ai_chat_history to authenticated;
 grant select, insert, update, delete on public.notifications to authenticated;
+grant select, insert, update, delete on public.compliance_records to authenticated;
+grant select, insert, update, delete on public.compliance_documents to authenticated;
 
 grant select, insert, update, delete on
   public.profiles,
@@ -448,5 +546,7 @@ grant select, insert, update, delete on
   public.sales,
   public.expenses,
   public.ai_chat_history,
-  public.notifications
+  public.notifications,
+  public.compliance_records,
+  public.compliance_documents
 to service_role;

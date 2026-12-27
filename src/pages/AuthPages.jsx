@@ -21,6 +21,12 @@ import {
   useApp,
 } from '../store';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  BUSINESS_ACTIVITY_OPTIONS,
+  BUSINESS_DOMAINS,
+  LEGAL_STRUCTURES,
+  getDomainMeta,
+} from '../../shared/complianceEngine';
 
 const REMEMBERED_ID_KEY = 'udyora_remembered_identifier';
 
@@ -77,7 +83,12 @@ export function RegisterPage() {
     // Role-specific details
     businessName: '',
     businessStage: 'Idea',
-    industry: '',
+    industry: 'Food & Beverages',
+    businessDomain: 'food_beverages',
+    businessSubdomain: 'Packaged Foods & Snacks',
+    secondaryDomains: [],
+    legalStructure: 'Sole Proprietorship',
+    businessActivities: [],
     fundingRange: 'Under ₹5L',
     expertise: '',
     experienceYears: '',
@@ -131,7 +142,9 @@ export function RegisterPage() {
     if (!form.city.trim()) next.city = 'register.errors.cityRequired';
 
     if (form.role === 'founder') {
-      if (!form.industry.trim()) next.industry = 'register.errors.industryRequired';
+      if (!form.businessDomain && !form.industry.trim()) {
+        next.industry = 'register.errors.industryRequired';
+      }
     } else if (form.role === 'mentor') {
       if (!form.expertise.trim()) next.expertise = 'register.errors.expertiseRequired';
       if (!form.experienceYears || Number(form.experienceYears) < 1) {
@@ -152,12 +165,22 @@ export function RegisterPage() {
     setErrorKeys(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
+    const selectedDomainMeta = getDomainMeta(form.businessDomain || form.industry);
     const details =
       form.role === 'founder'
         ? {
             businessName: form.businessName.trim() || 'Not specified yet',
             businessStage: form.businessStage,
-            industry: form.industry.trim(),
+            industry: selectedDomainMeta.label,
+            businessDomain: selectedDomainMeta.id,
+            businessSubdomain: form.businessSubdomain || selectedDomainMeta.subdomains[0] || '',
+            secondaryDomains: Array.isArray(form.secondaryDomains) ? form.secondaryDomains : [],
+            legalStructure: form.legalStructure || 'Sole Proprietorship',
+            businessActivities: Array.isArray(form.businessActivities) ? form.businessActivities : [],
+            hasPhysicalPremises: (form.businessActivities || []).includes('physical_premises'),
+            sellsOnline: (form.businessActivities || []).includes('sells_online'),
+            interstateSales: (form.businessActivities || []).includes('interstate_sales'),
+            exportsGoodsOrServices: (form.businessActivities || []).includes('exports'),
             fundingRange: form.fundingRange,
           }
         : form.role === 'mentor'
@@ -478,59 +501,178 @@ export function RegisterPage() {
               {t('register.stepRoleDetails', { role: activeRoleLabel })}
             </h2>
 
-            {form.role === 'founder' && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label={t('register.founder.businessName')} htmlFor="f-bname">
-                  <Input
-                    id="f-bname"
-                    placeholder={t('register.founder.businessNamePlaceholder')}
-                    value={form.businessName}
-                    onChange={(e) => update('businessName', e.target.value)}
-                  />
-                </Field>
-                <Field label={t('register.founder.businessStage')} htmlFor="f-stage">
-                  <Select
-                    id="f-stage"
-                    value={form.businessStage}
-                    onChange={(e) => update('businessStage', e.target.value)}
-                  >
-                    <option value="Idea">{t('register.founder.stages.idea')}</option>
-                    <option value="Early Stage">{t('register.founder.stages.early')}</option>
-                    <option value="Operating">{t('register.founder.stages.operating')}</option>
-                    <option value="Scaling">{t('register.founder.stages.scaling')}</option>
-                  </Select>
-                </Field>
-                <Field
-                  label={t('register.founder.industry')}
-                  htmlFor="f-industry"
-                  required
-                  error={errorKeys.industry ? t(errorKeys.industry) : ''}
-                >
-                  <Input
-                    id="f-industry"
-                    placeholder={t('register.founder.industryPlaceholder')}
-                    value={form.industry}
-                    error={errorKeys.industry}
-                    onChange={(e) => update('industry', e.target.value)}
-                  />
-                </Field>
-                <Field label={t('register.founder.fundingRange')} htmlFor="f-funding">
-                  <Select
-                    id="f-funding"
-                    value={form.fundingRange}
-                    onChange={(e) => update('fundingRange', e.target.value)}
-                  >
-                    <option value="Under ₹5L">{t('register.founder.ranges.under5')}</option>
-                    <option value="₹5L – ₹25L">{t('register.founder.ranges.5to25')}</option>
-                    <option value="₹25L – ₹1Cr">{t('register.founder.ranges.25to100')}</option>
-                    <option value="Above ₹1Cr">{t('register.founder.ranges.above100')}</option>
-                    <option value="Bootstrapped for now">
-                      {t('register.founder.ranges.bootstrapped')}
-                    </option>
-                  </Select>
-                </Field>
-              </div>
-            )}
+            {form.role === 'founder' && (() => {
+              const currentDomainMeta = getDomainMeta(form.businessDomain || form.industry);
+              const toggleSecondary = (domId) => {
+                setForm((prev) => {
+                  const existing = Array.isArray(prev.secondaryDomains) ? prev.secondaryDomains : [];
+                  const next = existing.includes(domId)
+                    ? existing.filter((d) => d !== domId)
+                    : [...existing, domId];
+                  return { ...prev, secondaryDomains: next };
+                });
+              };
+              const toggleActivity = (actId) => {
+                setForm((prev) => {
+                  const existing = Array.isArray(prev.businessActivities) ? prev.businessActivities : [];
+                  const next = existing.includes(actId)
+                    ? existing.filter((a) => a !== actId)
+                    : [...existing, actId];
+                  return { ...prev, businessActivities: next };
+                });
+              };
+
+              return (
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label={t('register.founder.businessName')} htmlFor="f-bname">
+                      <Input
+                        id="f-bname"
+                        placeholder={t('register.founder.businessNamePlaceholder')}
+                        value={form.businessName}
+                        onChange={(e) => update('businessName', e.target.value)}
+                      />
+                    </Field>
+                    <Field label={t('register.founder.businessStage')} htmlFor="f-stage">
+                      <Select
+                        id="f-stage"
+                        value={form.businessStage}
+                        onChange={(e) => update('businessStage', e.target.value)}
+                      >
+                        <option value="Idea">{t('register.founder.stages.idea')}</option>
+                        <option value="Early Stage">{t('register.founder.stages.early')}</option>
+                        <option value="Operating">{t('register.founder.stages.operating')}</option>
+                        <option value="Scaling">{t('register.founder.stages.scaling')}</option>
+                      </Select>
+                    </Field>
+                    <Field
+                      label={t('register.founder.industry')}
+                      htmlFor="f-industry"
+                      required
+                      error={errorKeys.industry ? t(errorKeys.industry) : ''}
+                    >
+                      <Select
+                        id="f-industry"
+                        value={currentDomainMeta.id}
+                        error={errorKeys.industry}
+                        onChange={(e) => {
+                          const nextMeta = getDomainMeta(e.target.value);
+                          setForm((prev) => ({
+                            ...prev,
+                            businessDomain: nextMeta.id,
+                            industry: nextMeta.label,
+                            businessSubdomain: nextMeta.subdomains[0] || '',
+                            secondaryDomains: (prev.secondaryDomains || []).filter(
+                              (d) => d !== nextMeta.id
+                            ),
+                          }));
+                          if (errorKeys.industry) {
+                            setErrorKeys((prev) => ({ ...prev, industry: '' }));
+                          }
+                        }}
+                      >
+                        {BUSINESS_DOMAINS.map((dom) => (
+                          <option key={dom.id} value={dom.id}>
+                            {dom.label}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Business subdomain" htmlFor="f-subdomain" required>
+                      <Select
+                        id="f-subdomain"
+                        value={form.businessSubdomain || currentDomainMeta.subdomains[0] || ''}
+                        onChange={(e) => update('businessSubdomain', e.target.value)}
+                      >
+                        {currentDomainMeta.subdomains.map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Legal structure" htmlFor="f-legal">
+                      <Select
+                        id="f-legal"
+                        value={form.legalStructure}
+                        onChange={(e) => update('legalStructure', e.target.value)}
+                      >
+                        {LEGAL_STRUCTURES.map((ls) => (
+                          <option key={ls} value={ls}>
+                            {ls}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label={t('register.founder.fundingRange')} htmlFor="f-funding">
+                      <Select
+                        id="f-funding"
+                        value={form.fundingRange}
+                        onChange={(e) => update('fundingRange', e.target.value)}
+                      >
+                        <option value="Under ₹5L">{t('register.founder.ranges.under5')}</option>
+                        <option value="₹5L – ₹25L">{t('register.founder.ranges.5to25')}</option>
+                        <option value="₹25L – ₹1Cr">{t('register.founder.ranges.25to100')}</option>
+                        <option value="Above ₹1Cr">{t('register.founder.ranges.above100')}</option>
+                        <option value="Bootstrapped for now">
+                          {t('register.founder.ranges.bootstrapped')}
+                        </option>
+                      </Select>
+                    </Field>
+                  </div>
+
+                  {/* Multi-domain & Activity Selection */}
+                  <div className="space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+                    <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                      Additional domains (optional — if your business operates in multiple sectors)
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BUSINESS_DOMAINS.filter((d) => d.id !== currentDomainMeta.id && d.id !== 'other').map((dom) => {
+                        const checked = (form.secondaryDomains || []).includes(dom.id);
+                        return (
+                          <button
+                            key={dom.id}
+                            type="button"
+                            onClick={() => toggleSecondary(dom.id)}
+                            className="rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+                            style={{
+                              backgroundColor: checked ? 'var(--soft-green)' : 'var(--surface)',
+                              borderColor: checked ? 'var(--primary)' : 'var(--border)',
+                              color: checked ? 'var(--primary)' : 'var(--text-muted)',
+                            }}
+                          >
+                            {checked ? '✓ ' : '+ '}
+                            {dom.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+                    <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                      Business activities (helps tailor compliance checklists)
+                    </p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {BUSINESS_ACTIVITY_OPTIONS.slice(0, 4).map((act) => {
+                        const checked = (form.businessActivities || []).includes(act.id);
+                        return (
+                          <label key={act.id} className="flex items-start gap-2 text-xs cursor-pointer" style={{ color: 'var(--text-muted)' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleActivity(act.id)}
+                              className="mt-0.5 accent-[#315C49]"
+                            />
+                            <span>{act.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
 
             {form.role === 'mentor' && (
               <div className="grid gap-4 sm:grid-cols-2">

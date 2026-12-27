@@ -43,8 +43,15 @@ import {
 } from 'recharts';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useApp } from '../../store.jsx';
-import { GOVERNMENT_SCHEMES, LICENCES_DATA, REGISTRATION_CHECKLIST } from '../ai/aiContent.js';
+import { GOVERNMENT_SCHEMES } from '../ai/aiContent.js';
 import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
+import ComplianceCentre from './ComplianceCentre.jsx';
+import {
+  BUSINESS_DOMAINS,
+  LEGAL_STRUCTURES,
+  TURNOVER_BANDS,
+  getDomainMeta,
+} from '../../../shared/complianceEngine.js';
 
 // --- Founder Data Constants & Storage Helpers ---
 
@@ -193,6 +200,16 @@ export function createEmptyData() {
     business: {
       name: '',
       category: BUSINESS_CATEGORIES[0],
+      domain: 'retail_ecommerce',
+      subdomain: 'Online D2C Store',
+      secondaryDomains: [],
+      legalStructure: 'Sole Proprietorship',
+      turnoverBand: 'Under ₹12L',
+      employeeCount: 0,
+      hasPhysicalPremises: false,
+      sellsOnline: false,
+      interstateSales: false,
+      exportsGoodsOrServices: false,
       description: '',
       stage: BUSINESS_STAGES[0],
       productsAndServices: '',
@@ -683,11 +700,34 @@ export function FounderProvider({ children }) {
       (userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.business, null) : null) ||
       {};
     const details = currentUser?.details || {};
+    const resolvedDomain = getDomainMeta(
+      saved.domain || details.businessDomain || saved.category || details.industry || ''
+    );
     return {
       ...emptyState.business,
       ...saved,
       name: saved.name || details.businessName || '',
-      category: saved.category || details.industry || emptyState.business.category,
+      category: saved.category || details.industry || resolvedDomain.label || emptyState.business.category,
+      domain: saved.domain || details.businessDomain || resolvedDomain.id,
+      subdomain:
+        saved.subdomain ||
+        details.businessSubdomain ||
+        resolvedDomain.subdomains[0] ||
+        '',
+      secondaryDomains: Array.isArray(saved.secondaryDomains)
+        ? saved.secondaryDomains
+        : Array.isArray(details.secondaryDomains)
+        ? details.secondaryDomains
+        : [],
+      legalStructure: saved.legalStructure || details.legalStructure || 'Sole Proprietorship',
+      turnoverBand: saved.turnoverBand || details.annualTurnoverBand || 'Under ₹12L',
+      employeeCount: saved.employeeCount ?? details.employeeCount ?? 0,
+      hasPhysicalPremises:
+        saved.hasPhysicalPremises ?? details.hasPhysicalPremises ?? false,
+      sellsOnline: saved.sellsOnline ?? details.sellsOnline ?? false,
+      interstateSales: saved.interstateSales ?? details.interstateSales ?? false,
+      exportsGoodsOrServices:
+        saved.exportsGoodsOrServices ?? details.exportsGoodsOrServices ?? false,
       stage: saved.stage || details.businessStage || emptyState.business.stage,
       description: saved.description || details.businessDescription || '',
       productsAndServices: saved.productsAndServices || details.productsAndServices || '',
@@ -774,15 +814,36 @@ export function FounderProvider({ children }) {
 
   const updateBusiness = useCallback(
     (nextProfile) => {
+      const domMeta = getDomainMeta(nextProfile.domain || nextProfile.category);
+      const normalized = {
+        ...nextProfile,
+        domain: nextProfile.domain || domMeta.id,
+        category: nextProfile.category || domMeta.label,
+        subdomain: nextProfile.subdomain || domMeta.subdomains[0] || '',
+        secondaryDomains: Array.isArray(nextProfile.secondaryDomains)
+          ? nextProfile.secondaryDomains
+          : [],
+        legalStructure: nextProfile.legalStructure || 'Sole Proprietorship',
+      };
       if (currentUser) {
         const result = updateProfile(currentUser.id, {
           details: {
-            businessName: nextProfile.name,
-            industry: nextProfile.category,
-            businessStage: nextProfile.stage,
-            businessDescription: nextProfile.description,
-            productsAndServices: nextProfile.productsAndServices,
-            businessLocation: nextProfile.location
+            businessName: normalized.name,
+            industry: normalized.category,
+            businessDomain: normalized.domain,
+            businessSubdomain: normalized.subdomain,
+            secondaryDomains: normalized.secondaryDomains,
+            legalStructure: normalized.legalStructure,
+            annualTurnoverBand: normalized.turnoverBand,
+            employeeCount: normalized.employeeCount,
+            hasPhysicalPremises: normalized.hasPhysicalPremises,
+            sellsOnline: normalized.sellsOnline,
+            interstateSales: normalized.interstateSales,
+            exportsGoodsOrServices: normalized.exportsGoodsOrServices,
+            businessStage: normalized.stage,
+            businessDescription: normalized.description,
+            productsAndServices: normalized.productsAndServices,
+            businessLocation: normalized.location
           }
         });
         if (!result.ok) {
@@ -790,7 +851,7 @@ export function FounderProvider({ children }) {
           return;
         }
       }
-      setBusiness({ ...nextProfile });
+      setBusiness(normalized);
       showNotice('Business profile saved.');
     },
     [currentUser, updateProfile, showNotice]
@@ -1923,8 +1984,15 @@ export function BusinessProfile() {
     }
 
     updateBusiness({
+      ...business,
       name: form.name.trim(),
       category: form.category.trim(),
+      domain: form.domain || getDomainMeta(form.category).id,
+      subdomain: form.subdomain || getDomainMeta(form.domain || form.category).subdomains[0] || '',
+      secondaryDomains: Array.isArray(form.secondaryDomains) ? form.secondaryDomains : [],
+      legalStructure: form.legalStructure || 'Sole Proprietorship',
+      turnoverBand: form.turnoverBand || 'Under ₹12L',
+      employeeCount: Number(form.employeeCount) || 0,
       description: form.description.trim(),
       stage: form.stage.trim(),
       productsAndServices: form.productsAndServices.trim(),
@@ -1969,7 +2037,13 @@ export function BusinessProfile() {
                 <h2 className="text-xl font-semibold text-[#24332B]">{business.name}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
                   <StatusBadge variant="primary">{business.category}</StatusBadge>
+                  {business.subdomain && (
+                    <StatusBadge variant="neutral">{business.subdomain}</StatusBadge>
+                  )}
                   <StatusBadge variant="secondary">{business.stage}</StatusBadge>
+                  {business.legalStructure && (
+                    <StatusBadge variant="neutral">{business.legalStructure}</StatusBadge>
+                  )}
                 </div>
               </div>
               <div className="inline-flex items-center gap-1.5 text-sm text-[#5B6B62]">
@@ -2022,13 +2096,49 @@ export function BusinessProfile() {
 
               <FormField label={t('biz.category')} required error={errors.category}>
                 <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  value={getDomainMeta(form.domain || form.category).id}
+                  onChange={(e) => {
+                    const meta = getDomainMeta(e.target.value);
+                    setForm({
+                      ...form,
+                      domain: meta.id,
+                      category: meta.label,
+                      subdomain: meta.subdomains[0] || '',
+                    });
+                  }}
                   className={inputClass}
                 >
-                  {BUSINESS_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
+                  {BUSINESS_DOMAINS.map((dom) => (
+                    <option key={dom.id} value={dom.id}>
+                      {dom.label}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Business Subdomain" required>
+                <select
+                  value={form.subdomain || getDomainMeta(form.domain || form.category).subdomains[0] || ''}
+                  onChange={(e) => setForm({ ...form, subdomain: e.target.value })}
+                  className={inputClass}
+                >
+                  {getDomainMeta(form.domain || form.category).subdomains.map((sub) => (
+                    <option key={sub} value={sub}>
+                      {sub}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Legal Structure">
+                <select
+                  value={form.legalStructure || 'Sole Proprietorship'}
+                  onChange={(e) => setForm({ ...form, legalStructure: e.target.value })}
+                  className={inputClass}
+                >
+                  {LEGAL_STRUCTURES.map((ls) => (
+                    <option key={ls} value={ls}>
+                      {ls}
                     </option>
                   ))}
                 </select>
@@ -2046,6 +2156,30 @@ export function BusinessProfile() {
                     </option>
                   ))}
                 </select>
+              </FormField>
+
+              <FormField label="Annual Turnover Band">
+                <select
+                  value={form.turnoverBand || 'Under ₹12L'}
+                  onChange={(e) => setForm({ ...form, turnoverBand: e.target.value })}
+                  className={inputClass}
+                >
+                  {TURNOVER_BANDS.map((tb) => (
+                    <option key={tb} value={tb}>
+                      {tb}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+
+              <FormField label="Employees">
+                <input
+                  type="number"
+                  min="0"
+                  value={form.employeeCount ?? 0}
+                  onChange={(e) => setForm({ ...form, employeeCount: Number(e.target.value) || 0 })}
+                  className={inputClass}
+                />
               </FormField>
             </div>
 
@@ -4127,94 +4261,8 @@ function statusVariant(status) {
 }
 
 export function ComplianceAndDocuments() {
-  const { language, workspace, updateWorkspace } = useFounder();
-  const copy = getFounderWorkspaceCopy(language);
-  const checked = workspace.complianceChecks || {};
-  const completedCount = REGISTRATION_CHECKLIST.filter((item) => checked[item.id]).length;
-  const percentage = REGISTRATION_CHECKLIST.length
-    ? Math.round((completedCount / REGISTRATION_CHECKLIST.length) * 100)
-    : 0;
-
-  const toggleCheck = (id) => {
-    updateWorkspace({
-      complianceChecks: { ...checked, [id]: !checked[id] }
-    });
-  };
-
-  return (
-    <div className="space-y-5">
-      <PageHeader title={copy.complianceTitle} subtitle={copy.complianceSubtitle} />
-      <div className="rounded-xl border border-[#DCE4DD] bg-[#E8EFE9] p-4 text-sm text-[#315C49]">
-        <div className="flex items-start gap-2">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>{copy.officialReminder}</p>
-        </div>
-      </div>
-
-      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="font-semibold text-[#24332B]">{copy.registration}</h2>
-          <span className="text-xs font-semibold text-[#315C49]">
-            {completedCount}/{REGISTRATION_CHECKLIST.length} · {percentage}%
-          </span>
-        </div>
-        <div className="mb-4 h-2 overflow-hidden rounded-full bg-[#E8EFE9]">
-          <div className="h-full rounded-full bg-[#315C49] transition-all" style={{ width: `${percentage}%` }} />
-        </div>
-        <div className="space-y-2">
-          {REGISTRATION_CHECKLIST.map((item) => (
-            <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-[#E5ECE6] p-3 hover:bg-[#F7F8F5]">
-              <input
-                type="checkbox"
-                checked={Boolean(checked[item.id])}
-                onChange={() => toggleCheck(item.id)}
-                className="mt-1 accent-[#315C49]"
-              />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium text-[#24332B]">{item.title}</span>
-                <span className="mt-1 block text-xs leading-relaxed text-[#5B6B62]">{item.detail}</span>
-                <span className="mt-1 block text-[11px] text-[#789783]">{item.requiredFor}</span>
-              </span>
-              {item.sourceUrl && (
-                <a
-                  href={item.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(event) => event.stopPropagation()}
-                  aria-label={`${copy.officialPortal}: ${item.sourceLabel}`}
-                  className="shrink-0 text-[#315C49] hover:text-[#24332B]"
-                >
-                  <ExternalLink className="h-4 w-4" />
-                </a>
-              )}
-            </label>
-          ))}
-        </div>
-      </section>
-
-      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
-        <h2 className="mb-4 font-semibold text-[#24332B]">{copy.licences}</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {LICENCES_DATA.map((licence) => (
-            <article key={licence.name} className="rounded-lg border border-[#E5ECE6] p-4">
-              <h3 className="text-sm font-semibold text-[#315C49]">{licence.name}</h3>
-              <p className="mt-1 text-xs font-medium text-[#5B6B62]">{licence.authority}</p>
-              <p className="mt-2 text-xs leading-relaxed text-[#24332B]">{licence.whenNeeded}</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#5B6B62]">{licence.costNote}</p>
-              <a
-                href={licence.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
-              >
-                {copy.officialPortal}<ExternalLink className="h-3 w-3" />
-              </a>
-            </article>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+  const { business, updateBusiness } = useFounder();
+  return <ComplianceCentre business={business} updateBusiness={updateBusiness} />;
 }
 
 export function SchemesAndLoans() {

@@ -18,6 +18,11 @@ import {
   normalizeMobile,
   useApp,
 } from '../store';
+import {
+  BUSINESS_DOMAINS,
+  LEGAL_STRUCTURES,
+  getDomainMeta,
+} from '../../shared/complianceEngine';
 
 function getStatusTone(status) {
   if (status === 'verified') return 'green';
@@ -152,12 +157,32 @@ export default function ProfilePage() {
     .map((p) => p[0]?.toUpperCase() || '')
     .join('');
 
+  const selectedFounderDomain = getDomainMeta(
+    form?.details?.businessDomain || form?.details?.industry || ''
+  );
+
   const roleDetailsEntries =
     currentUser.role === 'founder'
       ? [
           { key: 'businessName', label: 'Business name' },
           { key: 'businessStage', label: 'Business stage', type: 'select', options: ['Idea', 'Early Stage', 'Operating', 'Scaling'] },
-          { key: 'industry', label: 'Industry / sector' },
+          {
+            key: 'businessDomain',
+            label: 'Business domain',
+            type: 'domain_select',
+          },
+          {
+            key: 'businessSubdomain',
+            label: 'Business subdomain',
+            type: 'select',
+            options: selectedFounderDomain.subdomains,
+          },
+          {
+            key: 'legalStructure',
+            label: 'Legal structure',
+            type: 'select',
+            options: LEGAL_STRUCTURES,
+          },
           { key: 'fundingRange', label: 'Funding range', type: 'select', options: ['Under ₹5L', '₹5L – ₹25L', '₹25L – ₹1Cr', 'Above ₹1Cr', 'Bootstrapped for now'] },
         ]
       : currentUser.role === 'mentor'
@@ -414,14 +439,39 @@ export default function ProfilePage() {
             {roleDetailsEntries.map((item) => (
               <Field key={item.key} label={item.label} htmlFor={`d-${item.key}`}>
                 {editing ? (
-                  item.type === 'select' ? (
+                  item.type === 'domain_select' ? (
                     <Select
                       id={`d-${item.key}`}
-                      value={form.details?.[item.key] || ''}
+                      value={selectedFounderDomain.id}
+                      onChange={(e) => {
+                        const nextMeta = getDomainMeta(e.target.value);
+                        setForm((prev) => ({
+                          ...prev,
+                          details: {
+                            ...prev.details,
+                            businessDomain: nextMeta.id,
+                            industry: nextMeta.label,
+                            businessSubdomain: nextMeta.subdomains[0] || '',
+                          },
+                        }));
+                      }}
+                    >
+                      {BUSINESS_DOMAINS.map((dom) => (
+                        <option key={dom.id} value={dom.id}>
+                          {dom.label}
+                        </option>
+                      ))}
+                    </Select>
+                  ) : item.type === 'select' ? (
+                    <Select
+                      id={`d-${item.key}`}
+                      value={form.details?.[item.key] || item.options[0] || ''}
                       onChange={(e) => updateDetail(item.key, e.target.value)}
                     >
                       {item.options.map((opt) => (
-                        <option key={opt}>{opt}</option>
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
                       ))}
                     </Select>
                   ) : (
@@ -433,7 +483,11 @@ export default function ProfilePage() {
                   )
                 ) : (
                   <p className="text-sm py-1" style={{ color: 'var(--text)' }}>
-                    {currentUser.details?.[item.key] || '—'}
+                    {item.key === 'businessDomain'
+                      ? getDomainMeta(
+                          currentUser.details?.businessDomain || currentUser.details?.industry
+                        ).label
+                      : currentUser.details?.[item.key] || '—'}
                   </p>
                 )}
               </Field>

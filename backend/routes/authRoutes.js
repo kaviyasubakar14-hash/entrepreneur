@@ -2,6 +2,7 @@ import express from 'express';
 import { isSupabaseConfigured, supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
+import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
 
 const router = express.Router();
 const SUPPORTED_LANG_CODES = ['en', 'ta', 'te', 'kn', 'hi'];
@@ -115,15 +116,41 @@ router.post('/register', async (req, res) => {
 
     // Create role-specific profile record
     if (cleanRole === 'founder') {
-      await supabaseAdmin.from('founder_profiles').insert({
+      const domainMeta = findDomainByIdOrLabel(
+        details.businessDomain || details.industry || details.businessCategory || ''
+      );
+      const founderPayload = {
         user_id: userId,
         business_name: details.businessName || '',
-        business_category: details.industry || details.businessCategory || '',
+        business_category: domainMeta?.label || details.industry || details.businessCategory || '',
+        business_domain: domainMeta?.id || details.businessDomain || '',
+        business_subdomain: details.businessSubdomain || details.subdomain || '',
+        secondary_domains: Array.isArray(details.secondaryDomains) ? details.secondaryDomains : [],
+        legal_structure: details.legalStructure || 'Sole Proprietorship',
+        business_activities: Array.isArray(details.businessActivities) ? details.businessActivities : [],
+        annual_turnover_band: details.annualTurnoverBand || 'Under ₹12L',
+        employee_count: Math.max(0, Number(details.employeeCount) || 0),
+        has_physical_premises: Boolean(details.hasPhysicalPremises),
+        interstate_sales: Boolean(details.interstateSales),
+        sells_online: Boolean(details.sellsOnline),
+        exports_goods_or_services: Boolean(details.exportsGoodsOrServices),
         business_location: [city, state].filter(Boolean).join(', '),
         business_description: details.businessDescription || '',
         business_stage: details.businessStage || 'Idea',
         funding_range: details.fundingRange || 'Under ₹5L',
-      });
+      };
+      const { error: fpErr } = await supabaseAdmin.from('founder_profiles').insert(founderPayload);
+      if (fpErr && fpErr.code === '42703') {
+        await supabaseAdmin.from('founder_profiles').insert({
+          user_id: userId,
+          business_name: founderPayload.business_name,
+          business_category: founderPayload.business_category,
+          business_location: founderPayload.business_location,
+          business_description: founderPayload.business_description,
+          business_stage: founderPayload.business_stage,
+          funding_range: founderPayload.funding_range,
+        });
+      }
     } else if (cleanRole === 'mentor') {
       await supabaseAdmin.from('mentors').insert({
         user_id: userId,

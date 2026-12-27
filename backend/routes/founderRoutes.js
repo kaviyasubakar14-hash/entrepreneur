@@ -1,6 +1,7 @@
 import express from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
 
 const router = express.Router();
 
@@ -73,6 +74,17 @@ router.put('/profile', requireAuth, async (req, res) => {
     const {
       businessName,
       businessCategory,
+      businessDomain,
+      businessSubdomain,
+      secondaryDomains,
+      legalStructure,
+      businessActivities,
+      annualTurnoverBand,
+      employeeCount,
+      hasPhysicalPremises,
+      interstateSales,
+      sellsOnline,
+      exportsGoodsOrServices,
       businessLocation,
       businessDescription,
       businessStage,
@@ -80,10 +92,22 @@ router.put('/profile', requireAuth, async (req, res) => {
       fundingRange,
     } = req.body || {};
 
+    const domainMeta = findDomainByIdOrLabel(businessDomain || businessCategory);
     const payload = {
       user_id: req.user.id,
       business_name: String(businessName || '').trim(),
-      business_category: String(businessCategory || '').trim(),
+      business_category: domainMeta?.label || String(businessCategory || '').trim(),
+      business_domain: domainMeta?.id || String(businessDomain || '').trim(),
+      business_subdomain: String(businessSubdomain || '').trim(),
+      secondary_domains: Array.isArray(secondaryDomains) ? secondaryDomains : [],
+      legal_structure: String(legalStructure || 'Sole Proprietorship').trim(),
+      business_activities: Array.isArray(businessActivities) ? businessActivities : [],
+      annual_turnover_band: String(annualTurnoverBand || 'Under ₹12L').trim(),
+      employee_count: Math.max(0, Number(employeeCount) || 0),
+      has_physical_premises: Boolean(hasPhysicalPremises),
+      interstate_sales: Boolean(interstateSales),
+      sells_online: Boolean(sellsOnline),
+      exports_goods_or_services: Boolean(exportsGoodsOrServices),
       business_location: String(businessLocation || '').trim(),
       business_description: String(businessDescription || '').trim(),
       business_stage: String(businessStage || 'Idea').trim(),
@@ -97,7 +121,30 @@ router.put('/profile', requireAuth, async (req, res) => {
       .select()
       .single();
 
-    if (error) return res.status(400).json({ error: error.message });
+    if (error) {
+      if (error.code === '42703') {
+        const fb = await supabaseAdmin
+          .from('founder_profiles')
+          .upsert(
+            {
+              user_id: req.user.id,
+              business_name: payload.business_name,
+              business_category: payload.business_category,
+              business_location: payload.business_location,
+              business_description: payload.business_description,
+              business_stage: payload.business_stage,
+              products_and_services: payload.products_and_services,
+              funding_range: payload.funding_range,
+            },
+            { onConflict: 'user_id' }
+          )
+          .select()
+          .single();
+        if (fb.error) return res.status(400).json({ error: fb.error.message });
+        return res.json({ founderProfile: fb.data });
+      }
+      return res.status(400).json({ error: error.message });
+    }
     return res.json({ founderProfile: data });
   } catch {
     return res.status(500).json({ error: 'Unable to save founder profile.' });
