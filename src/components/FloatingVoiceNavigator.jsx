@@ -36,11 +36,39 @@ export default function FloatingVoiceNavigator() {
   const [errorText, setErrorText] = useState('');
   const [showCompactInput, setShowCompactInput] = useState(false);
   const [manualCommand, setManualCommand] = useState('');
+  const [sarvamStatus, setSarvamStatus] = useState({
+    ok: false,
+    provider: 'sarvam',
+    sttConfigured: false,
+    ttsConfigured: false,
+    chatConfigured: false,
+  });
 
   const recognitionRef = useRef(null);
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const discardOnStopRef = useRef(false);
+  const audioElRef = useRef(null);
+  const audioUrlRef = useRef('');
   const autoHideTimerRef = useRef(null);
   const cancelledRef = useRef(false);
   const ttsSafetyTimerRef = useRef(null);
+
+  const apiBase = import.meta.env.VITE_API_BASE_URL || '/api';
+
+  useEffect(() => {
+    let mounted = true;
+    fetch(`${apiBase}/navigation/status`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (mounted && data) setSarvamStatus(data);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [apiBase]);
 
   const activeLang = VOICE_LANGUAGES.some((l) => l.code === language) ? language : 'en';
   const copy = VOICE_HUD_COPY[activeLang] || VOICE_HUD_COPY.en;
@@ -81,6 +109,23 @@ export default function FloatingVoiceNavigator() {
       window.clearTimeout(ttsSafetyTimerRef.current);
       ttsSafetyTimerRef.current = null;
     }
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+      audioElRef.current = null;
+    }
+    if (audioUrlRef.current) {
+      try {
+        URL.revokeObjectURL(audioUrlRef.current);
+      } catch {
+        // Ignore
+      }
+      audioUrlRef.current = '';
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       try {
         window.speechSynthesis.cancel();
@@ -92,52 +137,107 @@ export default function FloatingVoiceNavigator() {
   }, []);
 
   const speakFeedback = useCallback(
-    (message, langCode = activeLang) => {
+    async (message, langCode = activeLang) => {
       if (!message) {
         scheduleAutoCollapse(3000);
         return;
       }
 
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-        setVoiceState('speaking');
-        scheduleAutoCollapse(3600);
-        return;
-      }
+      const speakViaBrowserFallback = () => {
+        if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+          setVoiceState('speaking');
+          scheduleAutoCollapse(3600);
+          return;
+        }
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(message);
+          const locale = getSpeechLocaleForCode(langCode);
+          utterance.lang = locale;
+          const voices = window.speechSynthesis.getVoices() || [];
+          const match =
+            voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
+            voices.find((v) => v.lang.toLowerCase().startsWith(langCode.toLowerCase()));
+          if (match) utterance.voice = match;
 
-      try {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(message);
-        const locale = getSpeechLocaleForCode(langCode);
-        utterance.lang = locale;
-        const voices = window.speechSynthesis.getVoices() || [];
-        const match =
-          voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith(langCode.toLowerCase()));
-        if (match) utterance.voice = match;
-
-        setVoiceState('speaking');
-        utterance.onend = () => {
-          scheduleAutoCollapse(2600);
-        };
-        utterance.onerror = () => {
+          setVoiceState('speaking');
+          utterance.onend = () => scheduleAutoCollapse(2600);
+          utterance.onerror = () => scheduleAutoCollapse(3200);
+          window.speechSynthesis.speak(utterance);
+          ttsSafetyTimerRef.current = window.setTimeout(() => {
+            scheduleAutoCollapse(2800);
+          }, 5500);
+        } catch {
+          setVoiceState('speaking');
           scheduleAutoCollapse(3200);
-        };
+        }
+      };
 
-        window.speechSynthesis.speak(utterance);
-        // Safety fallback if browser speechSynthesis never fires onend
-        ttsSafetyTimerRef.current = window.setTimeout(() => {
-          scheduleAutoCollapse(2800);
-        }, 5500);
-      } catch {
-        setVoiceState('speaking');
-        scheduleAutoCollapse(3200);
+      if (sarvamStatus.ttsConfigured) {
+        try {
+          setVoiceState('speaking');
+          const res = await fetch(`${apiBase}/navigation/tts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: message, language: langCode }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.audioBase64) {
+              const byteString = atob(data.audioBase64);
+              const bytes = new Uint8Array(byteString.length);
+              for (let i = 0; i < byteString.length; i += 1) {
+                bytes[i] = byteString.charCodeAt(i);
+              }
+              const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+              const audioUrl = URL.createObjectURL(blob);
+              audioUrlRef.current = audioUrl;
+              const audio = new Audio(audioUrl);
+              audioElRef.current = audio;
+              audio.onended = () => {
+                stopSpeaking();
+                scheduleAutoCollapse(2400);
+              };
+              audio.onerror = () => {
+                stopSpeaking();
+                scheduleAutoCollapse(3000);
+              };
+              ttsSafetyTimerRef.current = window.setTimeout(() => {
+                scheduleAutoCollapse(2800);
+              }, 7500);
+              await audio.play();
+              return;
+            }
+          }
+        } catch {
+          // Fall back cleanly if audio playback or Sarvam request fails
+        }
       }
+
+      speakViaBrowserFallback();
     },
-    [activeLang, scheduleAutoCollapse]
+    [activeLang, apiBase, sarvamStatus.ttsConfigured, scheduleAutoCollapse, stopSpeaking]
   );
 
-  const stopListening = useCallback(() => {
-    cancelledRef.current = true;
+  const stopListening = useCallback(({ discard = false } = {}) => {
+    discardOnStopRef.current = discard;
+    cancelledRef.current = discard;
+
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        // Ignore
+      }
+      if (discard) {
+        setVoiceState((prev) => (prev === 'listening' ? 'idle' : prev));
+      }
+      return;
+    }
+
+    mediaStreamRef.current?.getTracks?.().forEach((t) => t.stop());
+    mediaStreamRef.current = null;
+
     try {
       recognitionRef.current?.stop?.();
     } catch {
@@ -151,16 +251,19 @@ export default function FloatingVoiceNavigator() {
     return () => {
       clearTimers();
       cancelledRef.current = true;
+      discardOnStopRef.current = true;
       try {
+        if (mediaRecorderRef.current?.state === 'recording') {
+          mediaRecorderRef.current.stop();
+        }
+        mediaStreamRef.current?.getTracks?.().forEach((t) => t.stop());
         recognitionRef.current?.stop?.();
       } catch {
         // Ignore
       }
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
+      stopSpeaking();
     };
-  }, [clearTimers]);
+  }, [clearTimers, stopSpeaking]);
 
   const executeNavigationResult = useCallback(
     async (rawText) => {
@@ -179,12 +282,12 @@ export default function FloatingVoiceNavigator() {
 
       let result = interpretVoiceNavigationCommand(rawText, context);
 
-      // Optional backend Gemini disambiguation ONLY if deterministic engine could not match
+      // Optional backend Sarvam AI intent classification ONLY if deterministic engine could not match
       if (result.needsBackendFallback) {
         try {
           const controller = new AbortController();
-          const timer = window.setTimeout(() => controller.abort(), 3500);
-          const res = await fetch('/api/navigation/interpret', {
+          const timer = window.setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(`${apiBase}/navigation/interpret`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             signal: controller.signal,
@@ -301,6 +404,7 @@ export default function FloatingVoiceNavigator() {
       location.pathname,
       location.search,
       activeLang,
+      apiBase,
       copy,
       setLanguage,
       updateSettings,
@@ -318,7 +422,110 @@ export default function FloatingVoiceNavigator() {
     setFeedbackText('');
     setTranscript('');
     cancelledRef.current = false;
+    discardOnStopRef.current = false;
 
+    // 1. Primary path when SARVAM_API_KEY is configured: record audio and transcribe via Sarvam Saaras v4
+    if (
+      sarvamStatus.sttConfigured &&
+      navigator.mediaDevices?.getUserMedia &&
+      typeof MediaRecorder !== 'undefined'
+    ) {
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        const name = err?.name || '';
+        setVoiceState('error');
+        setErrorText(
+          name === 'NotFoundError' || name === 'DevicesNotFoundError'
+            ? copy.micNotFound
+            : copy.micDenied
+        );
+        setShowCompactInput(true);
+        return;
+      }
+
+      if (cancelledRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      const preferredMime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find((m) =>
+        MediaRecorder.isTypeSupported(m)
+      );
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+      setVoiceState('listening');
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+        mediaRecorderRef.current = null;
+
+        if (discardOnStopRef.current || cancelledRef.current) {
+          audioChunksRef.current = [];
+          setVoiceState('idle');
+          return;
+        }
+
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        if (chunks.length === 0) {
+          setVoiceState('error');
+          setErrorText(copy.noSpeech);
+          return;
+        }
+
+        setVoiceState('processing');
+        try {
+          const mimeType = recorder.mimeType || 'audio/webm';
+          const ext = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+          const blob = new Blob(chunks, { type: mimeType });
+          const audioBase64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Audio read failed.'));
+            reader.readAsDataURL(blob);
+          });
+
+          const res = await fetch(`${apiBase}/navigation/stt`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audioBase64,
+              mimeType,
+              filename: `nav-voice.${ext}`,
+              language: activeLang,
+              mode: 'transcribe',
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.transcript) {
+            throw new Error(data?.error || copy.noSpeech);
+          }
+          setTranscript(data.transcript);
+          await executeNavigationResult(data.transcript);
+        } catch (err) {
+          setVoiceState('error');
+          setErrorText(err?.message || copy.noSpeech);
+          setShowCompactInput(true);
+        }
+      };
+
+      recorder.start();
+      return;
+    }
+
+    // 2. Fallback when SARVAM_API_KEY is not configured locally: browser Web Speech API
     const SpeechRecognition =
       typeof window !== 'undefined' &&
       (window.SpeechRecognition || window.webkitSpeechRecognition);
@@ -330,7 +537,6 @@ export default function FloatingVoiceNavigator() {
       return;
     }
 
-    // Request / verify microphone permission explicitly before starting recognition
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -421,7 +627,7 @@ export default function FloatingVoiceNavigator() {
       setErrorText(copy.micUnsupported);
       setShowCompactInput(true);
     }
-  }, [activeLang, clearTimers, copy, executeNavigationResult, stopSpeaking]);
+  }, [activeLang, apiBase, clearTimers, copy, executeNavigationResult, sarvamStatus.sttConfigured, stopSpeaking]);
 
   const handleOrbClick = () => {
     if (voiceState === 'listening') {
@@ -512,9 +718,9 @@ export default function FloatingVoiceNavigator() {
                   backgroundColor: 'var(--soft-green)',
                   color: 'var(--primary)',
                 }}
-                title={activeLangMeta.name}
+                title={sarvamStatus.ok ? `Sarvam AI · ${activeLangMeta.name}` : `Sarvam AI offline · ${activeLangMeta.name}`}
               >
-                {activeLangMeta.code}
+                {sarvamStatus.ok ? `Sarvam · ${activeLangMeta.code}` : activeLangMeta.code}
               </span>
               <button
                 type="button"
@@ -532,7 +738,7 @@ export default function FloatingVoiceNavigator() {
                 type="button"
                 onClick={() => {
                   clearTimers();
-                  stopListening();
+                  stopListening({ discard: true });
                   stopSpeaking();
                   setHudVisible(false);
                   setVoiceState('idle');
@@ -566,7 +772,7 @@ export default function FloatingVoiceNavigator() {
               </div>
               <button
                 type="button"
-                onClick={stopListening}
+                onClick={() => stopListening({ discard: false })}
                 className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700 cursor-pointer"
               >
                 <Square className="h-2.5 w-2.5 fill-current" />

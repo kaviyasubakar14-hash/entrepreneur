@@ -238,12 +238,6 @@ export default function AiLayout({
                     <option value="gemini" className="text-[#1E3529]">
                       Gemini ({isLiveReady ? t('ai.live') : t('ai.offline')})
                     </option>
-                    <option value="qwen" className="text-[#1E3529]">
-                      Qwen ({backendStatus?.providers?.qwen?.configured ? t('ai.live') : t('ai.offline')})
-                    </option>
-                    <option value="sarvam" className="text-[#1E3529]">
-                      Sarvam 105B ({backendStatus?.providers?.sarvam?.configured ? t('ai.live') : t('ai.offline')})
-                    </option>
                   </select>
                 </div>
 

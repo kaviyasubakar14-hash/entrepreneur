@@ -1,8 +1,6 @@
+import './env.js';
 import { createClient } from '@supabase/supabase-js';
-import dotenv from 'dotenv';
 import { createLocalSupabaseClient } from './localSupabaseAdapter.js';
-
-dotenv.config();
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;

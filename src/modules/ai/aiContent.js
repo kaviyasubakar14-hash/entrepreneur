@@ -18,7 +18,7 @@ export const UI_COPY = {
     demoBadge: 'API Setup Needed',
     liveBadge: 'Lakshmi AI Ready',
     demoBanner:
-      'Add QWEN_API_KEY and/or SARVAM_API_KEY in server/.env to enable live Qwen 2.5, Sarvam AI Tamil chat, Saaras v4 voice recognition, and Bulbul v4 Flash Tamil audio. Verified scheme search & compliance checklists below remain active.',
+      'Add GEMINI_API_KEY in backend/.env to enable live Gemini AI guidance and multilingual chat. Verified scheme search & compliance checklists below remain active.',
     tomorrowTitle: 'What to do tomorrow',
     clearChat: 'Clear chat',
     send: 'Send',
@@ -41,7 +41,7 @@ export const UI_COPY = {
     demoBadge: 'API அமைப்பு தேவை',
     liveBadge: 'லட்சுமி AI தயார்',
     demoBanner:
-      'நேரடி Qwen 2.5, Sarvam தமிழ் உரையாடல் மற்றும் Saaras/Bulbul குரல் சேவைக்கு server/.env-ல் QWEN_API_KEY / SARVAM_API_KEY சேர்க்கவும்.',
+      'நேரடி Gemini AI வழிகாட்டல் மற்றும் தமிழ்/பன்மொழி உரையாடலுக்கு backend/.env-ல் GEMINI_API_KEY சேர்க்கவும்.',
     tomorrowTitle: 'நாளை செய்ய வேண்டியவை',
     clearChat: 'உரையாடலை அழி',
     send: 'அனுப்பு',
@@ -64,7 +64,7 @@ export const UI_COPY = {
     demoBadge: 'API సెటప్ అవసరం',
     liveBadge: 'లక్ష్మి AI సిద్ధంగా ఉంది',
     demoBanner:
-      'లైవ్ Qwen 2.5 మరియు Sarvam AI కోసం server/.env లో QWEN_API_KEY / SARVAM_API_KEY సెట్ చేయండి.',
+      'లైవ్ Gemini AI మార్గదర్శనం మరియు తెలుగు/బహుభాషా చాట్ కోసం backend/.env లో GEMINI_API_KEY సెట్ చేయండి.',
     tomorrowTitle: 'రేపు చేయాల్సిన 3 పనులు',
     clearChat: 'చాట్ క్లియర్ చేయండి',
     send: 'పంపండి',
@@ -87,7 +87,7 @@ export const UI_COPY = {
     demoBadge: 'API ಸೆಟಪ್ ಅಗತ್ಯವಿದೆ',
     liveBadge: 'ಲಕ್ಷ್ಮಿ AI ಸಿದ್ಧವಾಗಿದೆ',
     demoBanner:
-      'ಲೈವ್ Qwen 2.5 ಮತ್ತು Sarvam AI ಗಾಗಿ server/.env ನಲ್ಲಿ QWEN_API_KEY / SARVAM_API_KEY ಸೇರಿಸಿ.',
+      'ಲೈವ್ Gemini AI ಮಾರ್ಗದರ್ಶನ ಮತ್ತು ಕನ್ನಡ/ಬಹುಭಾಷಾ ಚಾಟ್‌ಗಾಗಿ backend/.env ನಲ್ಲಿ GEMINI_API_KEY ಸೇರಿಸಿ.',
     tomorrowTitle: 'ನಾಳೆ ಮಾಡಬೇಕಾದ 3 ಕೆಲಸಗಳು',
     clearChat: 'ಸಂಭಾಷಣೆ ಅಳಿಸಿ',
     send: 'ಕಳುಹಿಸಿ',
@@ -110,7 +110,7 @@ export const UI_COPY = {
     demoBadge: 'API सेटअप आवश्यक',
     liveBadge: 'लक्ष्मी AI तैयार',
     demoBanner:
-      'लाइव AI चैट और वॉयस सेवाओं के लिए backend/.env में GEMINI_API_KEY सेट करें।',
+      'लाइव Gemini AI मार्गदर्शन और बहुभाषी चैट के लिए backend/.env में GEMINI_API_KEY सेट करें।',
     tomorrowTitle: 'कल करने योग्य 3 कदम',
     clearChat: 'चैट साफ़ करें',
     send: 'भेजें',

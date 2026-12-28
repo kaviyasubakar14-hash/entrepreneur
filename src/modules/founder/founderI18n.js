@@ -981,7 +981,8 @@ export async function translateWithGoogleAPI(text, targetLang) {
   if (cache[cacheKey]) return cache[cacheKey];
 
   try {
-    const res = await fetch('/api/translate', {
+    const apiBase = import.meta.env?.VITE_API_BASE_URL || '/api';
+    const res = await fetch(`${apiBase}/translate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

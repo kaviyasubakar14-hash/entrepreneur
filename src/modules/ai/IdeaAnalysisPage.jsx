@@ -152,7 +152,7 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
           </h2>
         </div>
         <p className="text-xs text-[#1E3529]/70">
-          Lakshmi uses Qwen 2.5 (with Sarvam fallback) to estimate unit costs, selling price, profit margin, break-even, and top risks.
+          Lakshmi uses Gemini to estimate unit costs, selling price, profit margin, break-even, and top risks.
         </p>
 
         <div>

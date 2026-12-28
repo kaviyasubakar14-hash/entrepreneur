@@ -1,3 +1,5 @@
+import { API_BASE } from './apiClient.js';
+
 const CACHE_KEY = 'udyora_translation_cache_v1';
 const MAX_CACHE_SIZE = 500;
 
@@ -80,7 +82,7 @@ export async function translateTexts(texts, targetLanguage) {
   let requestPromise = inFlightRequests.get(dedupeKey);
 
   if (!requestPromise) {
-    requestPromise = fetch('/api/translate', {
+    requestPromise = fetch(`${API_BASE}/translate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

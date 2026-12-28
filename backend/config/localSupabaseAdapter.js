@@ -652,7 +652,7 @@ function writeDb(db) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   const serialized = JSON.stringify(db, null, 2);
-  const tmpPath = `${DB_PATH}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${DB_PATH}.${process.pid}.${crypto.randomUUID()}.tmp`;
   fs.writeFileSync(tmpPath, serialized, 'utf8');
 
   let renamed = false;

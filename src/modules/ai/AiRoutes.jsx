@@ -36,8 +36,8 @@ export default function AiRoutes() {
     ok: false,
     anyLlmConfigured: false,
     primaryProvider: 'gemini',
-    secondaryProvider: 'sarvam',
-    providers: { qwen: { configured: false }, sarvam: { configured: false } },
+    secondaryProvider: 'gemini',
+    providers: { gemini: { configured: false } },
     voice: { sttConfigured: false, ttsConfigured: false },
   });
   const [lastProviderInfo, setLastProviderInfo] = useState(null);

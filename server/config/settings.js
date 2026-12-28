@@ -6,12 +6,10 @@ import dotenv from 'dotenv';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const serverRoot = path.resolve(__dirname, '..');
-const repoRoot = path.resolve(serverRoot, '..');
 
-for (const envFile of [path.join(serverRoot, '.env'), path.join(repoRoot, '.env')]) {
-  if (fs.existsSync(envFile)) {
-    dotenv.config({ path: envFile, override: false });
-  }
+const serverEnvPath = path.join(serverRoot, '.env');
+if (fs.existsSync(serverEnvPath)) {
+  dotenv.config({ path: serverEnvPath, override: false });
 }
 
 const VALID_PROVIDERS = ['qwen', 'sarvam'];

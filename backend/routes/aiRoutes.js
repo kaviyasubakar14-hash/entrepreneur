@@ -1,3 +1,4 @@
+import '../config/env.js';
 import express from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
@@ -79,20 +80,19 @@ function editDistanceWithinTwo(a, b) {
   return dp[rows - 1][cols - 1] <= 2;
 }
 
-// GET /api/ai/status
+// GET /api/ai/status (AI Guidance uses only the Gemini API)
 router.get('/status', (_req, res) => {
   res.json({
     ok: Boolean(ai),
     anyLlmConfigured: Boolean(ai),
-    primaryProvider: GEMINI_MODEL,
+    primaryProvider: 'gemini',
     secondaryProvider: 'gemini',
+    model: GEMINI_MODEL,
     autoLanguageDetection: true,
     providers: {
       gemini: { configured: Boolean(ai), model: GEMINI_MODEL },
-      qwen: { configured: Boolean(ai), isLocalOllama: false, model: GEMINI_MODEL },
-      sarvam: { configured: false },
     },
-    voice: { sttConfigured: false, ttsConfigured: false },
+    voice: { sttConfigured: false, ttsConfigured: false, mode: 'browser' },
   });
 });
 
@@ -645,20 +645,27 @@ router.post('/business/analyze', requireAuth, async (req, res) => {
   }
 });
 
-// POST /api/ai/config (kept for compatibility with AI provider toggle)
-router.post('/config', requireAuth, (_req, res) => {
+// POST /api/ai/config (AI Guidance uses only the Gemini API)
+router.post('/config', requireAuth, (req, res) => {
+  const requested = String(req.body?.primaryProvider || 'gemini').trim().toLowerCase();
+  if (requested !== 'gemini') {
+    return res.status(400).json({
+      ok: false,
+      error: 'AI Guidance is configured to use only the Gemini API. Add GEMINI_API_KEY in backend/.env.',
+      code: 'GEMINI_ONLY',
+    });
+  }
   res.json({
     ok: Boolean(ai),
     anyLlmConfigured: Boolean(ai),
-    primaryProvider: GEMINI_MODEL,
+    primaryProvider: 'gemini',
     secondaryProvider: 'gemini',
+    model: GEMINI_MODEL,
     autoLanguageDetection: true,
     providers: {
       gemini: { configured: Boolean(ai), model: GEMINI_MODEL },
-      qwen: { configured: Boolean(ai), isLocalOllama: false, model: GEMINI_MODEL },
-      sarvam: { configured: false },
     },
-    voice: { sttConfigured: false, ttsConfigured: false },
+    voice: { sttConfigured: false, ttsConfigured: false, mode: 'browser' },
   });
 });
 

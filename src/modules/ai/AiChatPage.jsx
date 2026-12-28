@@ -680,10 +680,10 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
         <div className="rounded-xl border border-[#315C49]/15 bg-white p-2.5 text-[11px] text-[#1E3529]/80">
           <p className="font-semibold text-[#315C49]">{t('ai.voiceStatusTitle')}</p>
           <p className="mt-0.5">
-            STT: <span className="font-medium">{sarvamSttReady ? 'Sarvam Saaras v4' : t('ai.browserFallback')}</span>
+            STT: <span className="font-medium">{t('ai.browserFallback')}</span>
           </p>
           <p className="mt-0.5">
-            TTS: <span className="font-medium">{sarvamTtsReady ? 'Sarvam Bulbul v4' : t('ai.browserFallback')}</span>
+            TTS: <span className="font-medium">{t('ai.browserFallback')}</span>
           </p>
         </div>
       </div>

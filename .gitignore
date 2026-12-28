@@ -7,4 +7,9 @@ server/.env
 server/node_modules
 backend/.env
 backend/node_modules
+backend/data/*.tmp
+backend/data/*.bak*
+*.tmp
 *.log
+.DS_Store
+coverage

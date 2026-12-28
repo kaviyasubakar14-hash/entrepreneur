@@ -1,7 +1,8 @@
+import './config/env.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { GoogleGenAI } from '@google/genai';
+import { ENV_STATUS } from './config/env.js';
 import { getSupabaseConfigInfo } from './config/supabase.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
@@ -15,10 +16,8 @@ import distributorRoutes from './routes/distributorRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import complianceRoutes from './routes/complianceRoutes.js';
-import navigationRoutes from './routes/navigationRoutes.js';
-import paymentRoutes from './routes/paymentRoutes.js';
-
-dotenv.config();
+import navigationRoutes, { getNavigationSarvamStatus } from './routes/navigationRoutes.js';
+import paymentRoutes, { getPaymentGatewayStatus } from './routes/paymentRoutes.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -53,13 +52,20 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '12mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
+  const supabaseInfo = getSupabaseConfigInfo();
+  const paymentInfo = getPaymentGatewayStatus();
+  const navSarvam = getNavigationSarvamStatus();
   res.json({
     ok: true,
-    supabase: getSupabaseConfigInfo(),
+    service: 'udyora-backend',
+    port: PORT,
+    uptimeSeconds: Math.round(process.uptime()),
+    env: ENV_STATUS,
+    supabase: supabaseInfo,
     translation: {
       configured: Boolean(GEMINI_API_KEY),
       model: GEMINI_MODEL,
@@ -68,7 +74,18 @@ app.get('/api/health', (_req, res) => {
     ai: {
       ok: Boolean(GEMINI_API_KEY),
       anyLlmConfigured: Boolean(GEMINI_API_KEY),
-      primaryProvider: GEMINI_MODEL,
+      primaryProvider: 'gemini',
+      model: GEMINI_MODEL,
+      purpose: 'AI Guidance',
+    },
+    navigation: {
+      ...navSarvam,
+      purpose: 'AI Floating Navigator',
+    },
+    paymentGateway: {
+      configured: paymentInfo.configured,
+      mode: paymentInfo.mode,
+      provider: paymentInfo.provider,
     },
   });
 });
@@ -165,8 +182,22 @@ app.use((err, _req, res, _next) => {
   res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, '127.0.0.1', () => {
+const server = app.listen(PORT, '127.0.0.1', () => {
+  const sb = getSupabaseConfigInfo();
+  const gw = getPaymentGatewayStatus();
+  const nav = getNavigationSarvamStatus();
   console.log(
-    `[Udyora Backend] Listening on http://127.0.0.1:${PORT} | Supabase: ${getSupabaseConfigInfo().configured} | Gemini: ${Boolean(ai)} (${GEMINI_MODEL})`
+    `[Udyora Backend] Listening on http://127.0.0.1:${PORT} | Env: ${ENV_STATUS.backendEnvExists ? 'backend/.env' : 'process env'} | DB: ${sb.mode} | AI Guidance (Gemini): ${Boolean(ai)} (${GEMINI_MODEL}) | Floating Navigator (Sarvam): ${nav.ok} (${nav.models.chat}) | Payments: ${gw.mode}`
   );
+});
+
+server.on('error', (err) => {
+  if (err?.code === 'EADDRINUSE') {
+    console.error(
+      `[Udyora Backend] Port ${PORT} is already in use. Stop the process using port ${PORT} or change PORT in backend/.env.`
+    );
+    process.exit(1);
+  }
+  console.error('[Udyora Backend] Failed to start server:', err?.message || err);
+  process.exit(1);
 });

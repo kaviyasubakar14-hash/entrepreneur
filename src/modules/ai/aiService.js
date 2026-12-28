@@ -1,5 +1,5 @@
 import { LANGUAGES } from './aiContent';
-import { apiRequest, getAccessToken } from '../../services/apiClient';
+import { API_BASE, apiRequest, getAccessToken } from '../../services/apiClient';
 
 const STORAGE_KEYS = {
   language: 'udyora_ai_language',
@@ -206,15 +206,15 @@ async function parseApiJson(res) {
 
 export async function fetchAiBackendStatus() {
   try {
-    const res = await fetch('/api/ai/status');
+    const res = await fetch(`${API_BASE}/ai/status`);
     if (!res.ok) throw new Error('Status check failed');
     return await res.json();
   } catch {
     return {
       ok: false,
       anyLlmConfigured: false,
-      primaryProvider: 'qwen',
-      secondaryProvider: 'sarvam',
+      primaryProvider: 'gemini',
+      secondaryProvider: 'gemini',
       voice: { sttConfigured: false, ttsConfigured: false },
       unreachable: true,
     };
@@ -257,9 +257,13 @@ export async function sendChatMessage({ message, language, history = [], convers
  * Streams Lakshmi's reply token-by-token over SSE (/api/ai/chat/stream) for ChatGPT-style UX.
  */
 export async function sendChatMessageStream({ message, language, history = [], onToken }) {
-  const res = await fetch('/api/ai/chat/stream', {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/ai/chat/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify({ message, language, history }),
   });
 
@@ -453,8 +457,10 @@ export function startSarvamAudioRecording({ languageCode = 'ta', mode = 'transcr
         formData.append('language', getSpeechLocale(languageCode));
         formData.append('mode', mode);
 
-        const res = await fetch('/api/ai/voice/stt', {
+        const token = getAccessToken();
+        const res = await fetch(`${API_BASE}/ai/voice/stt`, {
           method: 'POST',
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
           body: formData,
         });
         const data = await parseApiJson(res);
@@ -502,7 +508,7 @@ export function startBrowserSpeechRecognition({
     (window.SpeechRecognition || window.webkitSpeechRecognition);
 
   if (!SpeechRec) {
-    onError?.('Browser speech recognition is unavailable. Configure SARVAM_API_KEY for Sarvam Saaras v4 or use Chrome/Edge.');
+    onError?.('Browser speech recognition is unavailable here. Use Chrome/Edge or type your question.');
     return null;
   }
 
@@ -566,7 +572,7 @@ export function startBrowserSpeechRecognition({
       const code = event?.error || 'unknown';
       if (code === 'aborted' && (finalEmitted || cancelled)) return;
       if (code === 'network') {
-        onError?.('Browser speech recognition hit a network error. Add SARVAM_API_KEY in server/.env for reliable Sarvam Saaras v4 Tamil speech recognition.');
+        onError?.('Browser speech recognition hit a network error. Please try again or type your question.');
       } else {
         onError?.(`Speech input stopped (${code}).`);
       }
@@ -597,9 +603,13 @@ export function startBrowserSpeechRecognition({
  * Returns { audioUrl, model, speaker } for native <audio> playback.
  */
 export async function generateSarvamTtsAudio({ text, languageCode = 'ta' }) {
-  const res = await fetch('/api/ai/voice/tts', {
+  const token = getAccessToken();
+  const res = await fetch(`${API_BASE}/ai/voice/tts`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify({
       text,
       language: getSpeechLocale(languageCode),
@@ -622,14 +632,14 @@ export async function generateSarvamTtsAudio({ text, languageCode = 'ta' }) {
 
 export function speakWithBrowserFallback({ text, languageCode, onEnd, onError }) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    onError?.('Text-to-speech is not available. Configure SARVAM_API_KEY for Sarvam Bulbul v4 Flash.');
+    onError?.('Text-to-speech is not supported in this browser.');
     return false;
   }
 
   window.speechSynthesis.cancel();
   const caps = getVoiceCapabilities(languageCode);
   if (caps.voicesLoaded && !caps.matchingVoice) {
-    onError?.(`No ${languageCode.toUpperCase()} voice installed on this device. Configure SARVAM_API_KEY for Sarvam Bulbul v4 Flash Tamil audio.`);
+    onError?.(`No ${languageCode.toUpperCase()} speech voice installed on this device.`);
     return false;
   }
 

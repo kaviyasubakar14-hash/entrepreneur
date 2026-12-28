@@ -1,6 +1,6 @@
 const TOKEN_STORAGE_KEY = 'udyora_access_token';
 const REFRESH_TOKEN_STORAGE_KEY = 'udyora_refresh_token';
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 let activeRefreshPromise = null;
 
