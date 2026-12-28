@@ -1,19 +1,23 @@
 import React from 'react';
-import authChampagneBg from '../assets/auth-champagne-bg.jpg';
+import authBlushChampagneBg from '../assets/auth-blush-champagne-bg.jpg';
 
 /**
- * Reusable organic 3D Champagne & Forest Green background
+ * Reusable abstract Blush Pink & Champagne background
  * rendered exclusively inside the authenticated AppShell layout.
- * Never mounted on public pages and never duplicated on nested routes.
+ * Never mounted on public pages (Home, Login, Register) and never duplicated on nested routes.
  */
 export default function AuthenticatedBackground() {
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden lg:left-64"
+      style={{
+        background:
+          'linear-gradient(135deg, #FFF8F3 0%, #F8DDE5 48%, #F3D5D9 78%, #EBC1CC 100%)',
+      }}
     >
       <img
-        src={authChampagneBg}
+        src={authBlushChampagneBg}
         alt=""
         className="h-full w-full object-cover object-center select-none"
         loading="eager"

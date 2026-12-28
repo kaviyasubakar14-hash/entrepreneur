@@ -134,21 +134,22 @@ html.dark .register-form-surface {
   box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.72), 0 4px 16px rgba(0, 0, 0, 0.4);
 }
 
-/* Authenticated AppShell background veil (light & dark mode aware) */
+/* Authenticated AppShell background veil (Blush Pink & Champagne — light & dark mode aware) */
 .auth-bg-scrim {
   background: linear-gradient(
     135deg,
-    rgba(250, 248, 242, 0.16) 0%,
-    rgba(247, 241, 229, 0.10) 52%,
-    rgba(24, 61, 50, 0.04) 100%
+    rgba(255, 248, 243, 0.22) 0%,
+    rgba(248, 221, 229, 0.16) 48%,
+    rgba(243, 213, 217, 0.14) 76%,
+    rgba(217, 164, 178, 0.16) 100%
   );
 }
 
 html.dark .auth-bg-scrim {
   background: linear-gradient(
     135deg,
-    rgba(16, 44, 36, 0.88) 0%,
-    rgba(18, 36, 29, 0.84) 55%,
-    rgba(11, 22, 18, 0.90) 100%
+    rgba(38, 24, 30, 0.86) 0%,
+    rgba(46, 28, 36, 0.84) 55%,
+    rgba(30, 18, 24, 0.90) 100%
   );
 }

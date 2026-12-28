@@ -231,11 +231,14 @@ export function PublicLayout({ children }) {
         )}
       </header>
 
-      <main className="flex-1">{children || <Outlet />}</main>
+      <main className="relative z-10 flex-1">{children || <Outlet />}</main>
 
       <footer
-        className="border-t"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="relative z-20 border-t backdrop-blur-sm"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--surface) 95%, transparent)',
+          borderColor: 'var(--border)',
+        }}
       >
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
           <div className="grid gap-10 md:grid-cols-4">

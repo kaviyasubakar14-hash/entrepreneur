@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -10,11 +10,13 @@ import {
   Truck,
   Users,
 } from 'lucide-react';
-import bgVideo from '../assets/bgvideo.mp4';
+import bgVideo1 from '../assets/bgvideo1.mp4';
+import heroPoster from '../assets/hero-organic-bg.jpg';
 import { Button } from '../components/UI';
 
 export default function HomePage() {
   const { t } = useTranslation();
+  const [videoFailed, setVideoFailed] = useState(false);
 
   const features = [
     {
@@ -86,60 +88,77 @@ export default function HomePage() {
   ];
 
   return (
-    <div>
-      {/* Hero Section with full-bleed background video */}
-      <section
-        className="relative overflow-hidden border-b"
-        style={{ borderColor: 'var(--border)' }}
+    <div className="relative">
+      {/* Full-homepage background video (public homepage only) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(135deg, #102C24 0%, #183D32 52%, #24332B 100%)',
+        }}
       >
-        {/* Background Video Layer */}
-        <video
-          autoPlay
-          loop
-          muted
-          playsInline
-          preload="auto"
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-        >
-          <source src={bgVideo} type="video/mp4" />
-        </video>
+        {!videoFailed ? (
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            poster={heroPoster}
+            onError={() => setVideoFailed(true)}
+            className="h-full w-full object-cover object-center"
+          >
+            <source src={bgVideo1} type="video/mp4" />
+          </video>
+        ) : (
+          <img
+            src={heroPoster}
+            alt=""
+            className="h-full w-full object-cover object-center opacity-70"
+          />
+        )}
 
-        {/* Protective gradient overlay preserves video visibility and foreground contrast */}
+        {/* Balanced dark gradient overlay keeps video visible while protecting all text */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(110deg, rgba(16, 30, 23, 0.80) 0%, rgba(24, 44, 34, 0.62) 50%, rgba(16, 30, 23, 0.56) 100%)',
+              'linear-gradient(125deg, rgba(16, 36, 28, 0.72) 0%, rgba(20, 42, 33, 0.56) 50%, rgba(16, 32, 25, 0.62) 100%)',
           }}
         />
+      </div>
 
-        <div className="relative z-10 mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-28">
+      {/* Hero Section */}
+      <section
+        className="relative z-10 border-b"
+        style={{ borderColor: 'rgba(233, 220, 194, 0.22)' }}
+      >
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-28">
           <div className="space-y-6 lg:col-span-7">
             <span
-              className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium text-white"
+              className="inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs font-medium text-[#FAF8F2]"
               style={{
-                backgroundColor: 'rgba(255, 255, 255, 0.14)',
-                borderColor: 'rgba(255, 255, 255, 0.28)',
-                backdropFilter: 'blur(6px)',
+                backgroundColor: 'rgba(24, 61, 50, 0.62)',
+                borderColor: 'rgba(233, 220, 194, 0.42)',
+                backdropFilter: 'blur(8px)',
               }}
             >
               {t('home.badge')}
             </span>
 
             <h1
-              className="text-3xl font-semibold leading-[1.15] text-white sm:text-4xl lg:text-[2.75rem]"
-              style={{ textShadow: '0 2px 12px rgba(0, 0, 0, 0.38)' }}
+              className="text-3xl font-semibold leading-[1.15] tracking-tight text-white sm:text-4xl lg:text-[2.75rem]"
+              style={{ textShadow: '0 2px 16px rgba(0, 0, 0, 0.50)' }}
             >
               {t('home.heroTitle')}
             </h1>
 
             <p
-              className="max-w-xl text-base leading-relaxed sm:text-[1.05rem]"
+              className="max-w-xl text-base font-normal leading-relaxed sm:text-[1.05rem]"
               style={{
-                color: 'rgba(241, 246, 242, 0.94)',
-                textShadow: '0 1px 6px rgba(0, 0, 0, 0.35)',
+                color: 'rgba(247, 241, 229, 0.96)',
+                textShadow: '0 1px 10px rgba(0, 0, 0, 0.46)',
               }}
             >
               {t('home.heroSubtitle')}
@@ -152,7 +171,8 @@ export default function HomePage() {
                   style={{
                     backgroundColor: '#315C49',
                     color: '#FFFFFF',
-                    borderColor: 'rgba(255, 255, 255, 0.28)',
+                    borderColor: 'rgba(233, 220, 194, 0.40)',
+                    boxShadow: '0 8px 24px -6px rgba(0, 0, 0, 0.42)',
                   }}
                 >
                   {t('home.getStarted')}
@@ -164,9 +184,10 @@ export default function HomePage() {
                   variant="secondary"
                   size="lg"
                   style={{
-                    backgroundColor: '#FFFFFF',
-                    color: '#24332B',
-                    borderColor: '#FFFFFF',
+                    backgroundColor: '#FAF8F2',
+                    color: '#183D32',
+                    borderColor: '#E9DCC2',
+                    boxShadow: '0 8px 24px -6px rgba(0, 0, 0, 0.34)',
                   }}
                 >
                   {t('home.login')}
@@ -176,18 +197,21 @@ export default function HomePage() {
 
             <div
               className="flex flex-wrap gap-x-6 gap-y-2 pt-3 text-xs font-medium"
-              style={{ color: 'rgba(235, 243, 238, 0.94)' }}
+              style={{
+                color: 'rgba(247, 241, 229, 0.95)',
+                textShadow: '0 1px 8px rgba(0, 0, 0, 0.45)',
+              }}
             >
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5" style={{ color: '#A7D0B9' }} />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: '#A7D0B9' }} />
                 {t('home.pillRoleDashboards')}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5" style={{ color: '#A7D0B9' }} />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: '#A7D0B9' }} />
                 {t('home.pillLanguages')}
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="h-3.5 w-3.5" style={{ color: '#A7D0B9' }} />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" style={{ color: '#A7D0B9' }} />
                 {t('home.pillVerified')}
               </span>
             </div>
@@ -226,7 +250,11 @@ export default function HomePage() {
       </section>
 
       {/* Features Overview */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
+      <section
+        className="relative z-10 backdrop-blur-md"
+        style={{ backgroundColor: 'color-mix(in srgb, var(--bg) 90%, transparent)' }}
+      >
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div className="space-y-1.5">
             <p
@@ -281,12 +309,16 @@ export default function HomePage() {
             );
           })}
         </div>
+        </div>
       </section>
 
       {/* How Udyora Works */}
       <section
-        className="border-y"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="relative z-10 border-y backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--surface) 92%, transparent)',
+          borderColor: 'var(--border)',
+        }}
       >
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
           <div className="max-w-2xl space-y-1.5">
@@ -323,7 +355,11 @@ export default function HomePage() {
       </section>
 
       {/* About Section + Calm CTA */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
+      <section
+        className="relative z-10 backdrop-blur-md"
+        style={{ backgroundColor: 'color-mix(in srgb, var(--bg) 90%, transparent)' }}
+      >
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20 lg:px-8">
         <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
           <div className="space-y-4 lg:col-span-7">
             <p
@@ -369,6 +405,7 @@ export default function HomePage() {
               </Link>
             </div>
           </div>
+        </div>
         </div>
       </section>
     </div>
