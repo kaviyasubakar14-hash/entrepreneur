@@ -11,6 +11,7 @@ const ALL_TABLES = [
   'auth_users',
   'profiles',
   'founder_profiles',
+  'businesses',
   'business_plans',
   'mentors',
   'mentor_requests',
@@ -20,8 +21,19 @@ const ALL_TABLES = [
   'founder_products',
   'distributor_requests',
   'inventory',
+  'stock_movements',
   'sales',
   'expenses',
+  'expense_categories',
+  'employees',
+  'salary_payments',
+  'raw_materials',
+  'raw_material_purchases',
+  'product_recipes',
+  'production_batches',
+  'utility_bills',
+  'daily_stock_records',
+  'daily_profit_summaries',
   'ai_chat_history',
   'notifications',
   'compliance_records',
@@ -720,7 +732,7 @@ class LocalQueryBuilder {
     this.payload = null;
     this.upsertOpts = null;
     this.filters = [];
-    this.orderBy = null;
+    this.orderBys = [];
     this.limitCount = null;
     this.returnMode = 'many'; // 'many' | 'single' | 'maybeSingle'
     this.shouldReturnRows = false;
@@ -775,8 +787,38 @@ class LocalQueryBuilder {
     return this;
   }
 
+  gte(col, val) {
+    this.filters.push({ type: 'gte', col, val });
+    return this;
+  }
+
+  lte(col, val) {
+    this.filters.push({ type: 'lte', col, val });
+    return this;
+  }
+
+  gt(col, val) {
+    this.filters.push({ type: 'gt', col, val });
+    return this;
+  }
+
+  lt(col, val) {
+    this.filters.push({ type: 'lt', col, val });
+    return this;
+  }
+
+  is(col, val) {
+    this.filters.push({ type: 'is', col, val });
+    return this;
+  }
+
+  ilike(col, pattern) {
+    this.filters.push({ type: 'ilike', col, val: String(pattern || '') });
+    return this;
+  }
+
   order(col, { ascending = true } = {}) {
-    this.orderBy = { col, ascending };
+    this.orderBys.push({ col, ascending });
     return this;
   }
 
@@ -802,20 +844,35 @@ class LocalQueryBuilder {
       if (f.type === 'eq') return row[f.col] === f.val;
       if (f.type === 'neq') return row[f.col] !== f.val;
       if (f.type === 'in') return f.values.includes(row[f.col]);
+      if (f.type === 'gte') return (row[f.col] ?? '') >= f.val;
+      if (f.type === 'lte') return (row[f.col] ?? '') <= f.val;
+      if (f.type === 'gt') return (row[f.col] ?? '') > f.val;
+      if (f.type === 'lt') return (row[f.col] ?? '') < f.val;
+      if (f.type === 'is') {
+        if (f.val === null) return row[f.col] === null || row[f.col] === undefined;
+        return row[f.col] === f.val;
+      }
+      if (f.type === 'ilike') {
+        const needle = f.val.replace(/%/g, '').toLowerCase();
+        return String(row[f.col] || '').toLowerCase().includes(needle);
+      }
       return true;
     });
   }
 
   _applyOrderAndLimit(rows) {
     let out = [...rows];
-    if (this.orderBy) {
-      const { col, ascending } = this.orderBy;
+    if (this.orderBys.length > 0) {
       out.sort((a, b) => {
-        const av = a[col] ?? '';
-        const bv = b[col] ?? '';
-        if (av === bv) return 0;
-        const cmp = av < bv ? -1 : 1;
-        return ascending ? cmp : -cmp;
+        for (const { col, ascending } of this.orderBys) {
+          const av = a[col] ?? '';
+          const bv = b[col] ?? '';
+          if (av !== bv) {
+            const cmp = av < bv ? -1 : 1;
+            return ascending ? cmp : -cmp;
+          }
+        }
+        return 0;
       });
     }
     if (Number.isFinite(this.limitCount) && this.limitCount >= 0) {
@@ -1057,6 +1114,38 @@ export function createLocalSupabaseClient() {
             session: {
               access_token: accessToken,
               refresh_token: refreshToken,
+              expires_at: expiresAt,
+            },
+          },
+          error: null,
+        };
+      },
+      async refreshSession({ refresh_token } = {}) {
+        const db = readDb();
+        const payload = verifyToken(refresh_token, db.meta.jwtSecret);
+        if (!payload?.sub) {
+          return { data: null, error: { message: 'Invalid refresh token' } };
+        }
+        const user = db.auth_users.find((u) => u.id === payload.sub);
+        if (!user) {
+          return { data: null, error: { message: 'User not found' } };
+        }
+        const nowSec = Math.floor(Date.now() / 1000);
+        const expiresAt = nowSec + 7 * 24 * 3600;
+        const accessToken = signToken(
+          { sub: user.id, email: user.email, iat: nowSec, exp: expiresAt },
+          db.meta.jwtSecret
+        );
+        const nextRefresh = signToken(
+          { sub: user.id, type: 'refresh', iat: nowSec, exp: nowSec + 30 * 24 * 3600 },
+          db.meta.jwtSecret
+        );
+        return {
+          data: {
+            user: { id: user.id, email: user.email, user_metadata: user.user_metadata || {} },
+            session: {
+              access_token: accessToken,
+              refresh_token: nextRefresh,
               expires_at: expiresAt,
             },
           },

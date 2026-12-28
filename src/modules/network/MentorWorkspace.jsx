@@ -460,7 +460,7 @@ function MentorBookingsView({
       {/* Bookings List */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-[#24332B]">
+          <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
             {activeRole === 'mentor' ? 'Assigned Bookings' : 'All My Bookings'} (
             {visibleBookings.length})
           </h2>
@@ -646,7 +646,7 @@ function MentorBookingsView({
       {/* Founder Payment History Ledger */}
       {activeRole !== 'mentor' && payments.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-[#24332B]">
+          <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
             Payment History ({payments.length})
           </h2>
           <div className="bg-white border border-[#789783]/25 rounded-lg overflow-x-auto">

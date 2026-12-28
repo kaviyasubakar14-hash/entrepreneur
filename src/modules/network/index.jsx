@@ -445,7 +445,22 @@ export function useNetworkState({
         method: 'POST',
         body: JSON.stringify(body),
       });
-      await refreshFromBackend();
+      if (body.entityType === 'mentor_booking' && body.bookingId) {
+        setState((prev) => ({
+          ...prev,
+          bookings: prev.bookings.map((b) =>
+            b.id === body.bookingId
+              ? {
+                  ...b,
+                  paymentId: res?.order?.paymentRecordId || b.paymentId,
+                  paymentStatus:
+                    b.paymentStatus === 'paid' ? 'paid' : 'order_created',
+                }
+              : b
+          ),
+        }));
+      }
+      refreshFromBackend().catch(() => {});
       return { ok: true, order: res.order, gateway: res.gateway };
     } catch (err) {
       return { ok: false, error: err.message || 'Unable to create payment order.' };

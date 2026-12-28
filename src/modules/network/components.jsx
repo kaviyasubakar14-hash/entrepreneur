@@ -131,13 +131,21 @@ export function AvatarBadge({ initials, size = 'md', dark = false }) {
 
 export function SectionHeader({ title, subtitle, actions }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#789783]/25">
+    <div
+      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b"
+      style={{ borderColor: 'var(--border)' }}
+    >
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-semibold text-[#24332B] tracking-tight">
+        <h1
+          className="text-xl sm:text-2xl font-semibold tracking-tight"
+          style={{ color: 'var(--text)' }}
+        >
           {title}
         </h1>
         {subtitle && (
-          <p className="text-sm text-[#24332B]/70 mt-1">{subtitle}</p>
+          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
+            {subtitle}
+          </p>
         )}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}

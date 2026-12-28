@@ -323,7 +323,7 @@ export function AppProvider({ children }) {
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const currentUserId = currentUser?.id || null;
-  const [au, setAuthReady] = useState(() => !getAccessToken());
+  const [authReady, setAuthReady] = useState(() => !getAccessToken());
 
   const [settings, setSettings] = useState(() => {
     const stored = readStorage(STORAGE_KEYS.settings, null);
@@ -605,6 +605,7 @@ export function AppProvider({ children }) {
     const token = getAccessToken();
 
     if (!token) {
+      setActiveBusiness(null);
       setAuthReady(true);
       return;
     }
@@ -612,23 +613,30 @@ export function AppProvider({ children }) {
     let cancelled = false;
 
     apiRequest('/auth/me')
-      .then((res) => {
+      .then(async (res) => {
         if (cancelled) return;
 
         const mapped = mapBackendUser(res?.user, res?.roleDetails);
 
         if (mapped) {
           setCurrentUser(mapped);
-          refreshNotifications();
+          setUsers((prev) =>
+            prev.some((u) => u.id === mapped.id)
+              ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+              : [mapped, ...prev]
+          );
+          await Promise.all([refreshNotifications(), refreshActiveBusiness()]);
         } else {
-          setAccessToken('');
+          setSessionTokens(null);
+          setActiveBusiness(null);
           setCurrentUser(null);
         }
       })
       .catch(() => {
         if (cancelled) return;
 
-        setAccessToken('');
+        setSessionTokens(null);
+        setActiveBusiness(null);
         setCurrentUser(null);
       })
       .finally(() => {
@@ -639,7 +647,6 @@ export function AppProvider({ children }) {
       cancelled = true;
     };
   }, [refreshNotifications]);
-
 
   const addNotification = (title, message) => {
     const entry = {
@@ -656,7 +663,6 @@ export function AppProvider({ children }) {
   };
 
   const markAllNotificationsRead = async () => {
-
     setNotifications((prev) =>
       prev.map((n) => ({
         ...n,
@@ -677,8 +683,6 @@ export function AppProvider({ children }) {
       } catch {
         // Keep optimistic state if the request fails
       }
-    }
-
     }
   };
 
@@ -759,12 +763,20 @@ export function AppProvider({ children }) {
       });
 
       if (res?.session?.access_token) {
-        setAccessToken(res.session.access_token);
+        setSessionTokens(res.session);
       }
 
       const mapped = mapBackendUser(res.user, res.roleDetails);
 
       setCurrentUser(mapped);
+      setActiveBusiness(null);
+      if (mapped) {
+        setUsers((prev) =>
+          prev.some((u) => u.id === mapped.id)
+            ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+            : [mapped, ...prev]
+        );
+      }
 
       if (mapped?.language && UI_TEXT[mapped.language]) {
         setSettings((prev) => ({
@@ -799,14 +811,22 @@ export function AppProvider({ children }) {
       if (res?.session?.access_token) {
         setSessionTokens(res.session);
       }
-      const mapped = mapSupabaseProfile(res.user, {});
-      setUsers((prev) =>
-        prev.some((u) => u.id === mapped.id)
-          ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
-          : [mapped, ...prev]
-      );
-      setCurrentUserId(mapped.id);
-      await refreshActiveBusiness();
+      const mapped = mapBackendUser(res.user, res.roleDetails);
+      if (mapped) {
+        setUsers((prev) =>
+          prev.some((u) => u.id === mapped.id)
+            ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+            : [mapped, ...prev]
+        );
+      }
+      setCurrentUser(mapped);
+      if (mapped?.language && UI_TEXT[mapped.language]) {
+        setSettings((prev) => ({
+          ...prev,
+          language: mapped.language,
+        }));
+      }
+      await Promise.all([refreshNotifications(), refreshActiveBusiness()]);
       return { ok: true, user: mapped };
     } catch (err) {
       return {
@@ -825,8 +845,6 @@ export function AppProvider({ children }) {
       setSessionTokens(null);
     }
 
-    // Clear authenticated user data on logout
-
     clearAiUserCache(previousUserId);
     setActiveAiUserId('');
     setActiveBusiness(null);
@@ -834,7 +852,6 @@ export function AppProvider({ children }) {
     setUsers([]);
     setNotifications([]);
     setServerUnreadCount(0);
-    setCurrentUserId(null);
   };
 
   // Wipe legacy unscoped AI localStorage keys once on app mount
@@ -847,50 +864,31 @@ export function AppProvider({ children }) {
     setActiveAiUserId(currentUserId || '');
   }, [currentUserId]);
 
-  // Restore Supabase session and active confirmed business on refresh
-  useEffect(() => {
-    const token = getAccessToken();
-
-    if (!token) {
-      setActiveBusiness(null);
-      return;
-    }
-
-    let cancelled = false;
-
-    apiRequest('/auth/me')
-      .then(async (res) => {
-        if (cancelled || !res?.user?.id) return;
-
-        const mapped = mapSupabaseProfile(
-          res.user,
-          res.roleDetails || {}
-        );
-
-        setUsers((prev) =>
-          prev.some((u) => u.id === mapped.id)
-            ? prev.map((u) =>
-                u.id === mapped.id ? { ...u, ...mapped } : u
-              )
-            : [mapped, ...prev]
-        );
-
-        setCurrentUserId(mapped.id);
-
-        await refreshActiveBusiness();
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setActiveBusiness(null);
-        }
+  const resetPasswordByMobile = async (mobileInput, newPassword) => {
+    try {
+      await apiRequest('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          mobile: normalizeMobile(mobileInput),
+          newPassword,
+        }),
       });
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        errorCode: err?.code || null,
+        error: err?.message || 'Password reset failed.',
+      };
+    }
+  };
 
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  // Keep your existing resetPasswordByMobile function below
+  const deleteAccount = (userId) => {
+    setUsers((prev) => prev.filter((u) => u.id !== userId));
+    if (currentUserId === userId) {
+      setCurrentUser(null);
+    }
+  };
 
 
   const updateProfile = async (userId, updates) => {
@@ -1088,7 +1086,7 @@ export function AppProvider({ children }) {
 
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
-
+}
 
 export function useApp() {
   const ctx = useContext(AppContext);

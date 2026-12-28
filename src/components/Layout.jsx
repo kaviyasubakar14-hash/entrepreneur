@@ -680,7 +680,8 @@ export function AppShell({ children }) {
             <div className="relative" ref={notifRef}>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   const nextOpen = !notifOpen;
                   setNotifOpen(nextOpen);
                   setProfileOpen(false);
@@ -707,12 +708,13 @@ export function AppShell({ children }) {
 
               {notifOpen && (
                 <div
+                  onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 mt-2 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-xl border popover-shadow z-30 overflow-hidden"
                   style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
                   <div
                     className="flex items-center justify-between border-b px-4 py-3"
-                    style={{ backgroundColor: '#FAF8F2', borderColor: 'var(--border)' }}
+                    style={{ backgroundColor: 'var(--surface-soft)', borderColor: 'var(--border)' }}
                   >
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
@@ -723,9 +725,13 @@ export function AppShell({ children }) {
                     {unreadCount > 0 && (
                       <button
                         type="button"
-                        onClick={markAllNotificationsRead}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          markAllNotificationsRead();
+                        }}
                         className="text-xs font-medium hover:underline cursor-pointer"
-                        style={{ color: '#315C49' }}
+                        style={{ color: 'var(--primary)' }}
                       >
                         {t('nav.markAllRead')}
                       </button>
@@ -756,7 +762,8 @@ export function AppShell({ children }) {
                           <button
                             key={n.id}
                             type="button"
-                            onClick={() => {
+                            onClick={(e) => {
+                              e.stopPropagation();
                               markNotificationRead(n.id);
                               if (isLowStock) {
                                 setNotifOpen(false);
@@ -767,8 +774,8 @@ export function AppShell({ children }) {
                             style={{
                               backgroundColor: isUnread
                                 ? isLowStock
-                                  ? '#F7F1E5'
-                                  : '#E8EFE9'
+                                  ? 'var(--warning-bg)'
+                                  : 'var(--soft-green)'
                                 : 'transparent',
                             }}
                           >
@@ -777,9 +784,9 @@ export function AppShell({ children }) {
                                 <span
                                   className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
                                   style={{
-                                    backgroundColor: '#E9DCC2',
-                                    borderColor: '#B6A078',
-                                    color: '#183D32',
+                                    backgroundColor: 'var(--warning-bg)',
+                                    borderColor: 'var(--warning)',
+                                    color: 'var(--warning)',
                                   }}
                                 >
                                   <AlertTriangle className="h-3.5 w-3.5" />
@@ -789,7 +796,7 @@ export function AppShell({ children }) {
                                 <div className="flex items-start justify-between gap-2">
                                   <p
                                     className="text-xs font-semibold truncate"
-                                    style={{ color: isLowStock ? '#183D32' : 'var(--text)' }}
+                                    style={{ color: isLowStock ? 'var(--warning)' : 'var(--text)' }}
                                   >
                                     {isLowStock && n.product_name
                                       ? n.product_name
@@ -801,7 +808,7 @@ export function AppShell({ children }) {
                                         className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
                                         style={{
                                           backgroundColor:
-                                            Number(n.current_stock) === 0 ? '#991B1B' : '#315C49',
+                                            Number(n.current_stock) === 0 ? 'var(--danger)' : 'var(--primary)',
                                           color: '#FFFFFF',
                                         }}
                                       >
@@ -811,7 +818,7 @@ export function AppShell({ children }) {
                                     {isUnread && (
                                       <span
                                         className="h-2 w-2 rounded-full"
-                                        style={{ backgroundColor: '#315C49' }}
+                                        style={{ backgroundColor: 'var(--primary)' }}
                                       />
                                     )}
                                   </div>
@@ -832,7 +839,7 @@ export function AppShell({ children }) {
                                   {isLowStock && (
                                     <span
                                       className="text-[11px] font-medium"
-                                      style={{ color: '#315C49' }}
+                                      style={{ color: 'var(--primary)' }}
                                     >
                                       View Inventory →
                                     </span>

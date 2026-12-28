@@ -46,7 +46,7 @@ export const supabaseAdmin = isRemoteSupabaseConfigured()
  * Keeps supabaseAdmin separate from end-user authentication sessions.
  */
 export function createAuthClient() {
-  if (!isRemoteSupabaseConfigured()) return null;
+  if (!isRemoteSupabaseConfigured()) return localFallbackClient;
 
   return createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: {
