@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { apiRequest, getAccessToken, setAccessToken } from './services/apiClient';
+import { apiRequest, getAccessToken, setAccessToken, setSessionTokens } from './services/apiClient';
+import { clearAiUserCache, setActiveAiUserId, wipeLegacyGlobalAiStorage } from './modules/ai/aiService';
+
 
 const STORAGE_KEYS = {
   settings: 'udyora_settings_v1',
@@ -320,7 +322,8 @@ const AppContext = createContext(null);
 export function AppProvider({ children }) {
   const [users, setUsers] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
-  const [authReady, setAuthReady] = useState(() => !getAccessToken());
+  const currentUserId = currentUser?.id || null;
+  const [au, setAuthReady] = useState(() => !getAccessToken());
 
   const [settings, setSettings] = useState(() => {
     const stored = readStorage(STORAGE_KEYS.settings, null);
@@ -339,10 +342,148 @@ export function AppProvider({ children }) {
     };
   });
 
+  // Notifications strictly backed by Supabase (/api/notifications)
   const [notifications, setNotifications] = useState([]);
+  const [serverUnreadCount, setServerUnreadCount] = useState(0);
+
   const [inquiries, setInquiries] = useState(() =>
     readStorage(STORAGE_KEYS.inquiries, [])
   );
+
+  // Active confirmed business — strictly sourced from Supabase (/api/businesses/active)
+  const [activeBusiness, setActiveBusiness] = useState(null);
+  const [activeBusinessLoading, setActiveBusinessLoading] = useState(false);
+
+  function mapSupabaseProfile(p, rd = {}) {
+    const normalizedDetails =
+      p.role === 'founder'
+        ? {
+            ...rd,
+            businessName: rd.business_name || rd.businessName || '',
+            businessStage: rd.business_stage || rd.businessStage || 'Idea',
+            industry: rd.business_category || rd.industry || '',
+            businessDomain: rd.business_domain || rd.businessDomain || '',
+            businessSubdomain: rd.business_subdomain || rd.businessSubdomain || '',
+            secondaryDomains: Array.isArray(rd.secondary_domains)
+              ? rd.secondary_domains
+              : rd.secondaryDomains || [],
+            legalStructure: rd.legal_structure || rd.legalStructure || 'Sole Proprietorship',
+            businessActivities: Array.isArray(rd.business_activities)
+              ? rd.business_activities
+              : rd.businessActivities || [],
+            annualTurnoverBand: rd.annual_turnover_band || rd.annualTurnoverBand || 'Under ₹12L',
+            employeeCount: Number(rd.employee_count ?? rd.employeeCount ?? 0) || 0,
+            hasPhysicalPremises: Boolean(rd.has_physical_premises ?? rd.hasPhysicalPremises),
+            interstateSales: Boolean(rd.interstate_sales ?? rd.interstateSales),
+            sellsOnline: Boolean(rd.sells_online ?? rd.sellsOnline),
+            exportsGoodsOrServices: Boolean(
+              rd.exports_goods_or_services ?? rd.exportsGoodsOrServices
+            ),
+            businessLocation: rd.business_location || rd.businessLocation || '',
+            businessDescription: rd.business_description || rd.businessDescription || '',
+            productsAndServices: rd.products_and_services || rd.productsAndServices || '',
+            fundingRange: rd.funding_range || rd.fundingRange || 'Under ₹5L',
+          }
+        : rd;
+
+    return {
+      id: p.id,
+      fullName: p.full_name || 'Entrepreneur',
+      mobile: p.phone || '',
+      email: p.email,
+      role: p.role || 'founder',
+      state: p.state || '',
+      district: p.district || '',
+      city: p.city || '',
+      language: p.preferred_language || 'en',
+      bio: p.bio || '',
+      verificationStatus: p.verification_status || 'verified',
+      details: normalizedDetails,
+      createdAt: p.created_at || new Date().toISOString(),
+    };
+  }
+
+  const refreshActiveBusiness = async () => {
+    const token = getAccessToken();
+    if (!token) {
+      setActiveBusiness(null);
+      setActiveBusinessLoading(false);
+      return null;
+    }
+    setActiveBusinessLoading(true);
+    try {
+      const res = await apiRequest('/businesses/active');
+      const biz = res?.business || null;
+      setActiveBusiness(biz);
+      return biz;
+    } catch {
+      setActiveBusiness(null);
+      return null;
+    } finally {
+      setActiveBusinessLoading(false);
+    }
+  };
+
+  const confirmBusiness = async (payload) => {
+    if (!getAccessToken()) {
+      return {
+        ok: false,
+        error: 'Please sign in with your Udyora account to confirm and save your business in Supabase.',
+      };
+    }
+    try {
+      const res = await apiRequest('/businesses/confirm', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const biz = res?.business || null;
+      setActiveBusiness(biz);
+      if (biz && currentUserId) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === currentUserId
+              ? {
+                  ...u,
+                  details: {
+                    ...(u.details || {}),
+                    businessName: biz.business_name,
+                    industry: biz.category,
+                    businessDescription: biz.description,
+                  },
+                }
+              : u
+          )
+        );
+      }
+      return {
+        ok: true,
+        business: biz,
+        duplicateAvoided: Boolean(res?.duplicateAvoided),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.message || 'Unable to confirm business right now.',
+      };
+    }
+  };
+
+  const updateActiveBusiness = async (businessId, updates) => {
+    if (!getAccessToken()) {
+      return { ok: false, error: 'Please sign in to update your business.' };
+    }
+    try {
+      const res = await apiRequest(`/businesses/${businessId}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      });
+      const biz = res?.business || null;
+      if (biz?.is_active) setActiveBusiness(biz);
+      return { ok: true, business: biz };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Unable to update business.' };
+    }
+  };
 
   const t = UI_TEXT[settings.language] || UI_TEXT.English;
 
@@ -370,49 +511,115 @@ export function AppProvider({ children }) {
     writeStorage(STORAGE_KEYS.inquiries, inquiries);
   }, [inquiries]);
 
-  const fetchNotifications = useCallback(async () => {
+
+  // Fetch and refresh notifications
+  const refreshNotifications = useCallback(async () => {
     if (!getAccessToken()) {
       setNotifications([]);
-      return;
+      setServerUnreadCount(0);
+      return [];
     }
+
     try {
       const res = await apiRequest('/notifications');
-      const mapped = (res.notifications || []).map((n) => ({
+      const list = Array.isArray(res?.notifications)
+        ? res.notifications
+        : [];
+
+      const mapped = list.map((n) => ({
         id: n.id,
         title: n.title,
         message: n.message,
-        read: Boolean(n.is_read),
+        read: Boolean(n.is_read ?? n.read),
         time: n.created_at
-          ? new Date(n.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+          ? new Date(n.created_at).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            })
           : 'Just now',
       }));
+
       setNotifications(mapped);
+
+      setServerUnreadCount(
+        Number.isFinite(Number(res?.unreadCount))
+          ? Number(res.unreadCount)
+          : list.filter((n) => !(n.is_read ?? n.read)).length
+      );
+
+      return mapped;
     } catch {
-      // Leave current notifications on transient error
+      // Preserve current notifications on transient errors
+      return [];
     }
   }, []);
 
+  // Keep compatibility with existing notification fetching calls
+  const fetchNotifications = refreshNotifications;
+
+  // Listen for notification updates
   useEffect(() => {
-    const handler = () => fetchNotifications();
+    const handler = () => refreshNotifications();
+
     window.addEventListener('udyora:notifications-updated', handler);
-    return () => window.removeEventListener('udyora:notifications-updated', handler);
-  }, [fetchNotifications]);
+
+    return () => {
+      window.removeEventListener('udyora:notifications-updated', handler);
+    };
+  }, [refreshNotifications]);
+
+  // Check inventory stock alerts
+  const checkStockAlerts = async (items) => {
+    if (!getAccessToken()) return null;
+
+    const list = Array.isArray(items) ? items : [items];
+
+    const clean = list
+      .filter((it) => it && (it.productId || it.id))
+      .map((it) => ({
+        productId: String(it.productId || it.id),
+        productName: String(it.productName || it.name || 'Product'),
+        currentStock: Math.max(
+          0,
+          Math.floor(Number(it.currentStock ?? it.quantity) || 0)
+        ),
+      }));
+
+    if (clean.length === 0) return null;
+
+    try {
+      const res = await apiRequest('/notifications/check-stock', {
+        method: 'POST',
+        body: JSON.stringify({ items: clean }),
+      });
+
+      await refreshNotifications();
+      return res;
+    } catch {
+      return null;
+    }
+  };
 
   // Restore authenticated session from backend on mount
   useEffect(() => {
     const token = getAccessToken();
+
     if (!token) {
       setAuthReady(true);
       return;
     }
+
     let cancelled = false;
+
     apiRequest('/auth/me')
       .then((res) => {
         if (cancelled) return;
+
         const mapped = mapBackendUser(res?.user, res?.roleDetails);
+
         if (mapped) {
           setCurrentUser(mapped);
-          fetchNotifications();
+          refreshNotifications();
         } else {
           setAccessToken('');
           setCurrentUser(null);
@@ -420,6 +627,7 @@ export function AppProvider({ children }) {
       })
       .catch(() => {
         if (cancelled) return;
+
         setAccessToken('');
         setCurrentUser(null);
       })
@@ -430,42 +638,114 @@ export function AppProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [fetchNotifications]);
+  }, [refreshNotifications]);
+
 
   const addNotification = (title, message) => {
     const entry = {
       id: `notif-${Date.now()}`,
       title,
       message,
-      time: 'Just now',
+      created_at: new Date().toISOString(),
+      is_read: false,
       read: false,
+      notification_type: 'general',
     };
-    setNotifications((prev) => [entry, ...prev].slice(0, 20));
+    setNotifications((prev) => [entry, ...prev].slice(0, 30));
+    setServerUnreadCount((c) => c + 1);
   };
 
   const markAllNotificationsRead = async () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+
+    setNotifications((prev) =>
+      prev.map((n) => ({
+        ...n,
+        read: true,
+        is_read: true,
+      }))
+    );
+
+    setServerUnreadCount(0);
+
     if (getAccessToken()) {
-      apiRequest('/notifications/read-all', { method: 'PUT' }).catch(() => {});
+      try {
+        await apiRequest('/notifications/read-all', {
+          method: 'PUT',
+        });
+
+        await refreshNotifications();
+      } catch {
+        // Keep optimistic state if the request fails
+      }
+    }
+
     }
   };
 
   const markNotificationRead = async (id) => {
+    const target = notifications.find((n) => n.id === id);
+    const wasUnread = target && !target.is_read && !target.read;
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n))
     );
-    if (getAccessToken()) {
-      apiRequest(`/notifications/${id}/read`, { method: 'PUT' }).catch(() => {});
+
+    // Mark individual notification as read
+    if (wasUnread) {
+      setServerUnreadCount((c) => Math.max(0, c - 1));
+    }
+
+    if (getAccessToken() && target && !String(id).startsWith('notif-')) {
+      try {
+        await apiRequest(`/notifications/${id}/read`, {
+          method: 'PUT',
+        });
+        await refreshNotifications();
+      } catch {
+        // Keep optimistic state
+      }
     }
   };
 
+  // Keep notification bell live without full page refresh
+  useEffect(() => {
+    if (!currentUserId || !getAccessToken()) {
+      setNotifications([]);
+      setServerUnreadCount(0);
+      return;
+    }
+
+    refreshNotifications();
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshNotifications();
+      }
+    }, 15000);
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshNotifications();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentUserId, activeBusiness?.business_id, refreshNotifications]);
+
+  // Register user using existing backend authentication
   const register = async (payload) => {
     try {
+      const mobile = normalizeMobile(payload.mobile);
+
       const res = await apiRequest('/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: payload.fullName,
-          mobile: normalizeMobile(payload.mobile),
+          mobile,
           email: payload.email,
           password: payload.password,
           role: payload.role,
@@ -483,77 +763,135 @@ export function AppProvider({ children }) {
       }
 
       const mapped = mapBackendUser(res.user, res.roleDetails);
+
       setCurrentUser(mapped);
+
       if (mapped?.language && UI_TEXT[mapped.language]) {
-        setSettings((prev) => ({ ...prev, language: mapped.language }));
+        setSettings((prev) => ({
+          ...prev,
+          language: mapped.language,
+        }));
       }
+
       fetchNotifications();
+
       return { ok: true, user: mapped };
     } catch (err) {
       return {
         ok: false,
-        errorCode: err.code || null,
-        error: err.message || 'Registration failed.',
+        errorCode: err?.code || null,
+        error: err?.message || 'Unable to register account. Please try again.',
       };
     }
   };
 
   const login = async (identifierInput, password) => {
+    const raw = String(identifierInput || '').trim();
     try {
       const res = await apiRequest('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
-          identifier: String(identifierInput || '').trim(),
+          identifier: raw,
           password,
         }),
       });
 
       if (res?.session?.access_token) {
-        setAccessToken(res.session.access_token);
+        setSessionTokens(res.session);
       }
-
-      const mapped = mapBackendUser(res.user, res.roleDetails);
-      setCurrentUser(mapped);
-      fetchNotifications();
+      const mapped = mapSupabaseProfile(res.user, {});
+      setUsers((prev) =>
+        prev.some((u) => u.id === mapped.id)
+          ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+          : [mapped, ...prev]
+      );
+      setCurrentUserId(mapped.id);
+      await refreshActiveBusiness();
       return { ok: true, user: mapped };
     } catch (err) {
       return {
         ok: false,
-        errorCode: err.code || null,
-        error: err.message || 'Login failed.',
+        errorCode: err?.code || null,
+        error: err?.message || 'Invalid email address or password.',
       };
     }
   };
 
   const logout = () => {
+    const previousUserId = currentUserId;
     const token = getAccessToken();
     if (token) {
       apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
-      setAccessToken('');
+      setSessionTokens(null);
     }
+
+    // Clear authenticated user data on logout
+
+    clearAiUserCache(previousUserId);
+    setActiveAiUserId('');
+    setActiveBusiness(null);
     setCurrentUser(null);
     setUsers([]);
     setNotifications([]);
+    setServerUnreadCount(0);
+    setCurrentUserId(null);
   };
 
-  const resetPasswordByMobile = async (mobileInput, newPassword) => {
-    try {
-      await apiRequest('/auth/reset-password', {
-        method: 'POST',
-        body: JSON.stringify({
-          mobile: normalizeMobile(mobileInput),
-          newPassword,
-        }),
-      });
-      return { ok: true };
-    } catch (err) {
-      return {
-        ok: false,
-        errorCode: err.code || null,
-        error: err.message || 'Password reset failed.',
-      };
+  // Wipe legacy unscoped AI localStorage keys once on app mount
+  useEffect(() => {
+    wipeLegacyGlobalAiStorage();
+  }, []);
+
+  // Keep active AI cache namespace synchronized with authenticated user
+  useEffect(() => {
+    setActiveAiUserId(currentUserId || '');
+  }, [currentUserId]);
+
+  // Restore Supabase session and active confirmed business on refresh
+  useEffect(() => {
+    const token = getAccessToken();
+
+    if (!token) {
+      setActiveBusiness(null);
+      return;
     }
-  };
+
+    let cancelled = false;
+
+    apiRequest('/auth/me')
+      .then(async (res) => {
+        if (cancelled || !res?.user?.id) return;
+
+        const mapped = mapSupabaseProfile(
+          res.user,
+          res.roleDetails || {}
+        );
+
+        setUsers((prev) =>
+          prev.some((u) => u.id === mapped.id)
+            ? prev.map((u) =>
+                u.id === mapped.id ? { ...u, ...mapped } : u
+              )
+            : [mapped, ...prev]
+        );
+
+        setCurrentUserId(mapped.id);
+
+        await refreshActiveBusiness();
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveBusiness(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Keep your existing resetPasswordByMobile function below
+
 
   const updateProfile = async (userId, updates) => {
     if (!currentUser || currentUser.id !== userId) {
@@ -683,16 +1021,32 @@ export function AppProvider({ children }) {
 
   const clearInquiries = () => setInquiries([]);
 
+
   const value = useMemo(
     () => ({
       users,
       currentUser,
+      currentUserId,
+      activeBusiness,
+      activeBusinessLoading,
+      refreshActiveBusiness,
+      confirmBusiness,
+      updateActiveBusiness,
+
       authReady,
       settings,
       t,
       notifications,
+      refreshNotifications,
+      fetchNotifications,
+      checkStockAlerts,
+
       inquiries,
-      unreadCount: notifications.filter((n) => !n.read).length,
+
+      unreadCount: getAccessToken()
+        ? serverUnreadCount
+        : notifications.filter((n) => !n.read && !n.is_read).length,
+
       register,
       login,
       logout,
@@ -702,18 +1056,39 @@ export function AppProvider({ children }) {
       updateVerificationStatus,
       refreshAdminUsers,
       updateSettings,
+      deleteAccount,
       resetDemoData,
+
       markAllNotificationsRead,
       markNotificationRead,
-      fetchNotifications,
       submitInquiry,
       clearInquiries,
     }),
-    [users, currentUser, authReady, settings, t, notifications, inquiries, refreshAdminUsers, fetchNotifications]
+    [
+      users,
+      currentUser,
+      currentUserId,
+      activeBusiness,
+      activeBusinessLoading,
+      refreshActiveBusiness,
+      confirmBusiness,
+      updateActiveBusiness,
+      authReady,
+      settings,
+      t,
+      notifications,
+      refreshNotifications,
+      fetchNotifications,
+      checkStockAlerts,
+      inquiries,
+      serverUnreadCount,
+      refreshAdminUsers,
+    ]
   );
 
+
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
-}
+
 
 export function useApp() {
   const ctx = useContext(AppContext);

@@ -4,10 +4,12 @@ import {
   AlertTriangle,
   ArrowRight,
   Calculator,
+  CheckCircle2,
   Lightbulb,
   Loader2,
   RefreshCw,
 } from 'lucide-react';
+import { useApp } from '../../store';
 import { analyzeBusinessIdeaApi, loadJsonState, saveJsonState } from './aiService';
 import { TomorrowActionPlan } from './AiLayout';
 
@@ -31,6 +33,7 @@ function formatInr(val) {
 
 export default function IdeaAnalysisPage({ language, onProviderUsed }) {
   const navigate = useNavigate();
+  const { activeBusiness, confirmBusiness } = useApp();
   const saved = loadJsonState('ideaAnalysis', null);
 
   const [form, setForm] = useState(
@@ -46,6 +49,55 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
   const [analysis, setAnalysis] = useState(saved?.result || null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [confirmMsg, setConfirmMsg] = useState({ type: '', text: '' });
+
+  const isCurrentAnalysisConfirmed = Boolean(
+    activeBusiness &&
+      analysis &&
+      String(activeBusiness.business_name || '').trim().toLowerCase() ===
+        String(analysis.business_name || '').trim().toLowerCase() &&
+      String(activeBusiness.category || '').trim().toLowerCase() ===
+        String(analysis.category || form.category || '').trim().toLowerCase()
+  );
+
+  async function handleConfirmBusiness() {
+    if (!analysis) return;
+    setConfirmMsg({ type: '', text: '' });
+    setConfirming(true);
+    try {
+      const targetMarket =
+        analysis.target_market ||
+        (Array.isArray(analysis.target_customers) && analysis.target_customers.length > 0
+          ? analysis.target_customers.join(', ')
+          : form.targetCustomers || '');
+
+      const result = await confirmBusiness({
+        businessName: analysis.business_name || form.idea.trim().slice(0, 60),
+        category: analysis.category || form.category || '',
+        description: analysis.idea_summary || form.idea.trim(),
+        targetMarket,
+        businessModel:
+          analysis.business_model ||
+          'Direct-to-customer and local retail distribution',
+        estimatedInvestment: Number(analysis.estimated_investment) || 0,
+      });
+
+      if (!result.ok) {
+        setConfirmMsg({ type: 'error', text: result.error });
+        return;
+      }
+
+      setConfirmMsg({
+        type: 'success',
+        text: result.duplicateAvoided
+          ? `"${result.business.business_name}" updated and active across Founder Hub and Sales.`
+          : `"${result.business.business_name}" confirmed and set as your active business.`,
+      });
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -246,15 +298,99 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
                 <p className="mt-1 text-sm text-[#1E3529]/85">{analysis.idea_summary}</p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => navigate('/ai/business-plan')}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#315C49] px-3 py-2 text-xs font-semibold text-[#315C49] transition hover:bg-[#E8F3EC]"
-              >
-                <span>Create Plan & Loan Draft</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmBusiness}
+                  disabled={confirming}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#315C49] px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#254738] disabled:opacity-50"
+                >
+                  {confirming ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Confirming...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>
+                        {isCurrentAnalysisConfirmed
+                          ? 'Confirmed · Active Business'
+                          : 'Confirm My Business'}
+                      </span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/ai/business-plan')}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#315C49] px-3 py-2 text-xs font-semibold text-[#315C49] transition hover:bg-[#E8F3EC]"
+                >
+                  <span>Create Plan & Loan Draft</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
+
+            {confirmMsg.text && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+                  confirmMsg.type === 'error'
+                    ? 'border-red-200 bg-red-50 text-red-800'
+                    : 'border-[#315C49]/25 bg-[#E8F3EC] text-[#1E3529]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <CheckCircle2
+                    className={`h-4 w-4 shrink-0 ${
+                      confirmMsg.type === 'error' ? 'text-red-600' : 'text-[#315C49]'
+                    }`}
+                  />
+                  {confirmMsg.text}
+                </span>
+                {confirmMsg.type === 'success' && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate('/founder-hub')}
+                      className="cursor-pointer rounded-lg bg-[#315C49] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#254738]"
+                    >
+                      Open Founder Hub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/founder-hub/sales')}
+                      className="cursor-pointer rounded-lg border border-[#315C49]/40 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#315C49] hover:bg-[#F4FAF6]"
+                    >
+                      Manage Sales
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {(analysis.category || analysis.target_market || analysis.business_model) && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="rounded-xl border border-[#315C49]/15 bg-[#F7F8F5] px-3.5 py-2.5">
+                  <p className="text-[11px] font-medium text-[#1E3529]/65">Category</p>
+                  <p className="mt-0.5 text-xs font-semibold text-[#24332B]">
+                    {analysis.category || form.category}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#315C49]/15 bg-[#F7F8F5] px-3.5 py-2.5">
+                  <p className="text-[11px] font-medium text-[#1E3529]/65">Target Market</p>
+                  <p className="mt-0.5 text-xs font-semibold text-[#24332B]">
+                    {analysis.target_market || form.targetCustomers || '—'}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#315C49]/15 bg-[#F7F8F5] px-3.5 py-2.5">
+                  <p className="text-[11px] font-medium text-[#1E3529]/65">Business Model</p>
+                  <p className="mt-0.5 text-xs font-semibold text-[#24332B]">
+                    {analysis.business_model || '—'}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Unit Economics Cards */}
             <div>

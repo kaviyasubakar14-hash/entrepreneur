@@ -55,6 +55,10 @@ function RoleHomeRedirect() {
   const target = ROLE_HOME_ROUTE[currentUser?.role] || '/founder-hub';
   return <Navigate to={target} replace />;
 }
+function AiRouteWrapper() {
+  const { currentUser } = useApp();
+  return <AiRoutes key={currentUser?.id || 'guest'} />;
+}
 
 export default function App() {
   return (
@@ -81,6 +85,11 @@ export default function App() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/dashboard" element={<RoleHomeRedirect />} />
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="/founder-hub/*" element={<FounderDashboard />} />
+              <Route path="/founder/*" element={<FounderDashboard />} />
+              <Route path="/ai-guidance/*" element={<AiRouteWrapper />} />
+              <Route path="/ai/*" element={<AiRouteWrapper />} />
               <Route
                 path="/admin"
                 element={

@@ -21,12 +21,14 @@ import {
 } from 'lucide-react';
 import { SUGGESTED_QUESTIONS, UI_COPY } from './aiContent';
 import {
+  clearAllAiConversationsApi,
   createChatThread,
+  deleteAiConversationApi,
   deriveThreadTitle,
+  fetchAiConversationsApi,
   generateSarvamTtsAudio,
   getVoiceCapabilities,
   loadActiveThreadId,
-  loadChatThreads,
   saveActiveThreadId,
   saveChatThreads,
   sendChatMessage,
@@ -51,7 +53,7 @@ function formatShortTime(isoString) {
   }
 }
 
-export default function AiChatPage({ language, backendStatus, onProviderUsed }) {
+export default function AiChatPage({ userId = '', language, backendStatus, onProviderUsed }) {
   const { t } = useTranslation();
   const copy = UI_COPY[language] || UI_COPY.en;
 
@@ -67,17 +69,54 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
     [t]
   );
 
-  const [threads, setThreads] = useState(() => {
-    const loaded = loadChatThreads(language);
-    return loaded.length > 0 ? loaded : [createChatThread(language)];
-  });
+  // Start clean per authenticated user; load authoritative private history from Supabase
+  const [threads, setThreads] = useState(() => [createChatThread(language)]);
+  const [activeThreadId, setActiveThreadId] = useState('');
+  const [historyLoading, setHistoryLoading] = useState(Boolean(userId));
 
-  const [activeThreadId, setActiveThreadId] = useState(() => {
-    const loaded = loadChatThreads(language);
-    const savedId = loadActiveThreadId();
-    if (savedId && loaded.some((t) => t.id === savedId)) return savedId;
-    return loaded[0]?.id || '';
-  });
+  // Fetch ONLY the authenticated user's conversations from Supabase
+  useEffect(() => {
+    let active = true;
+    if (!userId) {
+      const fresh = createChatThread(language);
+      setThreads([fresh]);
+      setActiveThreadId(fresh.id);
+      setHistoryLoading(false);
+      return;
+    }
+
+    setHistoryLoading(true);
+    fetchAiConversationsApi()
+      .then((serverConversations) => {
+        if (!active) return;
+        const fresh = createChatThread(language);
+        if (serverConversations.length === 0) {
+          setThreads([fresh]);
+          setActiveThreadId(fresh.id);
+          return;
+        }
+        setThreads(serverConversations);
+        const savedId = loadActiveThreadId(userId);
+        if (savedId && serverConversations.some((c) => c.id === savedId)) {
+          setActiveThreadId(savedId);
+        } else {
+          setActiveThreadId(serverConversations[0].id);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        const fresh = createChatThread(language);
+        setThreads([fresh]);
+        setActiveThreadId(fresh.id);
+      })
+      .finally(() => {
+        if (active) setHistoryLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1440 : false
@@ -122,14 +161,14 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
   }, [activeThread, activeThreadId]);
 
   useEffect(() => {
-    saveChatThreads(threads);
-  }, [threads]);
+    if (userId) saveChatThreads(threads, userId);
+  }, [threads, userId]);
 
   useEffect(() => {
-    if (activeThread?.id) {
-      saveActiveThreadId(activeThread.id);
+    if (userId && activeThread?.id) {
+      saveActiveThreadId(activeThread.id, userId);
     }
-  }, [activeThread?.id]);
+  }, [activeThread?.id, userId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -298,7 +337,23 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
         message: text,
         language,
         history: nextHistory,
+        conversationId: targetThreadId,
       });
+
+      // If backend assigned/resolved a conversationId (e.g. legacy fallback), keep thread ID in sync
+      const resolvedConvId = response?.conversationId || targetThreadId;
+      if (resolvedConvId !== targetThreadId) {
+        setThreads((prev) =>
+          prev.map((th) =>
+            th.id === targetThreadId ? { ...th, id: resolvedConvId, isLocalDraft: false } : th
+          )
+        );
+        setActiveThreadId(resolvedConvId);
+      } else {
+        setThreads((prev) =>
+          prev.map((th) => (th.id === targetThreadId ? { ...th, isLocalDraft: false } : th))
+        );
+      }
 
       const answerText =
         response?.answer ||
@@ -333,7 +388,7 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
         timestamp: new Date().toISOString(),
       };
 
-      updateThreadMessages(targetThreadId, (prevMsgs) =>
+      updateThreadMessages(resolvedConvId, (prevMsgs) =>
         prevMsgs.map((m) => (m.id === streamMsgId ? finalMsg : m))
       );
 
@@ -375,9 +430,18 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
     if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
   }
 
-  function handleDeleteThread(e, threadId) {
+  async function handleDeleteThread(e, threadId) {
     e.stopPropagation();
     stopAnyAudioPlayback();
+    const target = threads.find((th) => th.id === threadId);
+    if (target && !target.isLocalDraft && target.messages.length > 0) {
+      try {
+        await deleteAiConversationApi(threadId);
+      } catch (err) {
+        setError(err?.message || 'Unable to delete conversation.');
+        return;
+      }
+    }
     setThreads((prev) => {
       const remaining = prev.filter((t) => t.id !== threadId);
       if (remaining.length === 0) {
@@ -390,18 +454,32 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
     });
   }
 
-  function handleClearCurrent() {
+  async function handleClearCurrent() {
     if (!activeThread) return;
     stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
+    if (!activeThread.isLocalDraft && activeThread.messages.length > 0) {
+      try {
+        await deleteAiConversationApi(activeThread.id);
+      } catch (err) {
+        setError(err?.message || 'Unable to clear conversation.');
+        return;
+      }
+    }
     updateThreadMessages(activeThread.id, () => []);
   }
 
-  function handleClearAllChats() {
+  async function handleClearAllChats() {
     stopAnyAudioPlayback();
     setError('');
     setVoiceNotice('');
+    try {
+      await clearAllAiConversationsApi();
+    } catch (err) {
+      setError(err?.message || 'Unable to clear conversations.');
+      return;
+    }
     const fresh = createChatThread(language);
     setThreads([fresh]);
     setActiveThreadId(fresh.id);
@@ -527,7 +605,12 @@ export default function AiChatPage({ language, backendStatus, onProviderUsed }) 
       </div>
 
       <div className="flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
-        {sortedPastThreads.length === 0 ? (
+        {historyLoading ? (
+          <div className="flex items-center justify-center gap-2 rounded-xl bg-white p-3 text-xs text-[#315C49]">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <span>{t('common.loading')}</span>
+          </div>
+        ) : sortedPastThreads.length === 0 ? (
           <p className="rounded-xl bg-white p-3 text-center text-xs text-[#1E3529]/65">
             {t('ai.noPastChats')}
           </p>

@@ -6,10 +6,13 @@ import IdeaAnalysisPage from './IdeaAnalysisPage';
 import BusinessPlanPage from './BusinessPlanPage';
 import ComplianceFundingPage from './ComplianceFundingPage';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../store';
 import {
   fetchAiBackendStatus,
   saveStoredLanguage,
+  setActiveAiUserId,
   updateAiProviderConfig,
+  wipeLegacyGlobalAiStorage,
 } from './aiService';
 
 export const AI_MODULE_ROUTES = [
@@ -21,6 +24,12 @@ export const AI_MODULE_ROUTES = [
 ];
 
 export default function AiRoutes() {
+  const { currentUser } = useApp();
+  const userId = currentUser?.id || '';
+  // Scope all AI local cache keys strictly to the authenticated user & wipe legacy shared keys
+  setActiveAiUserId(userId);
+  wipeLegacyGlobalAiStorage();
+
   // Single global language source of truth — synced with top-navbar LanguageSelector & Supabase
   const { language, setLanguage } = useLanguage();
   const [backendStatus, setBackendStatus] = useState({
@@ -72,6 +81,8 @@ export default function AiRoutes() {
           path="chat"
           element={
             <AiChatPage
+              key={`ai-chat-${userId || 'guest'}`}
+              userId={userId}
               language={language}
               backendStatus={backendStatus}
               onProviderUsed={setLastProviderInfo}
@@ -82,6 +93,7 @@ export default function AiRoutes() {
           path="idea-analysis"
           element={
             <IdeaAnalysisPage
+              key={`ai-idea-${userId || 'guest'}`}
               language={language}
               onProviderUsed={setLastProviderInfo}
             />
@@ -91,6 +103,7 @@ export default function AiRoutes() {
           path="business-plan"
           element={
             <BusinessPlanPage
+              key={`ai-plan-${userId || 'guest'}`}
               language={language}
               onProviderUsed={setLastProviderInfo}
             />
@@ -100,6 +113,7 @@ export default function AiRoutes() {
           path="compliance"
           element={
             <ComplianceFundingPage
+              key={`ai-compliance-${userId || 'guest'}`}
               section="compliance"
               language={language}
               backendStatus={backendStatus}
@@ -111,6 +125,7 @@ export default function AiRoutes() {
           path="funding"
           element={
             <ComplianceFundingPage
+              key={`ai-funding-${userId || 'guest'}`}
               section="funding"
               language={language}
               backendStatus={backendStatus}
