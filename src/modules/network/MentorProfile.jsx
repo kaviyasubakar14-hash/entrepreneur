@@ -13,6 +13,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { EXPERTISE_OPTIONS, getRelativeDate } from './data.js';
+import { BUSINESS_DOMAINS, getDomainMeta } from '../../../shared/complianceEngine.js';
 import {
   formatCurrency,
   formatShortDate,
@@ -44,20 +45,36 @@ export default function MentorProfile({
   const navigate = useNavigate();
 
   const paramId = searchParams.get('id');
-  const approvedMentors = mentors.filter((m) => m.verificationStatus === 'approved');
+  if (activeRole === 'founder' && !paramId) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Select a mentor to view profile"
+        description="Browse verified mentors in Mentor Connect to open a mentor profile."
+        action={
+          <Link
+            to="/mentor/discover"
+            className="inline-flex px-3.5 py-2 text-sm rounded-md bg-[#315C49] text-white"
+          >
+            Browse Verified Mentors
+          </Link>
+        }
+      />
+    );
+  }
+  const eligibleMentors = mentors.filter((m) => m.verificationStatus !== 'rejected');
   const fallbackId =
     activeRole === 'mentor' && activeMentorId
       ? activeMentorId
-      : approvedMentors[0]?.id;
+      : eligibleMentors[0]?.id;
   const targetId = paramId || fallbackId;
   const rawMentor = mentors.find((m) => m.id === targetId) || null;
 
   const isOwnProfile =
     activeRole === 'mentor' && Boolean(rawMentor) && rawMentor.id === activeMentorId;
 
-  // Hide unapproved profiles from founders/other users.
   const canViewMentor =
-    rawMentor && (rawMentor.verificationStatus === 'approved' || isOwnProfile);
+    rawMentor && (rawMentor.verificationStatus !== 'rejected' || isOwnProfile);
   const mentor = canViewMentor ? rawMentor : null;
 
   const [editing, setEditing] = useState(false);
@@ -72,11 +89,12 @@ export default function MentorProfile({
     if (mentor) {
       setForm({
         name: mentor.name,
+        businessDomain: mentor.businessDomain || 'other',
         roleTitle: mentor.roleTitle,
         expertise: mentor.expertise,
         location: mentor.location,
         sessionPrice: String(mentor.sessionPrice),
-        languages: mentor.languages.join(', '),
+        languages: (mentor.languages || ['English']).join(', '),
         background: mentor.background,
         availabilityStatus: mentor.availabilityStatus,
       });
@@ -123,7 +141,7 @@ export default function MentorProfile({
     .filter((s) => isSlotInFuture(s.date, s.time))
     .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
-  const handleSaveProfile = (e) => {
+  const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!isOwnProfile) return;
     const priceNum = Number(form.sessionPrice);
@@ -144,8 +162,9 @@ export default function MentorProfile({
       return;
     }
     setFormError('');
-    const result = onUpdateMentor(mentor.id, {
+    const result = await onUpdateMentor(mentor.id, {
       name: form.name.trim(),
+      businessDomain: form.businessDomain,
       roleTitle: form.roleTitle.trim(),
       expertise: form.expertise,
       location: form.location.trim(),
@@ -161,7 +180,7 @@ export default function MentorProfile({
     }
   };
 
-  const handleAddSlot = (e) => {
+  const handleAddSlot = async (e) => {
     e.preventDefault();
     if (!isOwnProfile) return;
     if (!slotDate || !slotTime.trim()) {
@@ -182,7 +201,7 @@ export default function MentorProfile({
       return;
     }
     setSlotError('');
-    const result = onAddMentorSlot(mentor.id, {
+    const result = await onAddMentorSlot(mentor.id, {
       date: slotDate,
       time: slotTime.trim(),
     });
@@ -192,20 +211,18 @@ export default function MentorProfile({
   };
 
   const switchableMentors = demoMode
-    ? approvedMentors.concat(
-        isOwnProfile && mentor.verificationStatus !== 'approved' ? [mentor] : []
-      )
+    ? eligibleMentors
     : [];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
-          to="/mentor/discover"
+          to={activeRole === 'mentor' ? '/mentor-hub' : '/mentor/discover'}
           className="inline-flex items-center gap-1.5 text-sm text-[#315C49] font-medium hover:underline"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          All Verified Mentors
+          {activeRole === 'mentor' ? 'Back to Mentor Hub' : 'All Verified Mentors'}
         </Link>
 
         {demoMode && switchableMentors.length > 0 && (
@@ -232,8 +249,7 @@ export default function MentorProfile({
       {isOwnProfile && mentor.verificationStatus !== 'approved' && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-xs text-amber-900">
           Your mentor profile status is{' '}
-          <strong className="capitalize">{mentor.verificationStatus}</strong>. It will
-          not appear in public discovery until approved by Udhyora Admin.
+          <strong className="capitalize">{mentor.verificationStatus}</strong>. Founders in your domain can discover you and send requests; Admin verification adds a Verified Partner badge.
         </div>
       )}
 
@@ -251,7 +267,7 @@ export default function MentorProfile({
                 {editing ? 'Cancel Edit' : 'Edit My Profile'}
               </button>
             )}
-            {activeRole !== 'mentor' && mentor.verificationStatus === 'approved' && (
+            {activeRole !== 'mentor' && mentor.verificationStatus !== 'rejected' && (
               <Link
                 to={`/mentor/bookings?mentorId=${mentor.id}`}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
@@ -298,14 +314,23 @@ export default function MentorProfile({
             </label>
             <label className="block text-xs font-medium text-[#24332B]/80">
               Area of Expertise
-              <select
+              <input
+                type="text"
                 value={form.expertise}
                 onChange={(e) => setForm({ ...form, expertise: e.target.value })}
                 className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
+              />
+            </label>
+            <label className="block text-xs font-medium text-[#24332B]/80">
+              Business Domain
+              <select
+                value={form.businessDomain}
+                onChange={(e) => setForm({ ...form, businessDomain: e.target.value })}
+                className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
               >
-                {EXPERTISE_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
+                {BUSINESS_DOMAINS.map((dom) => (
+                  <option key={dom.id} value={dom.id}>
+                    {dom.label}
                   </option>
                 ))}
               </select>
@@ -388,6 +413,10 @@ export default function MentorProfile({
                   <span className="text-sm font-medium text-[#315C49]">
                     {mentor.expertise}
                   </span>
+                  <StatusBadge
+                    status="confirmed"
+                    label={mentor.businessDomainLabel || getDomainMeta(mentor.businessDomain || mentor.expertise).label}
+                  />
                   <VerificationBadge status={mentor.verificationStatus} />
                   <StatusBadge status="confirmed" label={mentor.availabilityStatus} />
                 </div>

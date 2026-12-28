@@ -21,6 +21,62 @@ function normalizeLangCode(input) {
   return map[v] || 'en';
 }
 
+function futureDateISO(daysAhead) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + daysAhead);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function buildInitialMentorSlots(availabilityLabel = '') {
+  const avail = String(availabilityLabel || '').toLowerCase();
+  if (avail.includes('evening')) {
+    return [
+      { id: `s-${Date.now()}-1`, date: futureDateISO(1), time: '06:00 PM', isBooked: false },
+      { id: `s-${Date.now()}-2`, date: futureDateISO(2), time: '07:00 PM', isBooked: false },
+      { id: `s-${Date.now()}-3`, date: futureDateISO(4), time: '06:30 PM', isBooked: false },
+      { id: `s-${Date.now()}-4`, date: futureDateISO(6), time: '07:30 PM', isBooked: false },
+    ];
+  }
+  return [
+    { id: `s-${Date.now()}-1`, date: futureDateISO(1), time: '10:30 AM', isBooked: false },
+    { id: `s-${Date.now()}-2`, date: futureDateISO(2), time: '03:00 PM', isBooked: false },
+    { id: `s-${Date.now()}-3`, date: futureDateISO(4), time: '11:00 AM', isBooked: false },
+    { id: `s-${Date.now()}-4`, date: futureDateISO(6), time: '04:30 PM', isBooked: false },
+  ];
+}
+
+async function fetchRoleDetails(role, userId) {
+  if (role === 'founder') {
+    const { data } = await supabaseAdmin
+      .from('founder_profiles')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    return data || null;
+  }
+  if (role === 'mentor') {
+    const { data } = await supabaseAdmin
+      .from('mentors')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    return data || null;
+  }
+  if (role === 'distributor') {
+    const { data } = await supabaseAdmin
+      .from('distributors')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    return data || null;
+  }
+  return null;
+}
+
 // POST /api/auth/register
 router.post('/register', async (req, res) => {
   try {
@@ -36,9 +92,11 @@ router.post('/register', async (req, res) => {
       password,
       role = 'founder',
       preferredLanguage = 'en',
+      language,
       state = '',
       district = '',
       city = '',
+      bio = '',
       details = {},
     } = req.body || {};
 
@@ -46,7 +104,7 @@ router.post('/register', async (req, res) => {
     const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(0, 10);
     const cleanName = String(fullName || '').trim();
     const cleanRole = ALLOWED_ROLES.includes(role) ? role : 'founder';
-    const langCode = normalizeLangCode(preferredLanguage);
+    const langCode = normalizeLangCode(preferredLanguage || language);
 
     if (!cleanName) {
       return res.status(400).json({ error: 'Full name is required.', errorCode: 'fullNameRequired' });
@@ -58,7 +116,21 @@ router.post('/register', async (req, res) => {
       return res.status(400).json({ error: 'Password must be at least 6 characters.', errorCode: 'passwordShort' });
     }
 
-    // Create Supabase Auth user (password is hashed and managed solely by Supabase Auth)
+    if (cleanPhone.length === 10) {
+      const { data: phoneDup } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .eq('phone', cleanPhone)
+        .maybeSingle();
+      if (phoneDup?.id) {
+        return res.status(409).json({
+          error: 'An account with this mobile number already exists.',
+          errorCode: 'duplicateMobile',
+        });
+      }
+    }
+
+    // Create auth user
     const { data: created, error: createError } = await supabaseAdmin.auth.admin.createUser({
       email: cleanEmail,
       password: String(password),
@@ -98,6 +170,7 @@ router.post('/register', async (req, res) => {
         state: state || null,
         district: district || null,
         city: city || null,
+        bio: String(bio || '').trim(),
         verification_status: verificationStatus,
       })
       .select()
@@ -105,7 +178,7 @@ router.post('/register', async (req, res) => {
 
     if (profileError) {
       console.error('[register] profile insert error:', profileError.message);
-      // Roll back auth user if profile table is missing/errored? Return clear message.
+      await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
       if (profileError.code === '42P01') {
         return res.status(503).json({
           error: 'Database tables are not created yet. Run supabase/schema.sql in Supabase SQL Editor.',
@@ -114,7 +187,8 @@ router.post('/register', async (req, res) => {
       return res.status(500).json({ error: `Profile creation failed: ${profileError.message}` });
     }
 
-    // Create role-specific profile record
+    let roleDetails = null;
+
     if (cleanRole === 'founder') {
       const domainMeta = findDomainByIdOrLabel(
         details.businessDomain || details.industry || details.businessCategory || ''
@@ -139,39 +213,179 @@ router.post('/register', async (req, res) => {
         business_stage: details.businessStage || 'Idea',
         funding_range: details.fundingRange || 'Under ₹5L',
       };
-      const { error: fpErr } = await supabaseAdmin.from('founder_profiles').insert(founderPayload);
+      const { data: fpRow, error: fpErr } = await supabaseAdmin
+        .from('founder_profiles')
+        .insert(founderPayload)
+        .select()
+        .single();
       if (fpErr && fpErr.code === '42703') {
-        await supabaseAdmin.from('founder_profiles').insert({
-          user_id: userId,
-          business_name: founderPayload.business_name,
-          business_category: founderPayload.business_category,
-          business_location: founderPayload.business_location,
-          business_description: founderPayload.business_description,
-          business_stage: founderPayload.business_stage,
-          funding_range: founderPayload.funding_range,
-        });
+        const fb = await supabaseAdmin
+          .from('founder_profiles')
+          .insert({
+            user_id: userId,
+            business_name: founderPayload.business_name,
+            business_category: founderPayload.business_category,
+            business_location: founderPayload.business_location,
+            business_description: founderPayload.business_description,
+            business_stage: founderPayload.business_stage,
+            funding_range: founderPayload.funding_range,
+          })
+          .select()
+          .single();
+        roleDetails = fb.data || null;
+      } else {
+        roleDetails = fpRow || null;
       }
     } else if (cleanRole === 'mentor') {
-      await supabaseAdmin.from('mentors').insert({
+      const domainMeta = findDomainByIdOrLabel(
+        details.businessDomain || details.domain || details.expertise || ''
+      );
+      const langNameMap = { en: 'English', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', hi: 'Hindi' };
+      const primaryLang = langNameMap[langCode] || 'English';
+      const languages = primaryLang === 'English' ? ['English'] : [primaryLang, 'English'];
+      const expertiseText = String(details.expertise || domainMeta?.label || 'Business Advisory').trim();
+      const orgText = String(details.organization || '').trim();
+      const availabilityText = String(details.availability || 'Weekends (2–4 hrs/week)').trim();
+      const initialSlots = Array.isArray(details.availableSlots) && details.availableSlots.length > 0
+        ? details.availableSlots
+        : buildInitialMentorSlots(availabilityText);
+
+      const mentorPayload = {
         user_id: userId,
-        expertise: details.expertise || '',
-        experience: Number(details.experienceYears) || 0,
-        description: details.description || '',
-        organization: details.organization || '',
-        availability: details.availability || 'Weekends (2–4 hrs/week)',
-      });
+        business_domain: domainMeta?.id || details.businessDomain || 'other',
+        secondary_domains: Array.isArray(details.secondaryDomains) ? details.secondaryDomains : [],
+        role_title: orgText ? `${expertiseText} · ${orgText}` : `${expertiseText} Mentor`,
+        expertise: expertiseText,
+        experience: Math.max(0, Number(details.experienceYears ?? details.experience) || 0),
+        description:
+          String(details.description || bio || '').trim() ||
+          `Supports ${domainMeta?.label || 'emerging'} founders with ${expertiseText}.`,
+        organization: orgText,
+        availability: availabilityText,
+        location: [city, state].filter(Boolean).join(', ') || 'India',
+        languages,
+        session_price: Math.max(0, Number(details.sessionPrice) || 1200),
+        rating: 5.0,
+        review_count: 0,
+        qualifications: orgText ? [orgText] : [`${domainMeta?.label || 'Business'} Domain Mentor`],
+        areas_of_guidance: [expertiseText, domainMeta?.label || 'Venture Strategy'].filter(Boolean),
+        available_slots: initialSlots,
+      };
+
+      const { data: mRow, error: mErr } = await supabaseAdmin
+        .from('mentors')
+        .insert(mentorPayload)
+        .select()
+        .single();
+      if (mErr && mErr.code === '42703') {
+        const fb = await supabaseAdmin
+          .from('mentors')
+          .insert({
+            user_id: userId,
+            expertise: mentorPayload.expertise,
+            experience: mentorPayload.experience,
+            description: mentorPayload.description,
+            organization: mentorPayload.organization,
+            availability: mentorPayload.availability,
+          })
+          .select()
+          .single();
+        roleDetails = fb.data || null;
+      } else {
+        roleDetails = mRow || null;
+      }
     } else if (cleanRole === 'distributor') {
-      await supabaseAdmin.from('distributors').insert({
+      const domainMeta = findDomainByIdOrLabel(
+        details.businessDomain || details.domain || details.categories || ''
+      );
+      const companyName = String(details.companyName || details.businessName || cleanName).trim();
+      const rawLocations = String(details.region || [city, district].filter(Boolean).join(', ')).trim();
+      const serviceLocations = rawLocations
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const rawCategories = String(
+        details.categories || details.productCategory || domainMeta?.label || 'General Trade'
+      ).trim();
+      const categories = rawCategories
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const rawProducts = String(details.products || details.productsDistributed || '').trim();
+      const productList = rawProducts
+        ? rawProducts
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [`${domainMeta?.label || categories[0] || 'Core'} Supply Line`];
+
+      const distPayload = {
         user_id: userId,
-        business_name: details.companyName || details.businessName || '',
-        location: details.region || [city, state].filter(Boolean).join(', '),
-        product_category: details.categories || details.productCategory || '',
-        network_size: details.networkSize || '',
+        business_name: companyName,
+        business_domain: domainMeta?.id || details.businessDomain || 'other',
+        secondary_domains: Array.isArray(details.secondaryDomains) ? details.secondaryDomains : [],
+        tagline: details.tagline || (details.networkSize ? `Retail network: ${details.networkSize}` : 'Regional distribution partner'),
+        location: rawLocations || [city, state].filter(Boolean).join(', '),
+        service_locations: serviceLocations.length ? serviceLocations : [district || city || 'Regional'],
+        product_category: rawCategories,
+        categories: categories.length ? categories : [domainMeta?.label || 'General Trade'],
+        products_distributed: productList,
+        network_size: String(details.networkSize || 'Growing retail network').trim(),
+        capacity: String(details.networkSize || 'Growing regional distribution network').trim(),
+        warehouse_area: String(details.warehouseArea || 'Regional warehouse hub').trim(),
+        fleet_size: String(details.fleetSize || 'Regional delivery fleet').trim(),
+        years_in_business: Math.max(1, Number(details.yearsInBusiness) || 3),
+        payment_terms: String(details.paymentTerms || 'Net 15 / Advance').trim(),
+        contact_name: cleanName,
+        contact_email: cleanEmail,
         contact_details: cleanPhone || cleanEmail,
-      });
+        gst_number: String(details.gstNumber || '').trim(),
+      };
+
+      const { data: dRow, error: dErr } = await supabaseAdmin
+        .from('distributors')
+        .insert(distPayload)
+        .select()
+        .single();
+
+      let createdDist = dRow;
+      if (dErr && dErr.code === '42703') {
+        const fb = await supabaseAdmin
+          .from('distributors')
+          .insert({
+            user_id: userId,
+            business_name: distPayload.business_name,
+            location: distPayload.location,
+            product_category: distPayload.product_category,
+            network_size: distPayload.network_size,
+            contact_details: distPayload.contact_details,
+          })
+          .select()
+          .single();
+        createdDist = fb.data || null;
+      }
+      roleDetails = createdDist || null;
+
+      // Seed starter SKU entries in distributor_products so founders can inspect & order products immediately
+      if (createdDist?.id && productList.length > 0) {
+        const prefix = companyName.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'DST';
+        const starterProducts = productList.map((prodName, idx) => ({
+          distributor_id: createdDist.id,
+          user_id: userId,
+          sku: `${prefix}-${String(idx + 1).padStart(3, '0')}`,
+          name: prodName,
+          category: categories[0] || domainMeta?.label || 'General Trade',
+          business_domain: domainMeta?.id || 'other',
+          unit_price: 150 + idx * 45,
+          moq: 20,
+          unit_label: 'units',
+          stock_available: 250,
+        }));
+        await supabaseAdmin.from('distributor_products').insert(starterProducts);
+      }
     }
 
-    // Welcome notification strictly in user's preferred language
+    // Welcome notification in user's preferred language
     await createLocalizedNotification(supabaseAdmin, {
       userId,
       templateKey: 'welcome',
@@ -189,6 +403,7 @@ router.post('/register', async (req, res) => {
     if (signInError) {
       return res.status(201).json({
         user: profile,
+        roleDetails,
         session: null,
         message: 'Account created. Please sign in.',
       });
@@ -196,6 +411,7 @@ router.post('/register', async (req, res) => {
 
     return res.status(201).json({
       user: profile,
+      roleDetails,
       session: {
         access_token: sessionData.session.access_token,
         refresh_token: sessionData.session.refresh_token,
@@ -247,6 +463,18 @@ router.post('/login', async (req, res) => {
         });
       }
       resolvedEmail = found.email;
+    } else {
+      const { data: foundEmail } = await supabaseAdmin
+        .from('profiles')
+        .select('email')
+        .eq('email', resolvedEmail)
+        .maybeSingle();
+      if (!foundEmail?.email) {
+        return res.status(401).json({
+          error: 'No account found with that email address or mobile number.',
+          errorCode: 'accountNotFound',
+        });
+      }
     }
 
     const { data, error } = await supabaseAdmin.auth.signInWithPassword({
@@ -267,14 +495,19 @@ router.post('/login', async (req, res) => {
       .eq('id', data.user.id)
       .maybeSingle();
 
+    const effectiveProfile = profile || {
+      id: data.user.id,
+      email: data.user.email,
+      full_name: data.user.user_metadata?.full_name || 'Entrepreneur',
+      role: data.user.user_metadata?.role || 'founder',
+      preferred_language: data.user.user_metadata?.preferred_language || 'en',
+    };
+
+    const roleDetails = await fetchRoleDetails(effectiveProfile.role, data.user.id);
+
     return res.json({
-      user: profile || {
-        id: data.user.id,
-        email: data.user.email,
-        full_name: data.user.user_metadata?.full_name || 'Entrepreneur',
-        role: data.user.user_metadata?.role || 'founder',
-        preferred_language: data.user.user_metadata?.preferred_language || 'en',
-      },
+      user: effectiveProfile,
+      roleDetails,
       session: {
         access_token: data.session.access_token,
         refresh_token: data.session.refresh_token,
@@ -288,49 +521,23 @@ router.post('/login', async (req, res) => {
 });
 
 // POST /api/auth/logout
-router.post('/logout', async (req, res) => {
-  try {
-    return res.json({ ok: true, message: 'Signed out.' });
-  } catch {
-    return res.json({ ok: true });
-  }
+router.post('/logout', async (_req, res) => {
+  return res.json({ ok: true, message: 'Signed out.' });
 });
 
 // GET /api/auth/me
 router.get('/me', requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
-    let roleDetails = null;
-
-    if (req.profile?.role === 'founder') {
-      const { data } = await supabaseAdmin
-        .from('founder_profiles')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-      roleDetails = data;
-    } else if (req.profile?.role === 'mentor') {
-      const { data } = await supabaseAdmin
-        .from('mentors')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-      roleDetails = data;
-    } else if (req.profile?.role === 'distributor') {
-      const { data } = await supabaseAdmin
-        .from('distributors')
-        .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
-      roleDetails = data;
-    }
+    const role = req.profile?.role || req.user.user_metadata?.role || 'founder';
+    const roleDetails = await fetchRoleDetails(role, userId);
 
     return res.json({
       user: req.profile || {
         id: req.user.id,
         email: req.user.email,
         full_name: req.user.user_metadata?.full_name || 'Entrepreneur',
-        role: req.user.user_metadata?.role || 'founder',
+        role,
         preferred_language: req.user.user_metadata?.preferred_language || 'en',
       },
       roleDetails,
@@ -341,13 +548,60 @@ router.get('/me', requireAuth, async (req, res) => {
   }
 });
 
+// POST /api/auth/change-password
+router.post('/change-password', requireAuth, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+    const verify = await supabaseAdmin.auth.signInWithPassword({
+      email: req.profile?.email || req.user.email,
+      password: String(currentPassword || ''),
+    });
+    if (verify.error) {
+      return res.status(400).json({ error: 'Current password does not match.' });
+    }
+    const upd = await supabaseAdmin.auth.admin.updateUserById(req.user.id, {
+      password: String(newPassword),
+    });
+    if (upd.error) return res.status(400).json({ error: upd.error.message });
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: 'Unable to update password.' });
+  }
+});
+
 // POST /api/auth/reset-password
 router.post('/reset-password', async (req, res) => {
   try {
     if (!isSupabaseConfigured() || !supabaseAdmin) {
       return res.status(503).json({ error: 'Supabase is not configured.' });
     }
-    const { email } = req.body || {};
+    const { email, mobile, newPassword } = req.body || {};
+    if (mobile && newPassword) {
+      const digits = String(mobile).replace(/\D/g, '').slice(0, 10);
+      const { data: found } = await supabaseAdmin
+        .from('profiles')
+        .select('id, email')
+        .eq('phone', digits)
+        .maybeSingle();
+      if (!found?.id) {
+        return res.status(404).json({
+          error: 'No registered account matches this mobile number.',
+          errorCode: 'notFound',
+        });
+      }
+      if (String(newPassword).length < 6) {
+        return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+      }
+      const upd = await supabaseAdmin.auth.admin.updateUserById(found.id, {
+        password: String(newPassword),
+      });
+      if (upd.error) return res.status(400).json({ error: upd.error.message });
+      return res.json({ ok: true, message: 'Password updated successfully.' });
+    }
+
     const cleanEmail = String(email || '').trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Enter a valid registered email address.' });

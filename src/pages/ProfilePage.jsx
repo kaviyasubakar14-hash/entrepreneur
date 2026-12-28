@@ -70,7 +70,7 @@ export default function ProfilePage() {
     }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     setFeedback({ type: '', text: '' });
     const nextErrors = {};
@@ -87,7 +87,7 @@ export default function ProfilePage() {
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    const result = updateProfile(currentUser.id, {
+    const result = await updateProfile(currentUser.id, {
       fullName: form.fullName.trim(),
       mobile: form.mobile,
       email: form.email,
@@ -107,7 +107,7 @@ export default function ProfilePage() {
     setEditing(false);
     setFeedback({
       type: 'success',
-      text: 'Profile details saved locally and preserved across refresh.',
+      text: 'Profile details saved to your account.',
     });
   };
 
@@ -127,7 +127,7 @@ export default function ProfilePage() {
     });
   };
 
-  const handlePasswordChange = (e) => {
+  const handlePasswordChange = async (e) => {
     e.preventDefault();
     setPwdFeedback({ type: '', text: '' });
     if (!pwd.current) {
@@ -142,13 +142,13 @@ export default function ProfilePage() {
       setPwdFeedback({ type: 'error', text: 'New passwords do not match.' });
       return;
     }
-    const res = changePassword(currentUser.id, pwd.current, pwd.next);
+    const res = await changePassword(currentUser.id, pwd.current, pwd.next);
     if (!res.ok) {
       setPwdFeedback({ type: 'error', text: res.error });
       return;
     }
     setPwd({ current: '', next: '', confirm: '' });
-    setPwdFeedback({ type: 'success', text: 'Password updated locally.' });
+    setPwdFeedback({ type: 'success', text: 'Password updated successfully.' });
   };
 
   const initials = currentUser.fullName
@@ -187,6 +187,7 @@ export default function ProfilePage() {
         ]
       : currentUser.role === 'mentor'
       ? [
+          { key: 'businessDomain', label: 'Business domain', type: 'domain_select' },
           { key: 'expertise', label: 'Area of expertise' },
           { key: 'experienceYears', label: 'Years of experience' },
           { key: 'organization', label: 'Organization / affiliation' },
@@ -194,6 +195,7 @@ export default function ProfilePage() {
         ]
       : currentUser.role === 'distributor'
       ? [
+          { key: 'businessDomain', label: 'Business domain', type: 'domain_select' },
           { key: 'companyName', label: 'Company / agency name' },
           { key: 'region', label: 'Distribution region' },
           { key: 'categories', label: 'Product categories' },
@@ -442,7 +444,11 @@ export default function ProfilePage() {
                   item.type === 'domain_select' ? (
                     <Select
                       id={`d-${item.key}`}
-                      value={selectedFounderDomain.id}
+                      value={
+                        getDomainMeta(
+                          form.details?.businessDomain || form.details?.industry || ''
+                        ).id
+                      }
                       onChange={(e) => {
                         const nextMeta = getDomainMeta(e.target.value);
                         setForm((prev) => ({
@@ -450,8 +456,12 @@ export default function ProfilePage() {
                           details: {
                             ...prev.details,
                             businessDomain: nextMeta.id,
-                            industry: nextMeta.label,
-                            businessSubdomain: nextMeta.subdomains[0] || '',
+                            ...(currentUser.role === 'founder'
+                              ? {
+                                  industry: nextMeta.label,
+                                  businessSubdomain: nextMeta.subdomains[0] || '',
+                                }
+                              : {}),
                           },
                         }));
                       }}

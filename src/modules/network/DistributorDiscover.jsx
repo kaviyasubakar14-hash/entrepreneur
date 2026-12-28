@@ -13,6 +13,11 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import {
+  BUSINESS_DOMAINS,
+  findDomainByIdOrLabel,
+  getDomainMeta,
+} from '../../../shared/complianceEngine.js';
 import { CATEGORY_OPTIONS, DISTRICT_OPTIONS } from './data.js';
 import { formatCurrency, formatShortDate } from './storage.js';
 import {
@@ -31,6 +36,8 @@ export default function DistributorDiscover({
   activeRole,
   activeDistributorId,
   currentIdentity,
+  founderDomain = '',
+  founderSecondaryDomains = [],
   demoMode,
   onUpdateDistributor,
   onCreateEnquiry,
@@ -57,6 +64,8 @@ export default function DistributorDiscover({
       products={products}
       activeRole={activeRole}
       currentIdentity={currentIdentity}
+      founderDomain={founderDomain}
+      founderSecondaryDomains={founderSecondaryDomains}
       demoMode={demoMode}
       onCreateEnquiry={onCreateEnquiry}
     />
@@ -68,92 +77,174 @@ function DistributorDiscoveryView({
   products,
   activeRole,
   currentIdentity,
+  founderDomain = '',
+  founderSecondaryDomains = [],
   demoMode,
   onCreateEnquiry,
 }) {
+  const defaultDomainId = useMemo(() => {
+    if (!founderDomain) return 'All';
+    const meta = findDomainByIdOrLabel(founderDomain);
+    return meta?.id || 'All';
+  }, [founderDomain]);
+
   const [tab, setTab] = useState('distributors');
   const [query, setQuery] = useState('');
+  const [domainFilter, setDomainFilter] = useState(defaultDomainId);
+  const [verificationFilter, setVerificationFilter] = useState('all');
   const [category, setCategory] = useState('All');
   const [district, setDistrict] = useState('All');
   const [enquiryTarget, setEnquiryTarget] = useState(null);
 
-  // Only verified/approved distributors appear in active discovery.
-  const approvedDistributors = useMemo(
-    () => distributors.filter((d) => d.verificationStatus === 'approved'),
+  useEffect(() => {
+    setDomainFilter(defaultDomainId);
+  }, [defaultDomainId]);
+
+  const eligibleDistributors = useMemo(
+    () => distributors.filter((d) => d.verificationStatus !== 'rejected'),
     [distributors]
   );
-  const approvedIds = useMemo(
-    () => new Set(approvedDistributors.map((d) => d.id)),
-    [approvedDistributors]
-  );
+
+  const dynamicCategories = useMemo(() => {
+    const set = new Set(CATEGORY_OPTIONS);
+    eligibleDistributors.forEach((d) => (d.categories || []).forEach((c) => c && set.add(c)));
+    products.forEach((p) => p.category && set.add(p.category));
+    return Array.from(set);
+  }, [eligibleDistributors, products]);
+
+  const dynamicDistricts = useMemo(() => {
+    const set = new Set(DISTRICT_OPTIONS);
+    eligibleDistributors.forEach((d) =>
+      (d.serviceLocations || []).forEach((loc) => loc && set.add(loc))
+    );
+    return Array.from(set);
+  }, [eligibleDistributors]);
 
   const hasFilters =
-    query.trim() !== '' || category !== 'All' || district !== 'All';
+    query.trim() !== '' ||
+    domainFilter !== defaultDomainId ||
+    verificationFilter !== 'all' ||
+    category !== 'All' ||
+    district !== 'All';
 
   const filteredDistributors = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return approvedDistributors.filter((d) => {
+    return eligibleDistributors.filter((d) => {
+      const dDomain =
+        d.businessDomain ||
+        findDomainByIdOrLabel((d.categories || []).join(' '))?.id ||
+        'other';
+      const matchesDomain =
+        domainFilter === 'All' ||
+        dDomain === domainFilter ||
+        (Array.isArray(d.secondaryDomains) && d.secondaryDomains.includes(domainFilter));
+
+      const matchesVerification =
+        verificationFilter === 'all' ||
+        (verificationFilter === 'verified' && d.verificationStatus === 'approved') ||
+        (verificationFilter === 'pending' && d.verificationStatus === 'pending');
+
       const matchesQuery =
         !q ||
         d.companyName.toLowerCase().includes(q) ||
-        d.productsDistributed.some((p) => p.toLowerCase().includes(q)) ||
-        d.businessDetails.toLowerCase().includes(q);
+        (d.productsDistributed || []).some((p) => p.toLowerCase().includes(q)) ||
+        (d.businessDetails || '').toLowerCase().includes(q) ||
+        (d.businessDomainLabel || '').toLowerCase().includes(q) ||
+        products.some(
+          (p) =>
+            p.distributorIds.includes(d.id) &&
+            (p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
+        );
       const matchesCategory =
-        category === 'All' || d.categories.includes(category);
+        category === 'All' || (d.categories || []).includes(category);
       const matchesDistrict =
-        district === 'All' || d.serviceLocations.includes(district);
-      return matchesQuery && matchesCategory && matchesDistrict;
+        district === 'All' ||
+        (d.serviceLocations || []).some((loc) =>
+          loc.toLowerCase().includes(district.toLowerCase())
+        );
+      return (
+        matchesDomain &&
+        matchesVerification &&
+        matchesQuery &&
+        matchesCategory &&
+        matchesDistrict
+      );
     });
-  }, [approvedDistributors, query, category, district]);
+  }, [
+    eligibleDistributors,
+    products,
+    domainFilter,
+    verificationFilter,
+    query,
+    category,
+    district,
+  ]);
 
-  const approvedProducts = useMemo(
-    () => products.filter((p) => p.distributorIds.some((id) => approvedIds.has(id))),
-    [products, approvedIds]
+  const filteredDistIds = useMemo(
+    () => new Set(filteredDistributors.map((d) => d.id)),
+    [filteredDistributors]
+  );
+
+  const eligibleProducts = useMemo(
+    () => products.filter((p) => p.distributorIds.some((id) => filteredDistIds.has(id))),
+    [products, filteredDistIds]
   );
 
   const filteredProducts = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return approvedProducts.filter((p) => {
+    return eligibleProducts.filter((p) => {
       const matchesQuery =
         !q ||
         p.name.toLowerCase().includes(q) ||
         p.sku.toLowerCase().includes(q) ||
         p.category.toLowerCase().includes(q);
       const matchesCategory = category === 'All' || p.category === category;
-      const matchesDistrict =
-        district === 'All' ||
-        p.distributorIds.some((id) => {
-          const dist = approvedDistributors.find((d) => d.id === id);
-          return dist?.serviceLocations.includes(district);
-        });
-      return matchesQuery && matchesCategory && matchesDistrict;
+      return matchesQuery && matchesCategory;
     });
-  }, [approvedProducts, approvedDistributors, query, category, district]);
+  }, [eligibleProducts, query, category]);
 
   const clearFilters = () => {
     setQuery('');
+    setDomainFilter(defaultDomainId);
+    setVerificationFilter('all');
     setCategory('All');
     setDistrict('All');
   };
+
+  const founderDomainLabel =
+    defaultDomainId !== 'All' ? getDomainMeta(defaultDomainId).label : '';
 
   return (
     <div className="space-y-5">
       <SectionHeader
         title="Udhyora Distributor Connect"
         subtitle={
-          demoMode
-            ? 'Explore verified distribution partners or products matched to approved distributors. Showing demo listings.'
-            : 'Explore verified distribution partners or products matched to approved distributors.'
+          founderDomainLabel
+            ? `Showing distribution partners matched to your ${founderDomainLabel} domain${
+                founderSecondaryDomains.length
+                  ? ` (+${founderSecondaryDomains.length} secondary)`
+                  : ''
+              }. Connect with distributors to sell your products through their network.`
+            : 'Explore registered distribution partners and send business partnership enquiries.'
         }
         actions={
           activeRole !== 'distributor' ? (
-            <Link
-              to="/distributor/orders"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#315C49] text-white text-sm font-medium hover:bg-[#274b3b]"
-            >
-              <Package className="w-4 h-4" aria-hidden="true" />
-              Create Order Request
-            </Link>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to="/founder-hub/catalogue"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#789783]/40 bg-white text-[#24332B] text-sm font-medium hover:bg-[#E8EFE9]"
+              >
+                <Package className="w-4 h-4 text-[#315C49]" aria-hidden="true" />
+                My Seller Catalogue
+              </Link>
+              <Link
+                to="/founder-hub/orders"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#315C49] text-white text-sm font-medium hover:bg-[#274b3b]"
+              >
+                <Truck className="w-4 h-4" aria-hidden="true" />
+                Incoming Distributor Orders
+              </Link>
+            </div>
           ) : null
         }
       />
@@ -172,7 +263,7 @@ function DistributorDiscoveryView({
               }`}
             >
               <Building2 className="w-4 h-4" aria-hidden="true" />
-              Distributors ({approvedDistributors.length})
+              Distributors ({filteredDistributors.length})
             </button>
             <button
               type="button"
@@ -184,23 +275,23 @@ function DistributorDiscoveryView({
               }`}
             >
               <Package className="w-4 h-4" aria-hidden="true" />
-              Products ({approvedProducts.length})
+              Products ({filteredProducts.length})
             </button>
           </div>
           {hasFilters && (
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] hover:underline cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
-              Clear filters
+              Reset filters
             </button>
           )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-6 relative">
+          <div className="md:col-span-4 relative">
             <Search
               className="w-4 h-4 text-[#789783] absolute left-3 top-1/2 -translate-y-1/2"
               aria-hidden="true"
@@ -218,7 +309,23 @@ function DistributorDiscoveryView({
               className="w-full pl-9 pr-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B] placeholder:text-[#24332B]/45 focus:outline-none focus:ring-1 focus:ring-[#315C49] focus:bg-white"
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
+            <select
+              value={domainFilter}
+              onChange={(e) => setDomainFilter(e.target.value)}
+              aria-label="Filter by business domain"
+              className="w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
+            >
+              <option value="All">All Domains</option>
+              {BUSINESS_DOMAINS.map((dom) => (
+                <option key={dom.id} value={dom.id}>
+                  {dom.label}
+                  {dom.id === defaultDomainId ? ' (Yours)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="md:col-span-2">
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
@@ -226,34 +333,48 @@ function DistributorDiscoveryView({
               className="w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
             >
               <option value="All">All categories</option>
-              {CATEGORY_OPTIONS.map((c) => (
+              {dynamicCategories.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
               ))}
             </select>
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <select
               value={district}
               onChange={(e) => setDistrict(e.target.value)}
               aria-label="Filter by service district"
               className="w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
             >
-              <option value="All">All service districts</option>
-              {DISTRICT_OPTIONS.map((d) => (
+              <option value="All">All districts</option>
+              {dynamicDistricts.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
               ))}
             </select>
           </div>
+          <div className="md:col-span-2">
+            <select
+              value={verificationFilter}
+              onChange={(e) => setVerificationFilter(e.target.value)}
+              aria-label="Filter by verification status"
+              className="w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
+            >
+              <option value="all">All Verification</option>
+              <option value="verified">Verified Only</option>
+              <option value="pending">Pending Verification</option>
+            </select>
+          </div>
         </div>
 
         <div className="text-xs text-[#24332B]/65">
-          {distributors.length > approvedDistributors.length
-            ? `Showing verified distributors only (${distributors.length - approvedDistributors.length} pending verification hidden).`
-            : 'Showing verified distribution partners.'}
+          Showing <strong>{filteredDistributors.length}</strong> of {eligibleDistributors.length}{' '}
+          registered distributor(s)
+          {domainFilter !== 'All'
+            ? ` in ${getDomainMeta(domainFilter).label}`
+            : ' across all domains'}.
         </div>
       </div>
 
@@ -261,18 +382,33 @@ function DistributorDiscoveryView({
         filteredDistributors.length === 0 ? (
           <EmptyState
             icon={Building2}
-            title="No verified distributors match your filters"
-            description="Try another category or service district to see matching distribution partners."
+            title="No distributors match your active domain or filters"
+            description={
+              domainFilter !== 'All'
+                ? `No distributors are currently listed under ${getDomainMeta(domainFilter).label} with your selected filters.`
+                : 'Try another category, service district, or verification filter.'
+            }
             action={
-              hasFilters ? (
-                <button
-                  type="button"
-                  onClick={clearFilters}
-                  className="px-3.5 py-2 text-sm rounded-md bg-[#315C49] text-white"
-                >
-                  Reset filters
-                </button>
-              ) : null
+              <div className="flex flex-wrap justify-center gap-2">
+                {domainFilter !== 'All' && (
+                  <button
+                    type="button"
+                    onClick={() => setDomainFilter('All')}
+                    className="px-3.5 py-2 text-sm rounded-md bg-[#315C49] text-white cursor-pointer"
+                  >
+                    Show All Domains
+                  </button>
+                )}
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="px-3.5 py-2 text-sm rounded-md border border-[#789783]/40 text-[#24332B] cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
             }
           />
         ) : (
@@ -290,6 +426,10 @@ function DistributorDiscoveryView({
                         {dist.companyName}
                       </h2>
                       <VerificationBadge status={dist.verificationStatus} />
+                      <StatusBadge
+                        status="confirmed"
+                        label={dist.businessDomainLabel || getDomainMeta(dist.businessDomain).label}
+                      />
                       {demoMode && dist.isDemo && (
                         <span className="text-[11px] font-medium text-[#789783]">
                           Demo
@@ -320,6 +460,10 @@ function DistributorDiscoveryView({
                         <strong>Products:</strong>{' '}
                         {dist.productsDistributed.join(' • ')}
                       </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#24332B]/70">
+                        {dist.contactPhone && <span>Contact: {dist.contactPhone}</span>}
+                        {dist.contactEmail && <span>{dist.contactEmail}</span>}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -334,18 +478,10 @@ function DistributorDiscoveryView({
                   <button
                     type="button"
                     onClick={() => setEnquiryTarget(dist)}
-                    className="px-3 py-1.5 text-sm font-medium rounded-md border border-[#315C49]/40 text-[#315C49] hover:bg-[#E8EFE9]"
+                    className="px-3 py-1.5 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b] cursor-pointer"
                   >
                     Contact / Enquiry
                   </button>
-                  {activeRole !== 'distributor' && (
-                    <Link
-                      to={`/distributor/orders?distributorId=${dist.id}`}
-                      className="px-3 py-1.5 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
-                    >
-                      Order Request
-                    </Link>
-                  )}
                 </div>
               </article>
             ))}
@@ -384,7 +520,7 @@ function DistributorDiscoveryView({
             <tbody className="divide-y divide-[#789783]/15">
               {filteredProducts.map((product) => {
                 const matchedDist = product.distributorIds
-                  .map((id) => approvedDistributors.find((d) => d.id === id))
+                  .map((id) => eligibleDistributors.find((d) => d.id === id))
                   .filter(Boolean);
                 return (
                   <tr key={product.id} className="hover:bg-[#F7F8F5]/50">
@@ -428,13 +564,14 @@ function DistributorDiscoveryView({
                       ))}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {activeRole !== 'distributor' && matchedDist[0] ? (
-                        <Link
-                          to={`/distributor/orders?distributorId=${matchedDist[0].id}&productId=${product.id}`}
-                          className="inline-flex px-3 py-1.5 text-xs font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
+                      {matchedDist[0] ? (
+                        <button
+                          type="button"
+                          onClick={() => setEnquiryTarget(matchedDist[0])}
+                          className="inline-flex px-3 py-1.5 text-xs font-medium rounded-md border border-[#315C49]/40 text-[#315C49] hover:bg-[#E8EFE9] cursor-pointer"
                         >
-                          Request Order
-                        </Link>
+                          Send Enquiry
+                        </button>
                       ) : (
                         <span className="text-xs text-[#24332B]/45">—</span>
                       )}
@@ -452,8 +589,8 @@ function DistributorDiscoveryView({
           distributor={enquiryTarget}
           currentIdentity={currentIdentity}
           onClose={() => setEnquiryTarget(null)}
-          onSubmit={(payload) => {
-            onCreateEnquiry(payload);
+          onSubmit={async (payload) => {
+            await onCreateEnquiry(payload);
             setEnquiryTarget(null);
           }}
         />
@@ -579,14 +716,31 @@ function DistributorProfileView({
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  const approvedDistributors = distributors.filter(
-    (d) => d.verificationStatus === 'approved'
+  const eligibleDistributors = distributors.filter(
+    (d) => d.verificationStatus !== 'rejected'
   );
   const paramId = searchParams.get('id');
+  if (activeRole === 'founder' && !paramId) {
+    return (
+      <EmptyState
+        icon={AlertCircle}
+        title="Select a distributor to view profile"
+        description="Browse registered distributors in Distributor Connect to open a partner profile."
+        action={
+          <Link
+            to="/distributor/discover"
+            className="inline-flex px-3.5 py-2 text-sm rounded-md bg-[#315C49] text-white"
+          >
+            Browse Distributors
+          </Link>
+        }
+      />
+    );
+  }
   const fallbackId =
     activeRole === 'distributor' && activeDistributorId
       ? activeDistributorId
-      : approvedDistributors[0]?.id;
+      : eligibleDistributors[0]?.id;
   const targetId = paramId || fallbackId;
   const rawDist = distributors.find((d) => d.id === targetId) || null;
 
@@ -596,7 +750,7 @@ function DistributorProfileView({
     rawDist.id === activeDistributorId;
 
   const canView =
-    rawDist && (rawDist.verificationStatus === 'approved' || isOwnProfile);
+    rawDist && (rawDist.verificationStatus !== 'rejected' || isOwnProfile);
   const dist = canView ? rawDist : null;
 
   const [editing, setEditing] = useState(false);
@@ -608,11 +762,13 @@ function DistributorProfileView({
     if (dist) {
       setForm({
         companyName: dist.companyName,
+        businessDomain: dist.businessDomain || 'other',
         tagline: dist.tagline,
         capacity: dist.capacity,
         warehouseArea: dist.warehouseArea,
         fleetSize: dist.fleetSize,
-        serviceLocations: dist.serviceLocations.join(', '),
+        serviceLocations: (dist.serviceLocations || []).join(', '),
+        categories: (dist.categories || []).join(', '),
         paymentTerms: dist.paymentTerms,
         businessDetails: dist.businessDetails,
       });
@@ -659,7 +815,7 @@ function DistributorProfileView({
         (e) => e.distributorId === dist.id && e.senderId === currentIdentity?.id
       );
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     if (!isOwnProfile) return;
     if (!form.companyName.trim() || !form.capacity.trim()) {
@@ -674,14 +830,20 @@ function DistributorProfileView({
       setFormError('Enter at least one service district.');
       return;
     }
+    const cats = String(form.categories || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
     setFormError('');
-    const result = onUpdateDistributor(dist.id, {
+    const result = await onUpdateDistributor(dist.id, {
       companyName: form.companyName.trim(),
+      businessDomain: form.businessDomain,
       tagline: form.tagline.trim(),
       capacity: form.capacity.trim(),
       warehouseArea: form.warehouseArea.trim(),
       fleetSize: form.fleetSize.trim(),
       serviceLocations: districts,
+      ...(cats.length ? { categories: cats } : {}),
       paymentTerms: form.paymentTerms.trim(),
       businessDetails: form.businessDetails.trim(),
     });
@@ -693,20 +855,18 @@ function DistributorProfileView({
   };
 
   const switchableDists = demoMode
-    ? approvedDistributors.concat(
-        isOwnProfile && dist.verificationStatus !== 'approved' ? [dist] : []
-      )
+    ? eligibleDistributors
     : [];
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
-          to="/distributor/discover"
+          to={activeRole === 'distributor' ? '/distributor-hub' : '/distributor/discover'}
           className="inline-flex items-center gap-1.5 text-sm text-[#315C49] font-medium hover:underline"
         >
           <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          All Verified Distributors
+          {activeRole === 'distributor' ? 'Back to Distributor Hub' : 'All Verified Distributors'}
         </Link>
 
         {demoMode && switchableDists.length > 0 && (
@@ -759,16 +919,10 @@ function DistributorProfileView({
                 <button
                   type="button"
                   onClick={() => setEnquiryOpen(true)}
-                  className="px-3.5 py-2 text-sm font-medium rounded-md border border-[#315C49]/40 text-[#315C49] hover:bg-[#E8EFE9]"
+                  className="px-3.5 py-2 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b] cursor-pointer"
                 >
-                  Send Enquiry
+                  Send Partnership Enquiry
                 </button>
-                <Link
-                  to={`/distributor/orders?distributorId=${dist.id}`}
-                  className="px-3.5 py-2 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
-                >
-                  Create Order Request
-                </Link>
               </>
             )}
           </div>
@@ -799,6 +953,22 @@ function DistributorProfileView({
                 }
                 className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md"
               />
+            </label>
+            <label className="block text-xs font-medium text-[#24332B]/80">
+              Business Domain
+              <select
+                value={form.businessDomain}
+                onChange={(e) =>
+                  setForm({ ...form, businessDomain: e.target.value })
+                }
+                className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md"
+              >
+                {BUSINESS_DOMAINS.map((dom) => (
+                  <option key={dom.id} value={dom.id}>
+                    {dom.label}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="block text-xs font-medium text-[#24332B]/80">
               Tagline
@@ -969,14 +1139,6 @@ function DistributorProfileView({
                       <span className="text-sm font-semibold text-[#315C49]">
                         {formatCurrency(p.unitPrice)}
                       </span>
-                      {activeRole !== 'distributor' && (
-                        <Link
-                          to={`/distributor/orders?distributorId=${dist.id}&productId=${p.id}`}
-                          className="px-2.5 py-1 text-xs font-medium rounded border border-[#315C49]/40 text-[#315C49] hover:bg-[#E8EFE9]"
-                        >
-                          Order
-                        </Link>
-                      )}
                     </div>
                   </div>
                 ))}
@@ -1036,6 +1198,15 @@ function DistributorProfileView({
                     <div className="text-[11px] text-[#789783]">
                       {enq.senderName} • {formatShortDate(enq.createdAt)}
                     </div>
+                    {Array.isArray(enq.history) && enq.history.length > 0 && (
+                      <div className="pt-1.5 mt-1 border-t border-[#789783]/15 space-y-0.5 text-[11px] text-[#24332B]/70">
+                        {enq.history.map((h, i) => (
+                          <div key={i}>
+                            <span className="font-medium capitalize">{h.status}</span> ({h.by}): {h.note}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
@@ -1049,8 +1220,8 @@ function DistributorProfileView({
           distributor={dist}
           currentIdentity={currentIdentity}
           onClose={() => setEnquiryOpen(false)}
-          onSubmit={(payload) => {
-            onCreateEnquiry(payload);
+          onSubmit={async (payload) => {
+            await onCreateEnquiry(payload);
             setEnquiryOpen(false);
           }}
         />

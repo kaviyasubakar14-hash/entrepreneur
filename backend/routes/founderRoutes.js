@@ -1,9 +1,11 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import { supabaseAdmin } from '../config/supabase.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
-import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
+import { findDomainByIdOrLabel, getDomainMeta } from '../../shared/complianceEngine.js';
 
 const router = express.Router();
+router.use(requireAuth, requireRole('founder', 'admin'));
 
 // GET /api/founder/dashboard
 router.get('/dashboard', requireAuth, async (req, res) => {
@@ -297,6 +299,209 @@ router.delete('/expenses/:id', requireAuth, async (req, res) => {
     .eq('user_id', req.user.id);
   if (error) return res.status(400).json({ error: error.message });
   return res.json({ ok: true });
+});
+
+function mapFounderProductRow(row) {
+  const domainMeta = findDomainByIdOrLabel(row.business_domain || row.category || '');
+  return {
+    id: row.id,
+    founderId: row.founder_id,
+    founderProfileId: row.founder_profile_id || null,
+    sku: row.sku || `PRD-${String(row.id).slice(0, 5).toUpperCase()}`,
+    name: row.name,
+    description: row.description || '',
+    imageUrl: row.image_url || '',
+    businessDomain: row.business_domain || domainMeta?.id || 'other',
+    businessDomainLabel: getDomainMeta(row.business_domain || domainMeta?.id || 'other')?.label || 'Other',
+    category: row.category || domainMeta?.label || 'General Trade',
+    wholesalePrice: Number(row.wholesale_price) || 0,
+    unitPrice: Number(row.wholesale_price) || 0,
+    moq: Math.max(1, Number(row.moq) || 1),
+    unitLabel: row.unit_label || 'units',
+    stockAvailable: Math.max(0, Number(row.stock_available) || 0),
+    packagingInfo: row.packaging_info || '',
+    deliveryInfo: row.delivery_info || '',
+    paymentTerms: row.payment_terms || 'Advance Payment',
+    isAvailable: row.is_available !== false,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+// Founder Seller Wholesale Products CRUD (/api/founder/products)
+router.get('/products', requireAuth, async (req, res) => {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from('founder_products')
+      .select('*')
+      .eq('founder_id', req.user.id)
+      .order('created_at', { ascending: false });
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ products: (data || []).map(mapFounderProductRow) });
+  } catch {
+    return res.status(500).json({ error: 'Unable to fetch wholesale products.' });
+  }
+});
+
+router.post('/products', requireAuth, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const name = String(b.name || '').trim();
+    const wholesalePrice = Number(b.wholesalePrice ?? b.unitPrice);
+    const moq = Number(b.moq ?? 1);
+    const stockAvailable = Number(b.stockAvailable ?? 0);
+
+    if (!name) return res.status(400).json({ error: 'Product name is required.' });
+    if (!Number.isFinite(wholesalePrice) || wholesalePrice <= 0) {
+      return res.status(400).json({ error: 'Wholesale price must be greater than 0.' });
+    }
+    if (!Number.isInteger(moq) || moq < 1) {
+      return res.status(400).json({ error: 'MOQ must be a whole number of at least 1.' });
+    }
+    if (!Number.isInteger(stockAvailable) || stockAvailable < 0) {
+      return res.status(400).json({ error: 'Available stock must be 0 or greater.' });
+    }
+
+    const imageUrl = String(b.imageUrl || '').trim();
+    if (imageUrl.length > 2_500_000) {
+      return res.status(400).json({ error: 'Product image is too large (max ~2MB).' });
+    }
+
+    const { data: fp } = await supabaseAdmin
+      .from('founder_profiles')
+      .select('id, business_domain')
+      .eq('user_id', req.user.id)
+      .maybeSingle();
+
+    const domainMeta = findDomainByIdOrLabel(b.businessDomain || fp?.business_domain || b.category || '');
+    const sku = String(b.sku || '').trim() || `FPD-${Date.now().toString(36).toUpperCase()}`;
+
+    const { data, error } = await supabaseAdmin
+      .from('founder_products')
+      .insert({
+        id: crypto.randomUUID(),
+        founder_id: req.user.id,
+        founder_profile_id: fp?.id || null,
+        sku: sku.toUpperCase(),
+        name,
+        description: String(b.description || '').trim(),
+        image_url: imageUrl,
+        business_domain: domainMeta?.id || String(b.businessDomain || fp?.business_domain || 'other'),
+        category: String(b.category || domainMeta?.label || 'General Trade').trim(),
+        wholesale_price: wholesalePrice,
+        moq,
+        unit_label: String(b.unitLabel || 'units').trim() || 'units',
+        stock_available: stockAvailable,
+        packaging_info: String(b.packagingInfo || '').trim(),
+        delivery_info: String(b.deliveryInfo || '').trim(),
+        payment_terms: String(b.paymentTerms || 'Advance Payment').trim(),
+        is_available: b.isAvailable !== false,
+      })
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.status(201).json({ product: mapFounderProductRow(data) });
+  } catch (err) {
+    console.error('[founder products POST] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to create product.' });
+  }
+});
+
+router.put('/products/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from('founder_products')
+      .select('*')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    if (req.profile?.role !== 'admin' && existing.founder_id !== req.user.id) {
+      return res.status(403).json({ error: 'You can only modify your own products.' });
+    }
+
+    const b = req.body || {};
+    const patch = {};
+    if (b.name !== undefined) {
+      if (!String(b.name).trim()) return res.status(400).json({ error: 'Product name cannot be empty.' });
+      patch.name = String(b.name).trim();
+    }
+    if (b.sku !== undefined) patch.sku = String(b.sku).trim().toUpperCase();
+    if (b.description !== undefined) patch.description = String(b.description).trim();
+    if (b.imageUrl !== undefined) {
+      const img = String(b.imageUrl || '').trim();
+      if (img.length > 2_500_000) return res.status(400).json({ error: 'Product image is too large (max ~2MB).' });
+      patch.image_url = img;
+    }
+    if (b.businessDomain !== undefined) {
+      const meta = findDomainByIdOrLabel(b.businessDomain);
+      patch.business_domain = meta?.id || String(b.businessDomain).trim();
+    }
+    if (b.category !== undefined) patch.category = String(b.category).trim();
+    if (b.wholesalePrice !== undefined || b.unitPrice !== undefined) {
+      const wp = Number(b.wholesalePrice ?? b.unitPrice);
+      if (!Number.isFinite(wp) || wp <= 0) return res.status(400).json({ error: 'Wholesale price must be > 0.' });
+      patch.wholesale_price = wp;
+    }
+    if (b.moq !== undefined) {
+      const moq = Number(b.moq);
+      if (!Number.isInteger(moq) || moq < 1) return res.status(400).json({ error: 'MOQ must be at least 1.' });
+      patch.moq = moq;
+    }
+    if (b.unitLabel !== undefined) patch.unit_label = String(b.unitLabel).trim() || 'units';
+    if (b.stockAvailable !== undefined) {
+      const stk = Number(b.stockAvailable);
+      if (!Number.isInteger(stk) || stk < 0) return res.status(400).json({ error: 'Stock cannot be negative.' });
+      patch.stock_available = stk;
+    }
+    if (b.packagingInfo !== undefined) patch.packaging_info = String(b.packagingInfo).trim();
+    if (b.deliveryInfo !== undefined) patch.delivery_info = String(b.deliveryInfo).trim();
+    if (b.paymentTerms !== undefined) patch.payment_terms = String(b.paymentTerms).trim();
+    if (b.isAvailable !== undefined) patch.is_available = Boolean(b.isAvailable);
+
+    const { data, error } = await supabaseAdmin
+      .from('founder_products')
+      .update(patch)
+      .eq('id', req.params.id)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ product: mapFounderProductRow(data) });
+  } catch {
+    return res.status(500).json({ error: 'Unable to update product.' });
+  }
+});
+
+router.delete('/products/:id', requireAuth, async (req, res) => {
+  try {
+    const { data: existing, error: fetchErr } = await supabaseAdmin
+      .from('founder_products')
+      .select('id, founder_id')
+      .eq('id', req.params.id)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return res.status(404).json({ error: 'Product not found.' });
+    }
+    if (req.profile?.role !== 'admin' && existing.founder_id !== req.user.id) {
+      return res.status(403).json({ error: 'You can only delete your own products.' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('founder_products')
+      .delete()
+      .eq('id', req.params.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ ok: true });
+  } catch {
+    return res.status(500).json({ error: 'Unable to delete product.' });
+  }
 });
 
 export default router;

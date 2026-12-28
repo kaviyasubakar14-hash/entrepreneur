@@ -1,42 +1,55 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { DEMO_USERS } from './data.js';
+import { apiRequest, getAccessToken } from '../../services/apiClient.js';
 import {
   BOOKING_TRANSITIONS,
   ORDER_SYNC_EVENT,
   ORDER_TRANSITIONS,
   PAYMENT_BACKEND_ENDPOINTS,
   buildRazorpayOrderPayload,
-  canTransitionBooking,
-  canTransitionOrder,
   clearNetworkState,
-  createNotification,
   emitOrderStatusChange,
   filterVisibleNotifications,
+  getInitialState,
   getRazorpayConfigStatus,
-  isSlotAvailable,
-  isSlotInFuture,
   loadNetworkState,
-  normalizeSlotKey,
   resolveDistributorProfileId,
   resolveMentorProfileId,
-  saveNetworkState,
 } from './storage.js';
 import { NetworkShell } from './components.jsx';
 import MentorDiscover from './MentorDiscover.jsx';
 import MentorProfile from './MentorProfile.jsx';
 import MentorWorkspace from './MentorWorkspace.jsx';
 import DistributorDiscover from './DistributorDiscover.jsx';
+import DistributorFounderDiscovery from './DistributorFounderDiscovery.jsx';
 import DistributorOrders from './DistributorOrders.jsx';
+import {
+  MentorDashboardView,
+  MentorStartupProgressView,
+} from './MentorHubDashboard.jsx';
+import {
+  DistributorCatalogueView,
+  DistributorDashboardView,
+} from './DistributorHubDashboard.jsx';
+import { AccessDeniedView } from '../../components/Layout.jsx';
+import { NotFoundPage } from '../../pages/AdminAndModules.jsx';
 
 export const NETWORK_ROUTES = [
+  '/mentor-hub',
+  '/mentor/dashboard',
   '/mentor/discover',
   '/mentor/profile',
   '/mentor/bookings',
   '/mentor/sessions',
+  '/mentor/mentees',
   '/mentor/earnings',
+  '/distributor-hub',
+  '/distributor/dashboard',
+  '/distributor/founders',
   '/distributor/discover',
   '/distributor/profile',
+  '/distributor/catalogue',
   '/distributor/orders',
   '/distributor/order-history',
 ];
@@ -55,6 +68,28 @@ export {
   DistributorOrders,
 };
 
+function createEmptyNetworkState() {
+  return {
+    schemaVersion: 2,
+    mentors: [],
+    distributors: [],
+    founderSellers: [],
+    sellerProducts: [],
+    products: [],
+    bookings: [],
+    payments: [],
+    paymentConfig: null,
+    orders: [],
+    notifications: [],
+    enquiries: [],
+    emittedStockEvents: [],
+    activeDemoRole: 'founder',
+    activeDemoFounderKey: 'founder',
+    activeMentorId: null,
+    activeDistributorId: null,
+  };
+}
+
 export function useNetworkState({
   currentUser = null,
   onOrderStatusChange,
@@ -62,12 +97,16 @@ export function useNetworkState({
 } = {}) {
   const isDemoMode = demoMode !== undefined ? Boolean(demoMode) : !currentUser;
 
-  const [state, setState] = useState(() => loadNetworkState());
+  const [state, setState] = useState(() =>
+    isDemoMode ? loadNetworkState() : createEmptyNetworkState()
+  );
+  const [loading, setLoading] = useState(() => !isDemoMode && Boolean(currentUser));
   const [toast, setToast] = useState(null);
 
-  useEffect(() => {
-    saveNetworkState(state);
-  }, [state]);
+  const pushToast = useCallback(
+    (message, tone = 'success') => setToast({ message, tone }),
+    []
+  );
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -75,7 +114,62 @@ export function useNetworkState({
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  // Resolve authenticated identity & linked profile IDs without assuming user.id === profile.id.
+  const refreshFromBackend = useCallback(async () => {
+    if (isDemoMode || !currentUser || !getAccessToken()) return;
+    setLoading(true);
+    try {
+      const [mRes, mrRes, payRes, payCfgRes, dRes, fRes, drRes, nRes] = await Promise.all([
+        apiRequest('/mentors?includeAllDomains=true'),
+        apiRequest('/mentor-requests'),
+        apiRequest('/payments/history').catch(() => ({ payments: [] })),
+        apiRequest('/payments/config').catch(() => null),
+        apiRequest('/distributors?includeAllDomains=true'),
+        apiRequest('/distributors/founders?includeAllDomains=true').catch(() => ({
+          founders: [],
+          products: [],
+        })),
+        apiRequest('/distributor-requests'),
+        apiRequest('/notifications').catch(() => ({ notifications: [] })),
+      ]);
+
+      setState((prev) => ({
+        ...prev,
+        mentors: mRes.mentors || [],
+        bookings: mrRes.bookings || [],
+        payments: payRes.payments || [],
+        paymentConfig: payCfgRes,
+        distributors: dRes.distributors || [],
+        founderSellers: fRes.founders || [],
+        sellerProducts: fRes.products || [],
+        products: dRes.products || [],
+        enquiries: drRes.enquiries || [],
+        orders: drRes.orders || [],
+        notifications: (nRes.notifications || []).map((n) => ({
+          id: n.id,
+          title: n.title,
+          message: n.message,
+          read: Boolean(n.is_read),
+          createdAt: n.created_at,
+        })),
+      }));
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('udyora:notifications-updated'));
+      }
+    } catch (err) {
+      console.error('[network] failed to load database state:', err?.message || err);
+    } finally {
+      setLoading(false);
+    }
+  }, [isDemoMode, currentUser?.id]);
+
+  useEffect(() => {
+    if (!isDemoMode && currentUser) {
+      refreshFromBackend();
+    } else if (isDemoMode) {
+      setState(loadNetworkState());
+    }
+  }, [isDemoMode, currentUser?.id, refreshFromBackend]);
+
   const currentIdentity = useMemo(() => {
     if (currentUser) {
       return {
@@ -84,6 +178,16 @@ export function useNetworkState({
         business: currentUser.business || currentUser.companyName || '',
         email: currentUser.email || '',
         role: currentUser.role || 'founder',
+        city: currentUser.city || '',
+        district: currentUser.district || '',
+        state: currentUser.state || '',
+        verificationStatus: currentUser.verificationStatus || 'verified',
+        details: currentUser.details || {},
+        businessDomain:
+          currentUser.details?.businessDomain || currentUser.details?.industry || '',
+        secondaryDomains: Array.isArray(currentUser.details?.secondaryDomains)
+          ? currentUser.details.secondaryDomains
+          : [],
         mentorProfileId: currentUser.mentorProfileId || null,
         distributorProfileId: currentUser.distributorProfileId || null,
       };
@@ -97,6 +201,7 @@ export function useNetworkState({
   }, [currentUser, isDemoMode, state.activeDemoRole, state.activeDemoFounderKey]);
 
   const effectiveRole = currentIdentity?.role || 'founder';
+
   const activeMentorId = resolveMentorProfileId(currentUser, state, isDemoMode);
   const activeDistributorId = resolveDistributorProfileId(
     currentUser,
@@ -109,24 +214,22 @@ export function useNetworkState({
       ? state.activeDemoFounderKey
       : state.activeDemoRole;
 
-  const visibleNotifications = useMemo(
-    () =>
-      filterVisibleNotifications(state.notifications, {
-        role: effectiveRole,
-        userId: currentIdentity?.id,
-        mentorProfileId: activeMentorId,
-        distributorProfileId: activeDistributorId,
-      }),
-    [
-      state.notifications,
-      effectiveRole,
-      currentIdentity?.id,
-      activeMentorId,
-      activeDistributorId,
-    ]
-  );
-
-  const pushToast = (message, tone = 'success') => setToast({ message, tone });
+  const visibleNotifications = useMemo(() => {
+    if (!isDemoMode) return state.notifications || [];
+    return filterVisibleNotifications(state.notifications, {
+      role: effectiveRole,
+      userId: currentIdentity?.id,
+      mentorProfileId: activeMentorId,
+      distributorProfileId: activeDistributorId,
+    });
+  }, [
+    isDemoMode,
+    state.notifications,
+    effectiveRole,
+    currentIdentity?.id,
+    activeMentorId,
+    activeDistributorId,
+  ]);
 
   const setDemoAccount = (key) => {
     if (!isDemoMode) return;
@@ -136,544 +239,452 @@ export function useNetworkState({
         activeDemoRole: 'founder',
         activeDemoFounderKey: key,
       }));
-      pushToast(`Switched demo view to ${DEMO_USERS[key].name} (Founder).`, 'info');
-      return;
-    }
-    if (key === 'mentor') {
-      setState((prev) => ({ ...prev, activeDemoRole: 'mentor' }));
-      pushToast(`Switched demo view to ${DEMO_USERS.mentor.name} (Mentor).`, 'info');
-      return;
-    }
-    if (key === 'distributor') {
-      setState((prev) => ({ ...prev, activeDemoRole: 'distributor' }));
-      pushToast(
-        `Switched demo view to ${DEMO_USERS.distributor.business} (Distributor).`,
-        'info'
-      );
+    } else if (key === 'mentor' || key === 'distributor') {
+      setState((prev) => ({ ...prev, activeDemoRole: key }));
     }
   };
 
   const resetDemoData = () => {
     if (!isDemoMode) return;
-    const fresh = clearNetworkState();
-    setState(fresh);
-    pushToast('Prototype demo data reset to initial seed values.', 'info');
+    setState(clearNetworkState() || getInitialState());
   };
 
-  const markNotificationRead = (id) => {
+  const markNotificationRead = async (id) => {
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
         n.id === id ? { ...n, read: true } : n
       ),
     }));
+    if (!isDemoMode && getAccessToken()) {
+      apiRequest(`/notifications/${id}/read`, { method: 'PUT' }).catch(() => {});
+    }
   };
 
-  const markAllNotificationsRead = () => {
-    const allowedIds = new Set(visibleNotifications.map((n) => n.id));
+  const markAllNotificationsRead = async () => {
     setState((prev) => ({
       ...prev,
-      notifications: prev.notifications.map((n) =>
-        allowedIds.has(n.id) ? { ...n, read: true } : n
-      ),
+      notifications: prev.notifications.map((n) => ({ ...n, read: true })),
     }));
+    if (!isDemoMode && getAccessToken()) {
+      apiRequest('/notifications/read-all', { method: 'PUT' }).catch(() => {});
+    }
   };
 
-  const updateMentor = (mentorId, patch) => {
+  const updateMentor = async (mentorId, patch) => {
     if (effectiveRole !== 'mentor' || activeMentorId !== mentorId) {
       pushToast('You can only edit your own mentor profile.', 'error');
       return { ok: false, error: 'Not authorized to edit this mentor profile.' };
     }
-    // Prevent self-approving verificationStatus from the mentor UI.
-    const safePatch = { ...patch };
-    delete safePatch.verificationStatus;
-    delete safePatch.ownerUserId;
-    delete safePatch.id;
-
-    setState((prev) => ({
-      ...prev,
-      mentors: prev.mentors.map((m) =>
-        m.id === mentorId ? { ...m, ...safePatch } : m
-      ),
-    }));
-    pushToast('Mentor profile updated.');
-    return { ok: true };
+    try {
+      const res = await apiRequest('/mentors/me', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      if (res.mentor) {
+        setState((prev) => ({
+          ...prev,
+          mentors: prev.mentors.map((m) => (m.id === res.mentor.id ? res.mentor : m)),
+        }));
+      }
+      pushToast('Mentor profile updated and saved.');
+      return { ok: true, mentor: res.mentor };
+    } catch (err) {
+      pushToast(err.message || 'Failed to update mentor profile.', 'error');
+      return { ok: false, error: err.message };
+    }
   };
 
-  const addMentorSlot = (mentorId, { date, time }) => {
+  const addMentorSlot = async (mentorId, { date, time }) => {
     if (effectiveRole !== 'mentor' || activeMentorId !== mentorId) {
       return { ok: false, error: 'You can only manage your own availability.' };
     }
-    if (!isSlotInFuture(date, time)) {
-      return { ok: false, error: 'Availability slots must be in the future.' };
+    try {
+      const res = await apiRequest('/mentors/me/slots', {
+        method: 'POST',
+        body: JSON.stringify({ date, time }),
+      });
+      if (res.mentor) {
+        setState((prev) => ({
+          ...prev,
+          mentors: prev.mentors.map((m) => (m.id === res.mentor.id ? res.mentor : m)),
+        }));
+      }
+      pushToast(`Added availability slot for ${date} at ${time}.`);
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to add slot.', 'error');
+      return { ok: false, error: err.message };
     }
-    const mentor = state.mentors.find((m) => m.id === mentorId);
-    if (!mentor) return { ok: false, error: 'Mentor profile not found.' };
-
-    const duplicate = mentor.availableSlots.some(
-      (s) => normalizeSlotKey(s.date, s.time) === normalizeSlotKey(date, time)
-    );
-    if (duplicate) {
-      return { ok: false, error: 'This date and time slot already exists.' };
-    }
-
-    setState((prev) => ({
-      ...prev,
-      mentors: prev.mentors.map((m) =>
-        m.id !== mentorId
-          ? m
-          : {
-              ...m,
-              availableSlots: [
-                ...m.availableSlots,
-                {
-                  id: `s-${Date.now()}-${Math.floor(Math.random() * 100)}`,
-                  date,
-                  time,
-                  isBooked: false,
-                },
-              ],
-            }
-      ),
-    }));
-    pushToast(`Added availability slot for ${date} at ${time}.`);
-    return { ok: true };
   };
 
-  const removeMentorSlot = (mentorId, slotId) => {
+  const removeMentorSlot = async (mentorId, slotId) => {
     if (effectiveRole !== 'mentor' || activeMentorId !== mentorId) {
       pushToast('You can only manage your own availability.', 'error');
       return { ok: false, error: 'Not authorized.' };
     }
-    const mentor = state.mentors.find((m) => m.id === mentorId);
-    const slot = mentor?.availableSlots.find((s) => s.id === slotId);
-    if (!slot) return { ok: false, error: 'Slot not found.' };
-    if (slot.isBooked) {
-      pushToast('Cannot remove a slot that has an active booking.', 'error');
-      return { ok: false, error: 'Slot is currently reserved.' };
+    try {
+      const res = await apiRequest(`/mentors/me/slots/${slotId}`, { method: 'DELETE' });
+      if (res.mentor) {
+        setState((prev) => ({
+          ...prev,
+          mentors: prev.mentors.map((m) => (m.id === res.mentor.id ? res.mentor : m)),
+        }));
+      }
+      pushToast('Availability slot removed.', 'info');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to remove slot.', 'error');
+      return { ok: false, error: err.message };
     }
-    setState((prev) => ({
-      ...prev,
-      mentors: prev.mentors.map((m) =>
-        m.id !== mentorId
-          ? m
-          : {
-              ...m,
-              availableSlots: m.availableSlots.filter((s) => s.id !== slotId),
-            }
-      ),
-    }));
-    pushToast('Availability slot removed.', 'info');
-    return { ok: true };
   };
 
-  const createBooking = ({ mentorId, date, time, topic, notes }) => {
+  const createBooking = async ({ mentorId, date, time, topic, notes }) => {
     if (!currentIdentity?.id || effectiveRole === 'mentor') {
       return { ok: false, error: 'Only founders can create booking requests.' };
     }
-    const mentor = state.mentors.find((m) => m.id === mentorId);
-    if (!mentor || mentor.verificationStatus !== 'approved') {
-      return { ok: false, error: 'Selected mentor is not verified for booking.' };
-    }
-    if (!isSlotInFuture(date, time)) {
-      return { ok: false, error: 'Cannot book a past date or time slot.' };
-    }
-    if (!isSlotAvailable(mentor, state.bookings, date, time)) {
-      return { ok: false, error: 'Selected slot is no longer available.' };
-    }
-    if (!topic || topic.trim().length < 5) {
-      return { ok: false, error: 'Provide a session topic (at least 5 characters).' };
-    }
-
-    const id = `BK-${1000 + state.bookings.length + Math.floor(Math.random() * 90 + 10)}`;
-    const targetKey = normalizeSlotKey(date, time);
-    const newBooking = {
-      id,
-      bookingId: id,
-      mentorId: mentor.id,
-      mentorName: mentor.name,
-      founderId: currentIdentity.id,
-      founderName: currentIdentity.name,
-      founderBusiness: currentIdentity.business || 'Udhyora Founder',
-      date,
-      time,
-      topic: topic.trim(),
-      notes: (notes || '').trim(),
-      sessionPrice: mentor.sessionPrice,
-      platformFee: 0,
-      status: 'pending',
-      paymentStatus: 'awaiting_backend',
-      paymentReference: 'RAZORPAY_PENDING_BACKEND',
-      review: null,
-      createdAt: new Date().toISOString(),
-      isDemo: isDemoMode,
-    };
-
-    const notif = createNotification({
-      type: 'new_booking',
-      title: 'New mentor booking request',
-      message: `${currentIdentity.name} (${newBooking.founderBusiness}) requested ${id} on ${date} at ${time}.`,
-      route: '/mentor/bookings',
-      targetRole: 'mentor',
-      targetProfileId: mentor.id,
-    });
-
-    setState((prev) => ({
-      ...prev,
-      bookings: [newBooking, ...prev.bookings],
-      notifications: [notif, ...prev.notifications],
-      mentors: prev.mentors.map((m) =>
-        m.id !== mentor.id
-          ? m
-          : {
-              ...m,
-              availableSlots: m.availableSlots.map((s) =>
-                normalizeSlotKey(s.date, s.time) === targetKey
-                  ? { ...s, isBooked: true }
-                  : s
-              ),
-            }
-      ),
-    }));
-    pushToast(
-      `Booking request ${id} submitted. Payment remains pending backend Razorpay integration.`
-    );
-    return { ok: true, booking: newBooking };
-  };
-
-  const updateBookingStatus = (bookingId, nextStatus) => {
-    const existing = state.bookings.find((b) => b.id === bookingId);
-    if (!existing) return { ok: false, error: 'Booking not found.' };
-
-    if (!canTransitionBooking(existing.status, nextStatus)) {
-      pushToast(
-        `Invalid booking status change (${existing.status} → ${nextStatus}).`,
-        'error'
-      );
-      return { ok: false, error: 'Invalid status transition.' };
-    }
-
-    // Strict ownership enforcement
-    if (nextStatus === 'confirmed' || nextStatus === 'rejected' || nextStatus === 'completed') {
-      if (effectiveRole !== 'mentor' || existing.mentorId !== activeMentorId) {
-        pushToast('Only the assigned mentor can perform this action.', 'error');
-        return { ok: false, error: 'Not authorized.' };
-      }
-    }
-    if (nextStatus === 'cancelled') {
-      const isOwningFounder =
-        effectiveRole !== 'mentor' && existing.founderId === currentIdentity?.id;
-      const isOwningMentor =
-        effectiveRole === 'mentor' && existing.mentorId === activeMentorId;
-      if (!isOwningFounder && !isOwningMentor) {
-        pushToast('You can only cancel your own eligible bookings.', 'error');
-        return { ok: false, error: 'Not authorized.' };
-      }
-    }
-
-    const notifType =
-      nextStatus === 'confirmed' || nextStatus === 'completed'
-        ? 'booking_confirmed'
-        : 'booking_cancelled';
-
-    const notifTitle =
-      nextStatus === 'confirmed'
-        ? 'Booking confirmed'
-        : nextStatus === 'completed'
-          ? 'Session completed'
-          : nextStatus === 'rejected'
-            ? 'Booking rejected'
-            : 'Booking cancelled';
-
-    const notif = createNotification({
-      type: notifType,
-      title: notifTitle,
-      message: `${existing.id} (${existing.mentorName} • ${existing.date} ${existing.time}) is now ${nextStatus}.`,
-      route: nextStatus === 'completed' ? '/mentor/sessions' : '/mentor/bookings',
-      targetRole: 'founder',
-      targetUserId: existing.founderId,
-    });
-
-    const releaseSlot = nextStatus === 'cancelled' || nextStatus === 'rejected';
-    const targetKey = normalizeSlotKey(existing.date, existing.time);
-
-    setState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) =>
-        b.id === bookingId ? { ...b, status: nextStatus } : b
-      ),
-      notifications: [notif, ...prev.notifications],
-      mentors: !releaseSlot
-        ? prev.mentors
-        : prev.mentors.map((m) =>
-            m.id !== existing.mentorId
-              ? m
-              : {
-                  ...m,
-                  availableSlots: m.availableSlots.map((s) =>
-                    normalizeSlotKey(s.date, s.time) === targetKey
-                      ? { ...s, isBooked: false }
-                      : s
-                  ),
-                }
-          ),
-    }));
-
-    pushToast(`Booking ${bookingId} updated to ${nextStatus}.`);
-    return { ok: true };
-  };
-
-  const submitReview = (bookingId, { rating, comment }) => {
-    const existing = state.bookings.find((b) => b.id === bookingId);
-    if (!existing) return { ok: false, error: 'Booking not found.' };
-    if (existing.founderId !== currentIdentity?.id) {
-      return { ok: false, error: 'You can only review your own completed sessions.' };
-    }
-    if (existing.status !== 'completed') {
-      return { ok: false, error: 'Only completed sessions can be reviewed.' };
-    }
-    if (existing.review) {
-      return { ok: false, error: 'A review has already been submitted for this booking.' };
-    }
-    const numericRating = Number(rating);
-    if (!Number.isFinite(numericRating) || numericRating < 1 || numericRating > 5) {
-      return { ok: false, error: 'Rating must be between 1 and 5.' };
-    }
-    if (!comment || comment.trim().length < 5) {
-      return { ok: false, error: 'Review must be at least 5 characters.' };
-    }
-
-    const review = {
-      rating: numericRating,
-      comment: comment.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    setState((prev) => {
-      const targetBooking = prev.bookings.find((b) => b.id === bookingId);
-      if (!targetBooking || targetBooking.review) return prev;
-      const updatedBookings = prev.bookings.map((b) =>
-        b.id === bookingId ? { ...b, review } : b
-      );
-      const updatedMentors = prev.mentors.map((m) => {
-        if (m.id !== existing.mentorId) return m;
-        const newCount = m.reviewCount + 1;
-        const newRating = (m.rating * m.reviewCount + numericRating) / newCount;
-        return {
-          ...m,
-          reviewCount: newCount,
-          rating: Number(newRating.toFixed(1)),
-        };
+    try {
+      const res = await apiRequest('/mentor-requests', {
+        method: 'POST',
+        body: JSON.stringify({ mentorId, date, time, topic, notes }),
       });
-      return {
-        ...prev,
-        bookings: updatedBookings,
-        mentors: updatedMentors,
-      };
-    });
-    pushToast('Review submitted and mentor rating updated.');
-    return { ok: true };
+      await refreshFromBackend();
+      pushToast(
+        `Booking request ${res.booking?.bookingId || ''} saved to database.`
+      );
+      return { ok: true, booking: res.booking };
+    } catch (err) {
+      pushToast(err.message || 'Unable to submit booking.', 'error');
+      return { ok: false, error: err.message };
+    }
   };
 
-  const updateDistributor = (distributorId, patch) => {
+  const updateBookingStatus = async (bookingId, nextStatus, extraPayload = {}) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: nextStatus, ...extraPayload }),
+      });
+      await refreshFromBackend();
+      pushToast(`Booking updated to ${nextStatus.replace(/_/g, ' ')}.`);
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to update booking status.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const acceptBookingWithMeeting = async (bookingId, meetingData) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: 'accepted_awaiting_payment', ...meetingData }),
+      });
+      await refreshFromBackend();
+      pushToast('Booking accepted with meeting details. Payment requested from founder.');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to accept booking.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const updateBookingMeeting = async (bookingId, meetingData) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}/meeting`, {
+        method: 'PUT',
+        body: JSON.stringify(meetingData),
+      });
+      await refreshFromBackend();
+      pushToast('Meeting details saved and founder notified.');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to save meeting details.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const requestBookingReschedule = async (bookingId, payload) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}/reschedule`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await refreshFromBackend();
+      pushToast('Reschedule request sent.');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to request reschedule.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const decideBookingReschedule = async (bookingId, decision) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}/reschedule-decision`, {
+        method: 'PUT',
+        body: JSON.stringify({ decision }),
+      });
+      await refreshFromBackend();
+      pushToast(`Reschedule request ${decision}d.`);
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to process reschedule.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const createPaymentOrder = async (bookingOrPayload) => {
+    try {
+      const body =
+        typeof bookingOrPayload === 'object' && bookingOrPayload !== null
+          ? bookingOrPayload
+          : { entityType: 'mentor_booking', bookingId: bookingOrPayload };
+
+      const res = await apiRequest('/payments/demo/create-order', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      await refreshFromBackend();
+      return { ok: true, order: res.order, gateway: res.gateway };
+    } catch (err) {
+      return { ok: false, error: err.message || 'Unable to create payment order.' };
+    }
+  };
+
+  const verifyBookingPayment = async (payload) => {
+    try {
+      const endpoint =
+        payload?.razorpay_signature || state.paymentConfig?.configured
+          ? '/payments/razorpay/verify'
+          : '/payments/demo/complete';
+      const res = await apiRequest(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await refreshFromBackend();
+      pushToast(
+        payload?.entityType === 'distributor_order'
+          ? 'Demo payment completed and recorded permanently!'
+          : 'Demo payment completed! Mentorship session is now Confirmed.'
+      );
+      return {
+        ok: true,
+        payment: res.payment,
+        booking: res.booking,
+        order: res.order,
+      };
+    } catch (err) {
+      await refreshFromBackend();
+      pushToast(err.message || 'Payment verification failed.', 'error');
+      return { ok: false, error: err.message || 'Payment failed.' };
+    }
+  };
+
+  const submitReview = async (bookingId, { rating, comment }) => {
+    try {
+      await apiRequest(`/mentor-requests/${bookingId}/review`, {
+        method: 'POST',
+        body: JSON.stringify({ rating, comment }),
+      });
+      await refreshFromBackend();
+      pushToast('Review saved and mentor rating updated.');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to submit review.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const updateDistributor = async (distributorId, patch) => {
     if (effectiveRole !== 'distributor' || activeDistributorId !== distributorId) {
       pushToast('You can only edit your own distributor profile.', 'error');
       return { ok: false, error: 'Not authorized to edit this distributor profile.' };
     }
-    const safePatch = { ...patch };
-    delete safePatch.verificationStatus;
-    delete safePatch.ownerUserId;
-    delete safePatch.id;
-
-    setState((prev) => ({
-      ...prev,
-      distributors: prev.distributors.map((d) =>
-        d.id === distributorId ? { ...d, ...safePatch } : d
-      ),
-    }));
-    pushToast('Distributor profile updated.');
-    return { ok: true };
+    try {
+      const res = await apiRequest('/distributors/me', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      if (res.distributor) {
+        setState((prev) => ({
+          ...prev,
+          distributors: prev.distributors.map((d) =>
+            d.id === res.distributor.id ? res.distributor : d
+          ),
+        }));
+      }
+      pushToast('Distributor profile updated and saved.');
+      return { ok: true, distributor: res.distributor };
+    } catch (err) {
+      pushToast(err.message || 'Unable to update distributor profile.', 'error');
+      return { ok: false, error: err.message };
+    }
   };
 
-  const createEnquiry = ({ distributorId, distributorName, subject, message }) => {
+  const createEnquiry = async ({ distributorId, distributorName, subject, message }) => {
     if (!currentIdentity?.id) return { ok: false, error: 'Sign in required.' };
-    const newEnquiry = {
-      id: `ENQ-${300 + state.enquiries.length + 1}`,
-      distributorId,
-      distributorName,
-      senderId: currentIdentity.id,
-      senderName: currentIdentity.name,
-      senderEmail: currentIdentity.email || 'hidden@udhyora.example',
-      subject,
-      message,
-      status: 'open',
-      createdAt: new Date().toISOString(),
-      isDemo: isDemoMode,
-    };
-    const notif = createNotification({
-      type: 'new_order',
-      title: 'Distributor enquiry received',
-      message: `${currentIdentity.name} sent "${subject}".`,
-      route: `/distributor/profile?id=${distributorId}`,
-      targetRole: 'distributor',
-      targetProfileId: distributorId,
-    });
-    setState((prev) => ({
-      ...prev,
-      enquiries: [newEnquiry, ...prev.enquiries],
-      notifications: [notif, ...prev.notifications],
-    }));
-    pushToast(`Enquiry saved for ${distributorName}.`);
-    return { ok: true, enquiry: newEnquiry };
+    try {
+      const res = await apiRequest('/distributor-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          requestType: 'enquiry',
+          distributorId,
+          subject,
+          message,
+        }),
+      });
+      await refreshFromBackend();
+      pushToast(`Enquiry sent to ${distributorName} and saved permanently.`);
+      return { ok: true, enquiry: res.enquiry };
+    } catch (err) {
+      pushToast(err.message || 'Unable to submit enquiry.', 'error');
+      return { ok: false, error: err.message };
+    }
   };
 
-  const createOrder = ({ distributorId, deliveryDistrict, notes, items, totalAmount }) => {
-    if (!currentIdentity?.id || effectiveRole === 'distributor') {
-      return { ok: false, error: 'Only founders can create order requests.' };
+  const updateEnquiryStatus = async (enquiryId, status, responseNote = '') => {
+    try {
+      await apiRequest(`/distributor-requests/${enquiryId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status, responseNote }),
+      });
+      await refreshFromBackend();
+      pushToast(`Enquiry status updated to ${status}.`);
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to update enquiry status.', 'error');
+      return { ok: false, error: err.message };
     }
-    const distributor = state.distributors.find((d) => d.id === distributorId);
-    if (!distributor || distributor.verificationStatus !== 'approved') {
-      return { ok: false, error: 'Selected distributor is not verified for orders.' };
-    }
-    if (!Array.isArray(items) || items.length === 0) {
-      return { ok: false, error: 'Add at least one item before submitting.' };
-    }
-
-    const computedTotal = items.reduce(
-      (sum, i) => sum + Number(i.quantity) * Number(i.unitPrice),
-      0
-    );
-    const id = `ORD-${2050 + state.orders.length + Math.floor(Math.random() * 50)}`;
-    const now = new Date().toISOString();
-    const newOrder = {
-      id,
-      orderId: id,
-      distributorId: distributor.id,
-      distributorName: distributor.companyName,
-      founderId: currentIdentity.id,
-      founderName: currentIdentity.name,
-      founderBusiness: currentIdentity.business || 'Udhyora Founder',
-      deliveryDistrict,
-      notes: (notes || '').trim(),
-      items,
-      totalAmount: computedTotal || totalAmount,
-      status: 'pending',
-      paymentStatus: 'awaiting_backend',
-      paymentReference: 'RAZORPAY_PENDING_BACKEND',
-      stockSyncStatus: 'awaiting_acceptance',
-      lastStockEventId: null,
-      createdAt: now,
-      updatedAt: now,
-      isDemo: isDemoMode,
-    };
-    const notif = createNotification({
-      type: 'new_order',
-      title: 'New distributor order request',
-      message: `${newOrder.founderBusiness} placed ${id} for ${deliveryDistrict}.`,
-      route: '/distributor/orders',
-      targetRole: 'distributor',
-      targetProfileId: distributor.id,
-    });
-    setState((prev) => ({
-      ...prev,
-      orders: [newOrder, ...prev.orders],
-      notifications: [notif, ...prev.notifications],
-    }));
-    pushToast(`Order request ${id} submitted to ${distributor.companyName}.`);
-    return { ok: true, order: newOrder };
   };
 
-  const updateOrderStatus = (orderId, nextStatus) => {
-    const existing = state.orders.find((o) => o.id === orderId);
-    if (!existing) return { ok: false, error: 'Order not found.' };
-
-    if (effectiveRole !== 'distributor' || existing.distributorId !== activeDistributorId) {
-      pushToast('Only the assigned distributor can update this order.', 'error');
-      return { ok: false, error: 'Not authorized to update this order.' };
+  const createOrder = async ({
+    founderId,
+    deliveryDistrict,
+    deliveryInstructions,
+    notes,
+    paymentTerms,
+    items,
+    totalAmount,
+    saveAsDraft,
+    idempotencyKey,
+  }) => {
+    if (!currentIdentity?.id || (effectiveRole !== 'distributor' && effectiveRole !== 'admin')) {
+      return {
+        ok: false,
+        error: 'Wholesale purchase orders must be placed by an authenticated Distributor.',
+      };
     }
-
-    if (!canTransitionOrder(existing.status, nextStatus)) {
+    try {
+      const res = await apiRequest('/distributor-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          requestType: 'order',
+          founderId,
+          deliveryDistrict,
+          deliveryInstructions: deliveryInstructions || notes || '',
+          paymentTerms,
+          items,
+          totalAmount,
+          saveAsDraft: Boolean(saveAsDraft),
+          idempotencyKey,
+        }),
+      });
+      await refreshFromBackend();
       pushToast(
-        `Invalid order status transition (${existing.status} → ${nextStatus}).`,
-        'error'
+        saveAsDraft
+          ? `Order draft ${res.order?.orderId || ''} saved.`
+          : `Order ${res.order?.orderId || ''} submitted to Founder Seller.`
       );
-      return { ok: false, error: 'Invalid status transition.' };
+      return { ok: true, order: res.order };
+    } catch (err) {
+      pushToast(err.message || 'Unable to submit order request.', 'error');
+      return { ok: false, error: err.message };
     }
+  };
 
-    const updatedOrder = {
-      ...existing,
-      status: nextStatus,
-      updatedAt: new Date().toISOString(),
-    };
-
-    const syncResult = emitOrderStatusChange(
-      updatedOrder,
-      existing.status,
-      onOrderStatusChange,
-      state.emittedStockEvents
-    );
-
-    let nextEmittedEvents = state.emittedStockEvents;
-    if (!syncResult.skipped) {
-      updatedOrder.stockSyncStatus =
-        syncResult.stockAction === 'RESERVE_OR_DEDUCT'
-          ? 'reserved_or_deducted'
-          : syncResult.stockAction === 'RELEASE_STOCK'
-            ? 'released'
-            : existing.stockSyncStatus;
-      updatedOrder.lastStockEventId = syncResult.eventId;
-      nextEmittedEvents = [...state.emittedStockEvents, syncResult.eventId];
-    } else if (nextStatus === 'rejected') {
-      updatedOrder.stockSyncStatus = 'no_stock_deducted';
+  const updateOrderStatus = async (orderId, nextStatus, extraPayload = {}) => {
+    const existing = state.orders.find((o) => o.id === orderId);
+    const body =
+      typeof extraPayload === 'string'
+        ? { status: nextStatus, responseNote: extraPayload }
+        : { status: nextStatus, ...extraPayload };
+    try {
+      const res = await apiRequest(`/distributor-requests/${orderId}`, {
+        method: 'PUT',
+        body: JSON.stringify(body),
+      });
+      if (existing && res.order) {
+        emitOrderStatusChange(
+          res.order,
+          existing.status,
+          onOrderStatusChange,
+          state.emittedStockEvents
+        );
+      }
+      await refreshFromBackend();
+      pushToast(
+        `Order ${existing?.orderId || ''} updated (${nextStatus.replace(/_/g, ' ')}).`
+      );
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to update order status.', 'error');
+      return { ok: false, error: err.message };
     }
+  };
 
-    const notifType =
-      nextStatus === 'accepted'
-        ? 'order_accepted'
-        : nextStatus === 'rejected'
-          ? 'order_rejected'
-          : 'order_status';
+  const addDistributorProduct = async (distributorId, payload) => {
+    if (effectiveRole !== 'distributor' || activeDistributorId !== distributorId) {
+      return { ok: false, error: 'Only the owning distributor can manage this catalogue.' };
+    }
+    try {
+      const res = await apiRequest('/distributors/me/products', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      await refreshFromBackend();
+      pushToast(`Added "${payload.name}" to your catalogue.`);
+      return { ok: true, product: res.product };
+    } catch (err) {
+      pushToast(err.message || 'Unable to add catalogue SKU.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
 
-    const notifTitle =
-      nextStatus === 'accepted'
-        ? 'Order accepted by distributor'
-        : nextStatus === 'rejected'
-          ? 'Order rejected by distributor'
-          : nextStatus === 'cancelled'
-            ? 'Order cancelled'
-            : `Order ${nextStatus}`;
+  const updateDistributorProduct = async (productId, payload) => {
+    if (effectiveRole !== 'distributor') return { ok: false };
+    try {
+      const res = await apiRequest(`/distributors/me/products/${productId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      await refreshFromBackend();
+      pushToast('Catalogue product updated.');
+      return { ok: true, product: res.product };
+    } catch (err) {
+      pushToast(err.message || 'Unable to update product.', 'error');
+      return { ok: false, error: err.message };
+    }
+  };
 
-    const stockNote = syncResult.skipped
-      ? ' No additional stock change.'
-      : ` Inventory event: ${syncResult.stockAction} (${syncResult.eventId}).`;
-
-    const notif = createNotification({
-      type: notifType,
-      title: notifTitle,
-      message: `${orderId} is now ${nextStatus}.${stockNote}`,
-      route:
-        nextStatus === 'delivered' ||
-        nextStatus === 'rejected' ||
-        nextStatus === 'cancelled'
-          ? '/distributor/order-history'
-          : '/distributor/orders',
-      targetRole: 'founder',
-      targetUserId: existing.founderId,
-    });
-
-    setState((prev) => ({
-      ...prev,
-      orders: prev.orders.map((o) => (o.id === orderId ? updatedOrder : o)),
-      emittedStockEvents: nextEmittedEvents,
-      notifications: [notif, ...prev.notifications],
-    }));
-
-    pushToast(`Order ${orderId} updated to ${nextStatus}.${stockNote}`);
-    return { ok: true, syncResult };
+  const removeDistributorProduct = async (distributorId, productId) => {
+    if (effectiveRole !== 'distributor' || activeDistributorId !== distributorId) {
+      return { ok: false };
+    }
+    try {
+      await apiRequest(`/distributors/me/products/${productId}`, { method: 'DELETE' });
+      await refreshFromBackend();
+      pushToast('Product removed from catalogue.', 'info');
+      return { ok: true };
+    } catch (err) {
+      pushToast(err.message || 'Unable to remove product.', 'error');
+      return { ok: false, error: err.message };
+    }
   };
 
   return {
     state,
+    loading,
     isDemoMode,
     currentIdentity,
     effectiveRole,
@@ -683,6 +694,7 @@ export function useNetworkState({
     visibleNotifications,
     toast,
     dismissToast: () => setToast(null),
+    refreshFromBackend,
     setDemoAccount,
     resetDemoData,
     markNotificationRead,
@@ -692,18 +704,24 @@ export function useNetworkState({
     removeMentorSlot,
     createBooking,
     updateBookingStatus,
+    acceptBookingWithMeeting,
+    updateBookingMeeting,
+    requestBookingReschedule,
+    decideBookingReschedule,
+    createPaymentOrder,
+    verifyBookingPayment,
     submitReview,
     updateDistributor,
     createEnquiry,
+    updateEnquiryStatus,
+    addDistributorProduct,
+    updateDistributorProduct,
+    removeDistributorProduct,
     createOrder,
     updateOrderStatus,
   };
 }
 
-/**
- * Drop-in route group for Kaviya's App.jsx.
- * Must be rendered inside the main application's <BrowserRouter> (creates no extra BrowserRouter).
- */
 export function NetworkModule({
   currentUser = null,
   onOrderStatusChange,
@@ -732,15 +750,104 @@ export function NetworkModule({
     onDismissToast: net.dismissToast,
   };
 
- const renderPage = (node) =>
-  withShell ? (
-    <NetworkShell {...shellProps}>{node}</NetworkShell>
-  ) : (
-    node
-  );
+  const renderPage = (node, allowedRoles = null) => {
+    if (
+      !isDemoMode &&
+      Array.isArray(allowedRoles) &&
+      !allowedRoles.includes(effectiveRole)
+    ) {
+      return withShell ? (
+        <NetworkShell {...shellProps}>
+          <AccessDeniedView allowedRoles={allowedRoles} />
+        </NetworkShell>
+      ) : (
+        <AccessDeniedView allowedRoles={allowedRoles} />
+      );
+    }
+    return withShell ? (
+      <NetworkShell {...shellProps}>
+        {node}
+      </NetworkShell>
+    ) : (
+      <div>
+        {net.toast && (
+          <div
+            role="status"
+            className={`mb-4 rounded-md border px-4 py-2.5 text-sm flex items-center justify-between gap-2 ${
+              net.toast.tone === 'error'
+                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                : 'bg-[#E8EFE9] border-[#789783]/40 text-[#24332B]'
+            }`}
+          >
+            <span>{net.toast.message}</span>
+            <button
+              type="button"
+              onClick={net.dismissToast}
+              className="text-xs font-medium underline cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+        {node}
+      </div>
+    );
+  };
+
+  const activeMentorObj =
+    state.mentors.find((m) => m.id === net.activeMentorId) || null;
+  const activeDistributorObj =
+    state.distributors.find((d) => d.id === net.activeDistributorId) || null;
 
   return (
     <Routes>
+      {/* Dedicated Mentor Hub (Mentor + Admin only) */}
+      <Route
+        path="/mentor-hub"
+        element={renderPage(
+          <MentorDashboardView
+            mentor={activeMentorObj}
+            bookings={state.bookings}
+            notifications={net.visibleNotifications}
+            currentIdentity={currentIdentity}
+            onUpdateBookingStatus={net.updateBookingStatus}
+            onAcceptWithMeeting={net.acceptBookingWithMeeting}
+            onUpdateMeeting={net.updateBookingMeeting}
+            onRequestReschedule={net.requestBookingReschedule}
+            onDecideReschedule={net.decideBookingReschedule}
+          />,
+          ['mentor', 'admin']
+        )}
+      />
+      <Route
+        path="/mentor/dashboard"
+        element={renderPage(
+          <MentorDashboardView
+            mentor={activeMentorObj}
+            bookings={state.bookings}
+            notifications={net.visibleNotifications}
+            currentIdentity={currentIdentity}
+            onUpdateBookingStatus={net.updateBookingStatus}
+            onAcceptWithMeeting={net.acceptBookingWithMeeting}
+            onUpdateMeeting={net.updateBookingMeeting}
+            onRequestReschedule={net.requestBookingReschedule}
+            onDecideReschedule={net.decideBookingReschedule}
+          />,
+          ['mentor', 'admin']
+        )}
+      />
+      <Route
+        path="/mentor/mentees"
+        element={renderPage(
+          <MentorStartupProgressView
+            mentor={activeMentorObj}
+            bookings={state.bookings}
+          />,
+          ['mentor', 'admin']
+        )}
+      />
+
+      {/* Founder-facing Mentor Discovery */}
       <Route
         path="/mentor/discover"
         element={renderPage(
@@ -748,8 +855,11 @@ export function NetworkModule({
             mentors={state.mentors}
             bookings={state.bookings}
             activeRole={effectiveRole}
+            founderDomain={currentIdentity?.businessDomain || ''}
+            founderSecondaryDomains={currentIdentity?.secondaryDomains || []}
             demoMode={isDemoMode}
-          />
+          />,
+          ['founder', 'admin']
         )}
       />
       <Route
@@ -764,7 +874,8 @@ export function NetworkModule({
             onUpdateMentor={net.updateMentor}
             onAddMentorSlot={net.addMentorSlot}
             onRemoveMentorSlot={net.removeMentorSlot}
-          />
+          />,
+          ['founder', 'mentor', 'admin']
         )}
       />
       <Route
@@ -774,14 +885,23 @@ export function NetworkModule({
             view="bookings"
             mentors={state.mentors}
             bookings={state.bookings}
+            payments={state.payments}
+            paymentConfig={state.paymentConfig}
             activeRole={effectiveRole}
             activeMentorId={net.activeMentorId}
             currentIdentity={currentIdentity}
             demoMode={isDemoMode}
             onCreateBooking={net.createBooking}
             onUpdateBookingStatus={net.updateBookingStatus}
+            onAcceptWithMeeting={net.acceptBookingWithMeeting}
+            onUpdateMeeting={net.updateBookingMeeting}
+            onRequestReschedule={net.requestBookingReschedule}
+            onDecideReschedule={net.decideBookingReschedule}
+            onCreatePaymentOrder={net.createPaymentOrder}
+            onVerifyPayment={net.verifyBookingPayment}
             onSubmitReview={net.submitReview}
-          />
+          />,
+          ['founder', 'mentor', 'admin']
         )}
       />
       <Route
@@ -791,14 +911,23 @@ export function NetworkModule({
             view="sessions"
             mentors={state.mentors}
             bookings={state.bookings}
+            payments={state.payments}
+            paymentConfig={state.paymentConfig}
             activeRole={effectiveRole}
             activeMentorId={net.activeMentorId}
             currentIdentity={currentIdentity}
             demoMode={isDemoMode}
             onCreateBooking={net.createBooking}
             onUpdateBookingStatus={net.updateBookingStatus}
+            onAcceptWithMeeting={net.acceptBookingWithMeeting}
+            onUpdateMeeting={net.updateBookingMeeting}
+            onRequestReschedule={net.requestBookingReschedule}
+            onDecideReschedule={net.decideBookingReschedule}
+            onCreatePaymentOrder={net.createPaymentOrder}
+            onVerifyPayment={net.verifyBookingPayment}
             onSubmitReview={net.submitReview}
-          />
+          />,
+          ['founder', 'mentor', 'admin']
         )}
       />
       <Route
@@ -808,16 +937,87 @@ export function NetworkModule({
             view="earnings"
             mentors={state.mentors}
             bookings={state.bookings}
+            payments={state.payments}
+            paymentConfig={state.paymentConfig}
             activeRole={effectiveRole}
             activeMentorId={net.activeMentorId}
             currentIdentity={currentIdentity}
             demoMode={isDemoMode}
             onCreateBooking={net.createBooking}
             onUpdateBookingStatus={net.updateBookingStatus}
+            onAcceptWithMeeting={net.acceptBookingWithMeeting}
+            onUpdateMeeting={net.updateBookingMeeting}
+            onRequestReschedule={net.requestBookingReschedule}
+            onDecideReschedule={net.decideBookingReschedule}
+            onCreatePaymentOrder={net.createPaymentOrder}
+            onVerifyPayment={net.verifyBookingPayment}
             onSubmitReview={net.submitReview}
-          />
+          />,
+          ['founder', 'mentor', 'admin']
         )}
       />
+
+      {/* Dedicated Distributor Hub (Distributor + Admin only) */}
+      <Route
+        path="/distributor-hub"
+        element={renderPage(
+          <DistributorDashboardView
+            distributor={activeDistributorObj}
+            founderSellers={state.founderSellers}
+            sellerProducts={state.sellerProducts}
+            orders={state.orders}
+            enquiries={state.enquiries}
+            notifications={net.visibleNotifications}
+            currentIdentity={currentIdentity}
+            onUpdateEnquiryStatus={net.updateEnquiryStatus}
+          />,
+          ['distributor', 'admin']
+        )}
+      />
+      <Route
+        path="/distributor/dashboard"
+        element={renderPage(
+          <DistributorDashboardView
+            distributor={activeDistributorObj}
+            founderSellers={state.founderSellers}
+            sellerProducts={state.sellerProducts}
+            orders={state.orders}
+            enquiries={state.enquiries}
+            notifications={net.visibleNotifications}
+            currentIdentity={currentIdentity}
+            onUpdateEnquiryStatus={net.updateEnquiryStatus}
+          />,
+          ['distributor', 'admin']
+        )}
+      />
+      <Route
+        path="/distributor/founders"
+        element={renderPage(
+          <DistributorFounderDiscovery
+            founderSellers={state.founderSellers}
+            sellerProducts={state.sellerProducts}
+            distributor={activeDistributorObj}
+            paymentConfig={state.paymentConfig}
+            onCreateOrder={net.createOrder}
+          />,
+          ['distributor', 'admin']
+        )}
+      />
+      <Route
+        path="/distributor/catalogue"
+        element={renderPage(
+          <DistributorCatalogueView
+            distributor={activeDistributorObj}
+            products={state.products}
+            onAddProduct={net.addDistributorProduct}
+            onUpdateProduct={net.updateDistributorProduct}
+            onRemoveProduct={net.removeDistributorProduct}
+          />,
+          ['distributor', 'admin']
+        )}
+      />
+
+      {/* Founder-facing Distributor Discovery */}
       <Route
         path="/distributor/discover"
         element={renderPage(
@@ -829,10 +1029,13 @@ export function NetworkModule({
             activeRole={effectiveRole}
             activeDistributorId={net.activeDistributorId}
             currentIdentity={currentIdentity}
+            founderDomain={currentIdentity?.businessDomain || ''}
+            founderSecondaryDomains={currentIdentity?.secondaryDomains || []}
             demoMode={isDemoMode}
             onUpdateDistributor={net.updateDistributor}
             onCreateEnquiry={net.createEnquiry}
-          />
+          />,
+          ['founder', 'admin']
         )}
       />
       <Route
@@ -846,10 +1049,13 @@ export function NetworkModule({
             activeRole={effectiveRole}
             activeDistributorId={net.activeDistributorId}
             currentIdentity={currentIdentity}
+            founderDomain={currentIdentity?.businessDomain || ''}
+            founderSecondaryDomains={currentIdentity?.secondaryDomains || []}
             demoMode={isDemoMode}
             onUpdateDistributor={net.updateDistributor}
             onCreateEnquiry={net.createEnquiry}
-          />
+          />,
+          ['founder', 'distributor', 'admin']
         )}
       />
       <Route
@@ -858,14 +1064,23 @@ export function NetworkModule({
           <DistributorOrders
             view="orders"
             distributors={state.distributors}
+            founderSellers={state.founderSellers}
+            sellerProducts={state.sellerProducts}
             products={state.products}
             orders={state.orders}
+            enquiries={state.enquiries}
+            payments={state.payments}
+            paymentConfig={state.paymentConfig}
             activeRole={effectiveRole}
             activeDistributorId={net.activeDistributorId}
             currentIdentity={currentIdentity}
             onCreateOrder={net.createOrder}
             onUpdateOrderStatus={net.updateOrderStatus}
-          />
+            onUpdateEnquiryStatus={net.updateEnquiryStatus}
+            onCreatePaymentOrder={net.createPaymentOrder}
+            onVerifyPayment={net.verifyBookingPayment}
+          />,
+          ['founder', 'distributor', 'admin']
         )}
       />
       <Route
@@ -874,18 +1089,25 @@ export function NetworkModule({
           <DistributorOrders
             view="history"
             distributors={state.distributors}
+            founderSellers={state.founderSellers}
+            sellerProducts={state.sellerProducts}
             products={state.products}
             orders={state.orders}
+            payments={state.payments}
+            paymentConfig={state.paymentConfig}
             activeRole={effectiveRole}
             activeDistributorId={net.activeDistributorId}
             currentIdentity={currentIdentity}
             onCreateOrder={net.createOrder}
             onUpdateOrderStatus={net.updateOrderStatus}
-          />
+          />,
+          ['founder', 'distributor', 'admin']
         )}
       />
-      {withFallback && (
+      {withFallback ? (
         <Route path="*" element={<Navigate to="/mentor/discover" replace />} />
+      ) : (
+        <Route path="*" element={<NotFoundPage />} />
       )}
     </Routes>
   );

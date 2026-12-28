@@ -13,6 +13,7 @@ import aiRoutes from './routes/aiRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import complianceRoutes from './routes/complianceRoutes.js';
 import navigationRoutes from './routes/navigationRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
 
 dotenv.config();
 
@@ -49,7 +50,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 // Health check
 app.get('/api/health', (_req, res) => {
@@ -88,6 +89,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/compliance', complianceRoutes);
 app.use('/api/navigation', navigationRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // Secure Gemini dynamic UI translation endpoint (preserved)
 const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;

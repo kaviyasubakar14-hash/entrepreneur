@@ -13,16 +13,23 @@ export const STORAGE_KEY = 'udyora_network_v1';
 export const ORDER_SYNC_EVENT = 'udyora:order-status-changed';
 
 export const BOOKING_TRANSITIONS = {
-  pending: ['confirmed', 'rejected', 'cancelled'],
-  confirmed: ['completed', 'cancelled'],
+  pending: ['accepted_awaiting_payment', 'confirmed', 'rejected', 'cancelled', 'reschedule_requested'],
+  accepted_awaiting_payment: ['confirmed', 'cancelled', 'reschedule_requested'],
+  confirmed: ['completed', 'cancelled', 'reschedule_requested'],
+  reschedule_requested: ['pending', 'accepted_awaiting_payment', 'confirmed', 'cancelled'],
   completed: [],
   rejected: [],
   cancelled: [],
 };
 
 export const ORDER_TRANSITIONS = {
-  pending: ['accepted', 'rejected'],
-  accepted: ['dispatched', 'cancelled'],
+  draft: ['submitted', 'cancelled'],
+  submitted: ['accepted', 'rejected', 'cancelled'],
+  pending: ['accepted', 'rejected', 'cancelled'],
+  accepted: ['processing', 'dispatched', 'cancelled'],
+  awaiting_payment: ['processing', 'dispatched', 'cancelled'],
+  paid: ['processing', 'dispatched', 'delivered', 'cancelled'],
+  processing: ['dispatched', 'cancelled'],
   dispatched: ['delivered'],
   delivered: [],
   rejected: [],
@@ -93,7 +100,10 @@ export function isSlotAvailable(mentor, bookings, date, time) {
   const conflictingBooking = bookings.some(
     (b) =>
       b.mentorId === mentor.id &&
-      (b.status === 'pending' || b.status === 'confirmed') &&
+      (b.status === 'pending' ||
+        b.status === 'accepted_awaiting_payment' ||
+        b.status === 'confirmed' ||
+        b.status === 'reschedule_requested') &&
       normalizeSlotKey(b.date, b.time) === targetKey
   );
   return !conflictingBooking;
@@ -318,37 +328,81 @@ export function emitOrderStatusChange(
 // Backend-ready Razorpay integration interface.
 // Intentionally does NOT accept or store card details, secrets, or fake real charges.
 export const PAYMENT_STATUS_META = {
-  awaiting_backend: {
-    label: 'Pending backend integration',
-    shortLabel: 'Pending backend',
+  pending: {
+    label: 'Pending Payment',
+    shortLabel: 'Pending',
     description:
-      'Prototype only. Razorpay order creation & HMAC signature verification must execute on the backend server.',
+      'Complete demo payment via backend verification to confirm.',
+  },
+  awaiting_payment: {
+    label: 'Awaiting Payment',
+    shortLabel: 'Awaiting Payment',
+    description:
+      'Agreed order terms require demo/gateway payment before dispatch.',
+  },
+  awaiting_backend: {
+    label: 'Simulated Demo Payment Ready',
+    shortLabel: 'Demo Mode Ready',
+    description:
+      'Demo payment orders and verification execute securely via the backend server.',
+  },
+  created: {
+    label: 'Created',
+    shortLabel: 'Created',
+    description: 'Payment order created on the server; click Complete Demo Payment to finish.',
   },
   order_created: {
-    label: 'Gateway order created',
-    shortLabel: 'Awaiting payment',
-    description: 'Order prepared for server-side Razorpay checkout.',
+    label: 'Created',
+    shortLabel: 'Created',
+    description: 'Payment order created on the server; awaiting payment completion.',
+  },
+  paid: {
+    label: 'Paid (Demo Verified)',
+    shortLabel: 'Paid',
+    description: 'Payment verified and recorded permanently on the backend.',
   },
   verified_paid: {
-    label: 'Verified by backend',
+    label: 'Paid & Verified',
     shortLabel: 'Paid',
-    description: 'Signature verified via backend webhook.',
+    description: 'Signature verified via backend.',
+  },
+  failed: {
+    label: 'Payment Failed',
+    shortLabel: 'Failed',
+    description: 'Previous payment attempt failed. You can retry checkout.',
   },
   refunded: {
     label: 'Refunded',
     shortLabel: 'Refunded',
-    description: 'Refund confirmed by backend.',
+    description: 'Refund confirmed and recorded by backend.',
+  },
+  not_required: {
+    label: 'Pay Per Terms',
+    shortLabel: 'Net / COD Terms',
+    description: 'Deferred payment terms agreed between buyer and seller.',
   },
 };
 
 export const PAYMENT_BACKEND_ENDPOINTS = {
   createOrder: 'POST /api/payments/razorpay/create-order',
+  completeDemo: 'POST /api/payments/demo/complete',
   verifySignature: 'POST /api/payments/razorpay/verify',
   webhook: 'POST /api/payments/razorpay/webhook',
   refund: 'POST /api/payments/razorpay/refund',
 };
 
-export function getRazorpayConfigStatus() {
+export function getRazorpayConfigStatus(serverConfig = null) {
+  if (serverConfig && typeof serverConfig === 'object') {
+    return {
+      configured: Boolean(serverConfig.configured),
+      demoMode: Boolean(serverConfig.demoMode ?? !serverConfig.configured),
+      mode:
+        serverConfig.label ||
+        (serverConfig.configured
+          ? 'Razorpay Checkout Ready'
+          : 'Simulated Demo Payment Mode (Active)'),
+    };
+  }
   const keyConfigured =
     typeof import.meta !== 'undefined' &&
     Boolean(import.meta.env && import.meta.env.VITE_RAZORPAY_KEY_ID);
@@ -358,12 +412,13 @@ export function getRazorpayConfigStatus() {
 
   return {
     configured: keyConfigured && apiBaseConfigured,
+    demoMode: !(keyConfigured && apiBaseConfigured),
     keyConfigured,
     apiBaseConfigured,
     mode:
       keyConfigured && apiBaseConfigured
-        ? 'Backend Env Detected (Server Verify Required)'
-        : 'Not Connected (Prototype Mode)',
+        ? 'Razorpay Checkout Ready'
+        : 'Simulated Demo Payment Mode (Active)',
   };
 }
 

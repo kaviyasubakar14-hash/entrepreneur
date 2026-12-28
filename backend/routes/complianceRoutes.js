@@ -1,6 +1,6 @@
 import express from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import {
   BUSINESS_ACTIVITY_OPTIONS,
   BUSINESS_DOMAINS,
@@ -39,8 +39,8 @@ router.get('/domains', (_req, res) => {
   });
 });
 
-// GET /api/compliance (authenticated user's domain-specific compliance evaluation)
-router.get('/', requireAuth, async (req, res) => {
+// GET /api/compliance (authenticated founder's domain-specific compliance evaluation)
+router.get('/', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const userId = req.user.id;
     const [fpRes, recRes, docRes] = await Promise.all([
@@ -85,7 +85,7 @@ router.get('/', requireAuth, async (req, res) => {
 });
 
 // PUT /api/compliance/profile (persist business domain, subdomain, legal structure & activity profile)
-router.put('/profile', requireAuth, async (req, res) => {
+router.put('/profile', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const body = req.body || {};
     const domainMeta = findDomainByIdOrLabel(
@@ -153,7 +153,7 @@ router.put('/profile', requireAuth, async (req, res) => {
 });
 
 // PUT /api/compliance/requirements/:requirementId
-router.put('/requirements/:requirementId', requireAuth, async (req, res) => {
+router.put('/requirements/:requirementId', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const requirementId = String(req.params.requirementId || '').trim();
     if (!requirementId) {
@@ -196,7 +196,7 @@ router.put('/requirements/:requirementId', requireAuth, async (req, res) => {
 });
 
 // POST /api/compliance/documents
-router.post('/documents', requireAuth, async (req, res) => {
+router.post('/documents', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const body = req.body || {};
     const requirementId = String(body.requirementId || '').trim();
@@ -249,7 +249,7 @@ router.post('/documents', requireAuth, async (req, res) => {
 });
 
 // PATCH /api/compliance/documents/:docId
-router.patch('/documents/:docId', requireAuth, async (req, res) => {
+router.patch('/documents/:docId', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const body = req.body || {};
     const updates = {};
@@ -284,7 +284,7 @@ router.patch('/documents/:docId', requireAuth, async (req, res) => {
 });
 
 // DELETE /api/compliance/documents/:docId
-router.delete('/documents/:docId', requireAuth, async (req, res) => {
+router.delete('/documents/:docId', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const { error } = await supabaseAdmin
       .from('compliance_documents')

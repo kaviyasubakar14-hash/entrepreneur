@@ -1,0 +1,843 @@
+{
+  "meta": {
+    "schemaVersion": 1,
+    "jwtSecret": "47abc41c70711ac774a876feb1a6d0882de8ac0f6f9f41bf27e32b35d07d2652",
+    "createdAt": "2026-12-28T03:52:40.785Z"
+  },
+  "auth_users": [
+    {
+      "id": "11111111-1111-4111-8111-000000000001",
+      "email": "kaviya.admin@udyora.example",
+      "password_hash": "002f678ac87f84bb3ff4d94d36224966:17441239bd0ff0c364805ef64cbebce339aeec00422bd00c8fa5cc6bb75b55fcaac6c93eae50e6f0a31727b966e024e048e66aedee4b6e54eed68c33add907d0",
+      "user_metadata": {
+        "full_name": "Kaviya Raman",
+        "role": "admin",
+        "phone": "9000000000",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000002",
+      "email": "arjun.nair@udyora.example",
+      "password_hash": "1e904504c4d4a6ead83e8158e1aeed0e:ded46150429ff783a09a38dffcdc4e024d49b9c50bf38c67b17f0691651eaab4ebdbf218ef665b9a5b57dd9c0b8933a8a8fd8032f0af271ed97443f1eff3f5bc",
+      "user_metadata": {
+        "full_name": "Arjun Nair",
+        "role": "founder",
+        "phone": "9876543210",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000003",
+      "email": "priya.d@udyora.example",
+      "password_hash": "302d21bd0beb5e20007ebe0b49fbf1ed:795a5ec4c5665474aef3eb321c02b76a56c4f1993bc23828c7428bc33dc06c33054051ae0afdd3ee9b7e386fdf539abc3696da01c5fe583a53dcf0ed4e62526a",
+      "user_metadata": {
+        "full_name": "Priya Dharshini",
+        "role": "founder",
+        "phone": "9840123456",
+        "preferred_language": "ta"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000004",
+      "email": "meenakshi.s@udyora.example",
+      "password_hash": "3ebde2857b1c2df99169dd0c9c35a1c8:ccf20bfefbbd62ef369fb844a11b0d8e18b3538698dc1f92c2a9c7ae3015b5cdd8e8284f0eee1deb510ce91464a69dd65677d2ec40f27f4ed5621fd1f09a9cba",
+      "user_metadata": {
+        "full_name": "Meenakshi Sundaram",
+        "role": "mentor",
+        "phone": "9876543211",
+        "preferred_language": "ta"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000005",
+      "email": "raghavendra.r@udyora.example",
+      "password_hash": "4d53ff92b80260acb1b8453c685c6021:47a2174b1fa202d7bb9b24dc6b323ed79b647137dc2dd18729eb405976d9d0088f0d05c1f918e0069e6a4aa02435b7e56d86039cc25344e00e68ba73f88a77fe",
+      "user_metadata": {
+        "full_name": "Raghavendra Rao",
+        "role": "mentor",
+        "phone": "9885011223",
+        "preferred_language": "te"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000006",
+      "email": "suresh.g@udyora.example",
+      "password_hash": "4063ba5f389c33c08244a44c8af68162:aa834f8f3633d61bc37ed7d86b6a1ad64fe936db6f11228a97c0b493085acd61349c729f4a5bde7eb985366ecbb4e25e1bd6e1bf5be0dcc0744ac93feea3d9a6",
+      "user_metadata": {
+        "full_name": "Suresh Gowda",
+        "role": "distributor",
+        "phone": "9876543212",
+        "preferred_language": "kn"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000007",
+      "email": "lakshmi.n@udyora.example",
+      "password_hash": "67e7c54382d870699a6baf74c5852429:ceba6f57152811f5402ce28051ff9e745c387986a8c67a80f98abec261aa1ed6b35789b96165811ce172b05c89984afb0eb336b87abe33dafbc2a8b7eeabfa12",
+      "user_metadata": {
+        "full_name": "Lakshmi Narayanan",
+        "role": "distributor",
+        "phone": "9444112233",
+        "preferred_language": "te"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000008",
+      "email": "harish.d@udyora.example",
+      "password_hash": "bdadb820a26d0cfc527d04f2b51e28c7:7217fc06bf004db33e1b1f093818cdf186fa88f2a42655aed0024ab95dfc6b40ea4fd5f44aae109eba7f92d688e89376d76992d8645d38f65d4740abdccd65c4",
+      "user_metadata": {
+        "full_name": "Harish Deshmukh",
+        "role": "distributor",
+        "phone": "9822334455",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "email": "mm@gmail.com",
+      "password_hash": "75607bd72b2dff47627122cd387626f9:3e6dfd8cfe9b8b8efb74b143870f387a2a700848534e2aed7319d29c632a7c556aa03d8f6e36abd8a6eb77ad189fa127554dc29668b1c228f3b8b86b24027617",
+      "user_metadata": {
+        "full_name": "MM",
+        "role": "distributor",
+        "phone": "1472583699",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-28T04:30:55.052Z"
+    },
+    {
+      "id": "e68b2513-fd82-483c-8a25-a72a84516684",
+      "email": "ll@gmail.com",
+      "password_hash": "b8ce221c92df0e3f77549da0128b50b6:44f94a8f68b7503466f57c6c9718a408083b2f59f5ade79bf93851a4c9a923205cc421c5bb230604ec94696bae077120e6b7ddbb2a98a52bd5c18a6b645ae967",
+      "user_metadata": {
+        "full_name": "LAKSHANA S 25CSR147",
+        "role": "founder",
+        "phone": "8807093225",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-28T04:33:36.848Z"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "11111111-1111-4111-8111-000000000001",
+      "full_name": "Kaviya Raman",
+      "email": "kaviya.admin@udyora.example",
+      "phone": "9000000000",
+      "role": "admin",
+      "preferred_language": "en",
+      "state": "Tamil Nadu",
+      "district": "Chennai",
+      "city": "Chennai",
+      "bio": "Platform foundation lead overseeing user onboarding and verification workflows.",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000002",
+      "full_name": "Arjun Nair",
+      "email": "arjun.nair@udyora.example",
+      "phone": "9876543210",
+      "role": "founder",
+      "preferred_language": "en",
+      "state": "Karnataka",
+      "district": "Bengaluru Urban",
+      "city": "Bengaluru",
+      "bio": "First-time founder building a regional millet snacks brand sourced directly from farmers.",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000003",
+      "full_name": "Priya Dharshini",
+      "email": "priya.d@udyora.example",
+      "phone": "9840123456",
+      "role": "founder",
+      "preferred_language": "ta",
+      "state": "Tamil Nadu",
+      "district": "Coimbatore",
+      "city": "Coimbatore",
+      "bio": "Launching eco-friendly packaging solutions for D2C home care brands.",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000004",
+      "full_name": "Meenakshi Sundaram",
+      "email": "meenakshi.s@udyora.example",
+      "phone": "9876543211",
+      "role": "mentor",
+      "preferred_language": "ta",
+      "state": "Tamil Nadu",
+      "district": "Madurai",
+      "city": "Madurai",
+      "bio": "Advises early-stage consumer and food brands on pricing, unit economics, and retail readiness.",
+      "verification_status": "pending",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000005",
+      "full_name": "Raghavendra Rao",
+      "email": "raghavendra.r@udyora.example",
+      "phone": "9885011223",
+      "role": "mentor",
+      "preferred_language": "te",
+      "state": "Telangana",
+      "district": "Hyderabad",
+      "city": "Hyderabad",
+      "bio": "Former FMCG regional head helping first-time food & agribusiness founders scale retail.",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000006",
+      "full_name": "Suresh Gowda",
+      "email": "suresh.g@udyora.example",
+      "phone": "9876543212",
+      "role": "distributor",
+      "preferred_language": "kn",
+      "state": "Karnataka",
+      "district": "Mysuru",
+      "city": "Mysuru",
+      "bio": "Regional distribution partner connecting organic staples, millet snacks, and beverages to general trade.",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000007",
+      "full_name": "Lakshmi Narayanan",
+      "email": "lakshmi.n@udyora.example",
+      "phone": "9444112233",
+      "role": "distributor",
+      "preferred_language": "te",
+      "state": "Andhra Pradesh",
+      "district": "Visakhapatnam",
+      "city": "Visakhapatnam",
+      "bio": "Expanding regional distribution network for personal care and wellness essentials.",
+      "verification_status": "pending",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "11111111-1111-4111-8111-000000000008",
+      "full_name": "Harish Deshmukh",
+      "email": "harish.d@udyora.example",
+      "phone": "9822334455",
+      "role": "distributor",
+      "preferred_language": "en",
+      "state": "Maharashtra",
+      "district": "Pune",
+      "city": "Pune",
+      "bio": "Warehouse and last-mile fulfillment partner focused on specialty retail.",
+      "verification_status": "rejected",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "full_name": "MM",
+      "email": "mm@gmail.com",
+      "phone": "1472583699",
+      "role": "distributor",
+      "preferred_language": "en",
+      "state": "Tamil Nadu",
+      "district": "Erode",
+      "city": "Erode",
+      "bio": "",
+      "verification_status": "pending",
+      "created_at": "2026-12-28T04:30:55.058Z",
+      "updated_at": "2026-12-28T04:30:55.058Z"
+    },
+    {
+      "id": "e68b2513-fd82-483c-8a25-a72a84516684",
+      "full_name": "LAKSHANA S 25CSR147",
+      "email": "ll@gmail.com",
+      "phone": "8807093225",
+      "role": "founder",
+      "preferred_language": "en",
+      "state": "Tamil Nadu",
+      "district": "Erode",
+      "city": "Erode",
+      "bio": "",
+      "verification_status": "verified",
+      "created_at": "2026-12-28T04:33:36.854Z",
+      "updated_at": "2026-12-28T04:33:36.854Z"
+    }
+  ],
+  "founder_profiles": [
+    {
+      "user_id": "11111111-1111-4111-8111-000000000002",
+      "id": "22222222-2222-4222-8222-000000000002",
+      "business_name": "Deccan Grain Foods",
+      "business_category": "Food & Beverages",
+      "business_domain": "food_beverages",
+      "business_subdomain": "Packaged Foods & Snacks",
+      "secondary_domains": [
+        "agriculture_produce"
+      ],
+      "legal_structure": "Sole Proprietorship",
+      "business_activities": [
+        "physical_premises",
+        "sells_online"
+      ],
+      "annual_turnover_band": "Under ₹12L",
+      "employee_count": 3,
+      "has_physical_premises": true,
+      "interstate_sales": false,
+      "sells_online": true,
+      "exports_goods_or_services": false,
+      "business_location": "Bengaluru, Karnataka",
+      "business_description": "Millet snacks sourced directly from Karnataka smallholder farms.",
+      "business_stage": "Early Stage",
+      "products_and_services": "Roasted Millet Bites, Sprouted Ragi Mix",
+      "funding_range": "₹5L – ₹25L",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "user_id": "11111111-1111-4111-8111-000000000003",
+      "id": "22222222-2222-4222-8222-000000000003",
+      "business_name": "GreenFold Packs",
+      "business_category": "Manufacturing & Wholesale",
+      "business_domain": "manufacturing",
+      "business_subdomain": "Sustainable / Eco Manufacturing",
+      "secondary_domains": [],
+      "legal_structure": "Partnership",
+      "business_activities": [
+        "physical_premises",
+        "interstate_sales"
+      ],
+      "annual_turnover_band": "Under ₹12L",
+      "employee_count": 6,
+      "has_physical_premises": true,
+      "interstate_sales": true,
+      "sells_online": false,
+      "exports_goods_or_services": false,
+      "business_location": "Coimbatore, Tamil Nadu",
+      "business_description": "Recyclable kraft and honeycomb mailer boxes for D2C brands.",
+      "business_stage": "Idea",
+      "products_and_services": "Kraft Cartons, Biodegradable Mailers",
+      "funding_range": "Under ₹5L",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "def3dc44-b21c-44c3-bb97-f85a7960c45c",
+      "user_id": "e68b2513-fd82-483c-8a25-a72a84516684",
+      "business_name": "Cauvery Foods",
+      "business_category": "Food & Beverages",
+      "business_domain": "food_beverages",
+      "business_subdomain": "Packaged Foods & Snacks",
+      "secondary_domains": [],
+      "legal_structure": "Sole Proprietorship",
+      "business_activities": [
+        "physical_premises"
+      ],
+      "annual_turnover_band": "Under ₹12L",
+      "employee_count": 0,
+      "has_physical_premises": true,
+      "interstate_sales": false,
+      "sells_online": false,
+      "exports_goods_or_services": false,
+      "business_location": "Erode, Tamil Nadu",
+      "business_description": "",
+      "business_stage": "Idea",
+      "funding_range": "Under ₹5L",
+      "created_at": "2026-12-28T04:33:36.861Z",
+      "updated_at": "2026-12-28T04:33:36.861Z"
+    }
+  ],
+  "business_plans": [],
+  "mentors": [
+    {
+      "user_id": "11111111-1111-4111-8111-000000000004",
+      "id": "33333333-3333-4333-8333-000000000004",
+      "business_domain": "food_beverages",
+      "secondary_domains": [
+        "retail_ecommerce"
+      ],
+      "role_title": "Finance & Unit Economics Advisor · Southern MSME Advisory",
+      "expertise": "Finance & Unit Economics",
+      "experience": 12,
+      "description": "Advises early-stage food & consumer brands on pricing, unit economics, FSSAI cost planning, and retail margin readiness.",
+      "organization": "Southern MSME Advisory",
+      "availability": "Weekends (2–4 hrs/week)",
+      "location": "Madurai, Tamil Nadu",
+      "languages": [
+        "Tamil",
+        "English"
+      ],
+      "session_price": 1200,
+      "rating": 4.9,
+      "review_count": 14,
+      "qualifications": [
+        "Chartered Management Accountant",
+        "Southern MSME Advisory Lead"
+      ],
+      "areas_of_guidance": [
+        "Unit economics",
+        "Distributor margins",
+        "MSME loan readiness"
+      ],
+      "available_slots": [
+        {
+          "id": "slot-m4-1",
+          "date": "2026-12-30",
+          "time": "10:30 AM",
+          "isBooked": false
+        },
+        {
+          "id": "slot-m4-2",
+          "date": "2027-01-01",
+          "time": "04:00 PM",
+          "isBooked": false
+        }
+      ],
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "user_id": "11111111-1111-4111-8111-000000000005",
+      "id": "33333333-3333-4333-8333-000000000005",
+      "business_domain": "food_beverages",
+      "secondary_domains": [
+        "agriculture_produce"
+      ],
+      "role_title": "Go-to-Market & FMCG Retail Mentor · Deccan Venture Circle",
+      "expertise": "Go-to-Market & Fundraising",
+      "experience": 15,
+      "description": "Former FMCG regional head helping first-time food founders scale general trade distribution and raise seed capital.",
+      "organization": "Deccan Venture Circle",
+      "availability": "Weekday Evenings",
+      "location": "Hyderabad, Telangana",
+      "languages": [
+        "Telugu",
+        "English",
+        "Hindi"
+      ],
+      "session_price": 1800,
+      "rating": 4.9,
+      "review_count": 38,
+      "qualifications": [
+        "MBA IIM Kozhikode",
+        "15+ yrs FMCG General Trade"
+      ],
+      "areas_of_guidance": [
+        "FMCG distribution launch",
+        "Modern trade pitching",
+        "Seed fundraising"
+      ],
+      "available_slots": [
+        {
+          "id": "slot-m5-1",
+          "date": "2026-12-30",
+          "time": "06:30 PM",
+          "isBooked": false
+        },
+        {
+          "id": "slot-m5-2",
+          "date": "2026-12-31",
+          "time": "07:00 PM",
+          "isBooked": false
+        },
+        {
+          "id": "slot-m5-3",
+          "date": "2027-01-02",
+          "time": "11:00 AM",
+          "isBooked": false
+        }
+      ],
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    }
+  ],
+  "mentor_requests": [],
+  "payments": [],
+  "distributors": [
+    {
+      "user_id": "11111111-1111-4111-8111-000000000006",
+      "id": "44444444-4444-4444-8444-000000000006",
+      "business_name": "Kaveri Trade Links",
+      "business_domain": "food_beverages",
+      "secondary_domains": [
+        "agriculture_produce"
+      ],
+      "tagline": "420+ retail stores across Mysuru, Mandya, and Bengaluru Urban",
+      "location": "Mysuru, Karnataka",
+      "service_locations": [
+        "Mysuru",
+        "Mandya",
+        "Hassan",
+        "Bengaluru Urban"
+      ],
+      "product_category": "Packaged Foods, Millet Staples, Beverages",
+      "categories": [
+        "Food & Beverages",
+        "Organic & Millet Goods"
+      ],
+      "products_distributed": [
+        "Foxtail Millet Flakes",
+        "Cold-Pressed Oils",
+        "Organic Jaggery"
+      ],
+      "network_size": "420 retail outlets",
+      "capacity": "18 tonnes / month • 420 active stores",
+      "warehouse_area": "14,000 sq ft",
+      "fleet_size": "7 regional delivery vans",
+      "years_in_business": 11,
+      "payment_terms": "Net 15 for verified founders",
+      "contact_name": "Suresh Gowda",
+      "contact_email": "suresh.g@udyora.example",
+      "contact_details": "9876543212",
+      "gst_number": "29KAVT1234L1Z5",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "user_id": "11111111-1111-4111-8111-000000000007",
+      "id": "44444444-4444-4444-8444-000000000007",
+      "business_name": "Coastal Supply Co.",
+      "business_domain": "beauty_wellness",
+      "secondary_domains": [
+        "home_living"
+      ],
+      "tagline": "Personal care and home wellness retail reach across Coastal Andhra",
+      "location": "Visakhapatnam, Andhra Pradesh",
+      "service_locations": [
+        "Visakhapatnam",
+        "Vijayawada",
+        "Kakinada"
+      ],
+      "product_category": "Personal Care, Home Essentials",
+      "categories": [
+        "Personal Care",
+        "Home Essentials"
+      ],
+      "products_distributed": [
+        "Herbal Soaps",
+        "Botanical Oils"
+      ],
+      "network_size": "185 retail outlets",
+      "capacity": "10 tonnes / month • 185 outlets",
+      "warehouse_area": "7,500 sq ft",
+      "fleet_size": "4 regional vans",
+      "years_in_business": 6,
+      "payment_terms": "Net 15 / Advance",
+      "contact_name": "Lakshmi Narayanan",
+      "contact_email": "lakshmi.n@udyora.example",
+      "contact_details": "9444112233",
+      "gst_number": "37COAS2234L1Z2",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "user_id": "11111111-1111-4111-8111-000000000008",
+      "id": "44444444-4444-4444-8444-000000000008",
+      "business_name": "Sahyadri Logistics Hub",
+      "business_domain": "retail_ecommerce",
+      "secondary_domains": [],
+      "tagline": "Pune & Satara specialty fulfillment",
+      "location": "Pune, Maharashtra",
+      "service_locations": [
+        "Pune",
+        "Satara"
+      ],
+      "product_category": "Specialty Retail",
+      "categories": [
+        "Specialty Retail"
+      ],
+      "products_distributed": [
+        "Specialty Goods"
+      ],
+      "network_size": "60 retail outlets",
+      "capacity": "5 tonnes / month • 60 stores",
+      "warehouse_area": "4,000 sq ft",
+      "fleet_size": "2 vans",
+      "years_in_business": 3,
+      "payment_terms": "Advance",
+      "contact_name": "Harish Deshmukh",
+      "contact_email": "harish.d@udyora.example",
+      "contact_details": "9822334455",
+      "gst_number": "",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "b3580e55-6dbb-46d6-aea1-c176a5587609",
+      "user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "business_name": "MM Company",
+      "business_domain": "food_beverages",
+      "secondary_domains": [],
+      "tagline": "Retail network: 567",
+      "location": "Madurai",
+      "service_locations": [
+        "Madurai"
+      ],
+      "product_category": "packed food",
+      "categories": [
+        "packed food"
+      ],
+      "products_distributed": [
+        "Pickle"
+      ],
+      "network_size": "567",
+      "capacity": "567",
+      "warehouse_area": "Regional warehouse hub",
+      "fleet_size": "Regional delivery fleet",
+      "years_in_business": 3,
+      "payment_terms": "Net 15 / Advance",
+      "contact_name": "MM",
+      "contact_email": "mm@gmail.com",
+      "contact_details": "1472583699",
+      "gst_number": "",
+      "created_at": "2026-12-28T04:30:55.089Z",
+      "updated_at": "2026-12-28T04:30:55.089Z"
+    }
+  ],
+  "distributor_products": [
+    {
+      "id": "55555555-5555-4555-8555-000000000001",
+      "sku": "KTL-MIL-500",
+      "name": "Foxtail Millet Flakes (500 g)",
+      "category": "Organic & Millet Goods",
+      "business_domain": "food_beverages",
+      "unit_price": 95,
+      "moq": 30,
+      "unit_label": "packs",
+      "stock_available": 640,
+      "distributor_id": "44444444-4444-4444-8444-000000000006",
+      "user_id": "11111111-1111-4111-8111-000000000006",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "55555555-5555-4555-8555-000000000002",
+      "sku": "KTL-JAG-1KG",
+      "name": "Organic Jaggery Powder (1 kg)",
+      "category": "Food & Beverages",
+      "business_domain": "food_beverages",
+      "unit_price": 120,
+      "moq": 25,
+      "unit_label": "packs",
+      "stock_available": 480,
+      "distributor_id": "44444444-4444-4444-8444-000000000006",
+      "user_id": "11111111-1111-4111-8111-000000000006",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "55555555-5555-4555-8555-000000000003",
+      "sku": "CSC-SOP-100",
+      "name": "Neem & Aloe Herbal Soap (100 g)",
+      "category": "Personal Care",
+      "business_domain": "beauty_wellness",
+      "unit_price": 68,
+      "moq": 40,
+      "unit_label": "bars",
+      "stock_available": 520,
+      "distributor_id": "44444444-4444-4444-8444-000000000007",
+      "user_id": "11111111-1111-4111-8111-000000000007",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "10e1b3d0-36c9-4c73-96d0-ef070444aa97",
+      "distributor_id": "b3580e55-6dbb-46d6-aea1-c176a5587609",
+      "user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "sku": "MMC-001",
+      "name": "Pickle",
+      "category": "packed food",
+      "business_domain": "food_beverages",
+      "unit_price": 150,
+      "moq": 20,
+      "unit_label": "units",
+      "stock_available": 250,
+      "created_at": "2026-12-28T04:30:55.094Z",
+      "updated_at": "2026-12-28T04:30:55.094Z"
+    }
+  ],
+  "founder_products": [
+    {
+      "id": "66666666-6666-4666-8666-000000000001",
+      "sku": "DGF-RMB-500",
+      "name": "Roasted Millet Bites (500 g Case)",
+      "description": "Clean-label puffed sorghum and pearl millet snacks packed in moisture-barrier pouches for retail distribution.",
+      "image_url": "",
+      "business_domain": "food_beverages",
+      "category": "Packaged Foods & Snacks",
+      "wholesale_price": 240,
+      "moq": 15,
+      "unit_label": "packs",
+      "stock_available": 320,
+      "packaging_info": "15 pouches per corrugated master carton, 9-month shelf life",
+      "delivery_info": "Dispatched within 48 hours from Bengaluru unit",
+      "payment_terms": "Advance Payment",
+      "is_available": true,
+      "founder_id": "11111111-1111-4111-8111-000000000002",
+      "founder_profile_id": "22222222-2222-4222-8222-000000000002",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    },
+    {
+      "id": "66666666-6666-4666-8666-000000000002",
+      "sku": "GFP-BOX-100",
+      "name": "Biodegradable Kraft Mailer Boxes",
+      "description": "3-ply FSC-certified corrugated shipping boxes built for D2C brands.",
+      "image_url": "",
+      "business_domain": "manufacturing",
+      "category": "Sustainable Packaging",
+      "wholesale_price": 420,
+      "moq": 25,
+      "unit_label": "bundles",
+      "stock_available": 400,
+      "packaging_info": "Flat-packed in waterproof bundles of 25 boxes",
+      "delivery_info": "Same-week dispatch across South India",
+      "payment_terms": "Net 15 Days",
+      "is_available": true,
+      "founder_id": "11111111-1111-4111-8111-000000000003",
+      "founder_profile_id": "22222222-2222-4222-8222-000000000003",
+      "created_at": "2026-12-28T03:52:40.785Z",
+      "updated_at": "2026-12-28T03:52:40.785Z"
+    }
+  ],
+  "distributor_requests": [
+    {
+      "id": "2052fe98-3738-4e59-85a7-ff9b2cd4e75b",
+      "request_code": "ENQ-6935",
+      "request_type": "enquiry",
+      "order_direction": "founder_to_distributor_enquiry",
+      "founder_id": "e68b2513-fd82-483c-8a25-a72a84516684",
+      "distributor_id": "b3580e55-6dbb-46d6-aea1-c176a5587609",
+      "distributor_user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "subject": "pickle trade",
+      "message": "do you need 100 bottles of pickle",
+      "founder_name": "LAKSHANA S 25CSR147",
+      "founder_email": "ll@gmail.com",
+      "founder_business": "Cauvery Foods",
+      "distributor_name": "MM Company",
+      "request_status": "accepted",
+      "fulfilment_status": "submitted",
+      "history": [
+        {
+          "status": "open",
+          "by": "LAKSHANA S 25CSR147",
+          "note": "do you need 100 bottles of pickle",
+          "at": "2026-12-28T04:34:38.998Z"
+        },
+        {
+          "status": "accepted",
+          "by": "MM",
+          "note": "Distribution connection accepted.",
+          "at": "2026-12-28T04:36:36.917Z"
+        }
+      ],
+      "created_at": "2026-12-28T04:34:38.998Z",
+      "updated_at": "2026-12-28T04:36:36.917Z"
+    },
+    {
+      "id": "f40b93bd-5769-4d71-8e8d-c3ad88d33a39",
+      "request_code": "ORD-4558",
+      "request_type": "order",
+      "order_direction": "distributor_to_founder",
+      "founder_id": "11111111-1111-4111-8111-000000000003",
+      "distributor_id": "b3580e55-6dbb-46d6-aea1-c176a5587609",
+      "distributor_user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "subject": "Wholesale Order ORD-4558",
+      "message": "",
+      "delivery_district": "Erode",
+      "delivery_instructions": "",
+      "notes": "",
+      "items": [
+        {
+          "productId": "66666666-6666-4666-8666-000000000002",
+          "sku": "GFP-BOX-100",
+          "name": "Biodegradable Kraft Mailer Boxes",
+          "unitPrice": 420,
+          "moq": 25,
+          "unitLabel": "bundles",
+          "quantity": 26,
+          "paymentTerms": "Net 15 Days"
+        }
+      ],
+      "total_amount": 10920,
+      "payment_terms": "Net 15 Days",
+      "payment_status": "pending",
+      "fulfilment_status": "submitted",
+      "stock_sync_status": "awaiting_acceptance",
+      "idempotency_key": "ord-1798432586910-kwzk2",
+      "founder_name": "Priya Dharshini",
+      "founder_email": "priya.d@udyora.example",
+      "founder_business": "GreenFold Packs",
+      "distributor_name": "MM Company",
+      "request_status": "submitted",
+      "history": [
+        {
+          "status": "submitted",
+          "by": "MM Company",
+          "note": "Order submitted for Erode (Net 15 Days)",
+          "at": "2026-12-28T04:36:26.949Z"
+        }
+      ],
+      "created_at": "2026-12-28T04:36:26.949Z",
+      "updated_at": "2026-12-28T04:36:26.949Z"
+    }
+  ],
+  "inventory": [],
+  "sales": [],
+  "expenses": [],
+  "ai_chat_history": [],
+  "notifications": [
+    {
+      "id": "cdeb9a21-bc7e-42f9-ad57-5e814d7c3621",
+      "user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "title": "Welcome to Udyora",
+      "message": "Your distributor account has been created successfully.",
+      "is_read": false,
+      "created_at": "2026-12-28T04:30:55.101Z",
+      "updated_at": "2026-12-28T04:30:55.101Z"
+    },
+    {
+      "id": "bd7f0f58-365f-4366-9a95-84beb077e19f",
+      "user_id": "e68b2513-fd82-483c-8a25-a72a84516684",
+      "title": "Welcome to Udyora",
+      "message": "Your founder account has been created successfully.",
+      "is_read": false,
+      "created_at": "2026-12-28T04:33:36.870Z",
+      "updated_at": "2026-12-28T04:33:36.870Z"
+    },
+    {
+      "id": "6e386fc0-d674-4e18-a7bd-9e706379880c",
+      "user_id": "287eca43-2313-4cd4-86e1-68118a4c8074",
+      "title": "New Distributor Request",
+      "message": "LAKSHANA S 25CSR147 sent you a distribution partnership request.",
+      "is_read": false,
+      "created_at": "2026-12-28T04:34:39.013Z",
+      "updated_at": "2026-12-28T04:34:39.013Z"
+    },
+    {
+      "id": "739b7217-846e-4e6f-bbf8-006fa38ebd1d",
+      "user_id": "11111111-1111-4111-8111-000000000003",
+      "title": "புதிய விநியோகஸ்தர் ஆர்டர்",
+      "message": "MM Company ORD-4558 (₹10920) ஆர்டரை அனுப்பியுள்ளார்.",
+      "is_read": false,
+      "created_at": "2026-12-28T04:36:26.955Z",
+      "updated_at": "2026-12-28T04:36:26.955Z"
+    }
+  ],
+  "compliance_records": [],
+  "compliance_documents": []
+}

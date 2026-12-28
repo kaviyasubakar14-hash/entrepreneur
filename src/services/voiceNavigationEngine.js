@@ -149,7 +149,7 @@ export const NAVIGATION_ROUTES = [
     id: 'compliance_pending',
     path: '/founder-hub/compliance?status=pending',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Pending Compliance Documents',
       ta: 'நிலுவையில் உள்ள ஆவணங்கள்',
@@ -178,7 +178,7 @@ export const NAVIGATION_ROUTES = [
     id: 'compliance',
     path: '/founder-hub/compliance',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Compliance Centre',
       ta: 'இணக்க மையம் (Compliance)',
@@ -210,7 +210,7 @@ export const NAVIGATION_ROUTES = [
     id: 'analytics',
     path: '/founder-hub/analytics',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Financial Reports & Profit Analytics',
       ta: 'நிதி அறிக்கைகள் & லாப பகுப்பாய்வு',
@@ -240,7 +240,7 @@ export const NAVIGATION_ROUTES = [
     id: 'inventory',
     path: '/founder-hub/inventory',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Inventory Management',
       ta: 'சரக்கு மேலாண்மை',
@@ -267,7 +267,7 @@ export const NAVIGATION_ROUTES = [
     id: 'stock_movement',
     path: '/founder-hub/stock',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Stock Movement',
       ta: 'சரக்கு இயக்கம்',
@@ -281,7 +281,7 @@ export const NAVIGATION_ROUTES = [
     id: 'sales',
     path: '/founder-hub/sales',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Sales Management',
       ta: 'விற்பனை மேலாண்மை',
@@ -295,7 +295,7 @@ export const NAVIGATION_ROUTES = [
     id: 'expenses',
     path: '/founder-hub/expenses',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Expense Management',
       ta: 'செலவுகள் மேலாண்மை',
@@ -309,7 +309,7 @@ export const NAVIGATION_ROUTES = [
     id: 'customers',
     path: '/founder-hub/customers',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Customer Records',
       ta: 'வாடிக்கையாளர்கள்',
@@ -323,7 +323,7 @@ export const NAVIGATION_ROUTES = [
     id: 'business_profile',
     path: '/founder-hub/business',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Business Profile',
       ta: 'வணிக விவரம்',
@@ -337,7 +337,7 @@ export const NAVIGATION_ROUTES = [
     id: 'funding',
     path: '/founder-hub/funding',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Government Schemes & Loans',
       ta: 'அரசு திட்டங்கள் & கடன்கள்',
@@ -351,7 +351,7 @@ export const NAVIGATION_ROUTES = [
     id: 'mentor_bookings',
     path: '/mentor/bookings',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'mentor', 'admin'],
     labels: {
       en: 'Mentor Bookings',
       ta: 'வழிகாட்டி முன்பதிவுகள்',
@@ -359,13 +359,41 @@ export const NAVIGATION_ROUTES = [
       kn: 'ಮಾರ್ಗದರ್ಶಕ ಬುಕಿಂಗ್‌ಗಳು',
       hi: 'मेंटर बुकिंग',
     },
-    patterns: ['mentor booking', 'my bookings', 'session booking'],
+    patterns: ['mentor booking', 'my bookings', 'session booking', 'mentorship request'],
+  },
+  {
+    id: 'mentor_mentees',
+    path: '/mentor/mentees',
+    requiresAuth: true,
+    allowedRoles: ['mentor', 'admin'],
+    labels: {
+      en: 'Startup Progress & Guidance',
+      ta: 'ஸ்டார்ட்அப் முன்னேற்றம்',
+      te: 'స్టార్టప్ పురోగతి',
+      kn: 'ಸ್ಟಾರ್ಟಪ್ ಪ್ರಗತಿ',
+      hi: 'स्टार्टअप प्रगति',
+    },
+    patterns: ['startup progress', 'mentees', 'guidance history', 'assigned founders'],
+  },
+  {
+    id: 'mentor_earnings',
+    path: '/mentor/earnings',
+    requiresAuth: true,
+    allowedRoles: ['mentor', 'admin'],
+    labels: {
+      en: 'Mentor Earnings',
+      ta: 'வழிகாட்டி வருமானம்',
+      te: 'మెంటార్ ఆదాయం',
+      kn: 'ಮಾರ್ಗದರ್ಶಕ ಗಳಿಕೆ',
+      hi: 'मेंटर कमाई',
+    },
+    patterns: ['mentor earnings', 'my earnings'],
   },
   {
     id: 'mentor_profile',
     path: '/mentor/profile',
     requiresAuth: true,
-    allowedRoles: ['mentor'],
+    allowedRoles: ['mentor', 'admin'],
     labels: {
       en: 'Mentor Profile Settings',
       ta: 'வழிகாட்டி சுயவிவரம்',
@@ -376,10 +404,24 @@ export const NAVIGATION_ROUTES = [
     patterns: ['mentor profile', 'my mentor profile', 'mentor availability'],
   },
   {
+    id: 'mentor_hub',
+    path: '/mentor-hub',
+    requiresAuth: true,
+    allowedRoles: ['mentor', 'admin'],
+    labels: {
+      en: 'Mentor Hub',
+      ta: 'வழிகாட்டி மையம்',
+      te: 'మెంటార్ హబ్',
+      kn: 'ಮಾರ್ಗದರ್ಶಕರ ಕೇಂದ್ರ',
+      hi: 'मेंटर हब',
+    },
+    patterns: ['mentor hub', 'mentor dashboard'],
+  },
+  {
     id: 'mentor_connect',
     path: '/mentor/discover',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'Mentor Connect',
       ta: 'வழிகாட்டி இணைப்பு',
@@ -389,7 +431,6 @@ export const NAVIGATION_ROUTES = [
     },
     patterns: [
       'mentor connect',
-      'mentor hub',
       'mentors',
       'mentor',
       'வழிகாட்டி',
@@ -402,10 +443,38 @@ export const NAVIGATION_ROUTES = [
     ],
   },
   {
+    id: 'distributor_discover_founders',
+    path: '/distributor/founders',
+    requiresAuth: true,
+    allowedRoles: ['distributor', 'admin'],
+    labels: {
+      en: 'Discover Founders & Wholesale Products',
+      ta: 'நிறுவனர்களைக் கண்டறி',
+      te: 'ఫౌండర్లను కనుగొనండి',
+      kn: 'ಸ್ಥಾಪಕರನ್ನು ಹುಡುಕಿ',
+      hi: 'फाउंडर्स और उत्पाद खोजें',
+    },
+    patterns: ['discover founders', 'founder products', 'buy from founders', 'browse founders'],
+  },
+  {
+    id: 'distributor_catalogue',
+    path: '/distributor/catalogue',
+    requiresAuth: true,
+    allowedRoles: ['distributor', 'admin'],
+    labels: {
+      en: 'Distributor Product Catalogue',
+      ta: 'தயாரிப்பு பட்டியல்',
+      te: 'ఉత్పత్తుల కేటలాగ్',
+      kn: 'ಉತ್ಪನ್ನ ಕ್ಯಾಟಲಾಗ್',
+      hi: 'उत्पाद कैटलॉग',
+    },
+    patterns: ['catalogue', 'catalog', 'product catalogue'],
+  },
+  {
     id: 'distributor_orders',
     path: '/distributor/orders',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'distributor', 'admin'],
     labels: {
       en: 'Distributor Orders',
       ta: 'விநியோகஸ்தர் ஆர்டர்கள்',
@@ -413,13 +482,13 @@ export const NAVIGATION_ROUTES = [
       kn: 'ವಿತರಕರ ಆರ್ಡರ್‌ಗಳು',
       hi: 'डिस्ट्रीब्यूटर ऑर्डर',
     },
-    patterns: ['distributor order', 'supply order'],
+    patterns: ['distributor order', 'supply order', 'orders & enquiries'],
   },
   {
     id: 'distributor_profile',
     path: '/distributor/profile',
     requiresAuth: true,
-    allowedRoles: ['distributor'],
+    allowedRoles: ['distributor', 'admin'],
     labels: {
       en: 'Distributor Profile Settings',
       ta: 'விநியோகஸ்தர் சுயவிவரம்',
@@ -427,13 +496,13 @@ export const NAVIGATION_ROUTES = [
       kn: 'ವಿತರಕರ ಪ್ರೊಫೈಲ್',
       hi: 'डिस्ट्रीब्यूटर प्रोफ़ाइल',
     },
-    patterns: ['distributor profile', 'my distributor profile'],
+    patterns: ['distributor profile', 'my distributor profile', 'company profile'],
   },
   {
-    id: 'distributor_hub',
-    path: '/distributor/discover',
+    id: 'distributor_hub_self',
+    path: '/distributor-hub',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['distributor', 'admin'],
     labels: {
       en: 'Distributor Hub',
       ta: 'விநியோகஸ்தர் மையம்',
@@ -441,13 +510,27 @@ export const NAVIGATION_ROUTES = [
       kn: 'ವಿತರಕರ ಕೇಂದ್ರ',
       hi: 'डिस्ट्रीब्यूटर हब',
     },
+    patterns: ['distributor hub', 'distributor dashboard'],
+  },
+  {
+    id: 'distributor_discover',
+    path: '/distributor/discover',
+    requiresAuth: true,
+    allowedRoles: ['founder', 'admin'],
+    labels: {
+      en: 'Distributor Connect',
+      ta: 'விநியோகஸ்தர் இணைப்பு',
+      te: 'డిస్ట్రిబ్యూటర్ కనెక్ట్',
+      kn: 'ವಿತರಕರ ಸಂಪರ್ಕ',
+      hi: 'डिस्ट्रीब्यूटर कनेक्ट',
+    },
     patterns: ['distributor', 'distribution', 'விநியோகஸ்தர்', 'డిస్ట్రిబ్యూటర్', 'ವಿತರಕ', 'डिस्ट्रीब्यूटर'],
   },
   {
     id: 'ai_guidance',
     path: '/ai-guidance/chat',
     requiresAuth: true,
-    allowedRoles: null,
+    allowedRoles: ['founder', 'admin'],
     labels: {
       en: 'AI Guidance (Lakshmi)',
       ta: 'AI வழிகாட்டல் (லட்சுமி)',
@@ -500,31 +583,40 @@ export const NAVIGATION_ROUTES = [
     patterns: ['setting', 'preferences', 'அமைப்பு', 'సెట్టింగ్', 'ಸೆಟ್ಟಿಂಗ್', 'सेटिंग'],
   },
   {
+    id: 'founder_hub',
+    path: '/founder-hub',
+    requiresAuth: true,
+    allowedRoles: ['founder', 'admin'],
+    labels: {
+      en: 'Founder Hub',
+      ta: 'நிறுவனர் மையம்',
+      te: 'ఫౌండర్ హబ్',
+      kn: 'ಸ್ಥಾಪಕರ ಕೇಂದ್ರ',
+      hi: 'फ़ाउंडर हब',
+    },
+    patterns: ['founder hub', 'நிறுவனர் மையம்', 'ఫౌండర్ హబ్', 'ಸ್ಥಾಪಕರ ಕೇಂದ್ರ', 'फ़ाउंडर हब'],
+  },
+  {
     id: 'dashboard',
     path: '/founder-hub',
     requiresAuth: true,
     allowedRoles: null,
     labels: {
-      en: 'Founder Dashboard',
-      ta: 'நிறுவனர் டாஷ்போர்டு',
-      te: 'ఫౌండర్ డ్యాష్‌బోర్డ్',
-      kn: 'ಸ್ಥಾಪಕರ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
-      hi: 'फ़ाउंडर डैशबोर्ड',
+      en: 'Dashboard',
+      ta: 'டாஷ்போர்டு',
+      te: 'డ్యాష్‌బోర్డ్',
+      kn: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+      hi: 'डैशबोर्ड',
     },
     patterns: [
       'dashboard',
-      'founder hub',
       'overview',
       'workspace',
       'டாஷ்போர்டு',
-      'நிறுவனர் மையம்',
       'డ్యాష్‌బోర్డ్',
       'డాష్‌బోర్డ్',
-      'ఫౌండర్ హబ్',
       'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
-      'ಸ್ಥಾಪಕರ ಕೇಂದ್ರ',
       'डैशबोर्ड',
-      'फ़ाउंडर हब',
     ],
   },
   {
@@ -701,10 +793,24 @@ export function interpretVoiceNavigationCommand(transcript, context = {}) {
     };
   }
 
-  // 4. Match Route Intent (ordered most-specific first in NAVIGATION_ROUTES)
-  const matchedRoute = NAVIGATION_ROUTES.find((route) =>
-    route.patterns.some((pattern) => text.includes(pattern))
-  );
+  // 4. Match Route Intent by highest pattern specificity (longest matched phrase),
+  // breaking ties in favor of routes permitted for the current role.
+  const matchingRoutes = NAVIGATION_ROUTES.map((route) => {
+    const matchedPatterns = route.patterns.filter((pattern) => text.includes(pattern));
+    if (matchedPatterns.length === 0) return null;
+    const maxLen = Math.max(...matchedPatterns.map((p) => p.length));
+    const isPermitted =
+      !Array.isArray(route.allowedRoles) || route.allowedRoles.includes(role);
+    return { route, maxLen, isPermitted };
+  })
+    .filter(Boolean)
+    .sort((a, b) => {
+      if (b.maxLen !== a.maxLen) return b.maxLen - a.maxLen;
+      if (a.isPermitted !== b.isPermitted) return a.isPermitted ? -1 : 1;
+      return 0;
+    });
+
+  const matchedRoute = matchingRoutes[0]?.route || null;
 
   if (!matchedRoute) {
     return {
@@ -716,7 +822,27 @@ export function interpretVoiceNavigationCommand(transcript, context = {}) {
     };
   }
 
-  const targetLabel = matchedRoute.labels[lang] || matchedRoute.labels.en;
+  const resolvedPath =
+    matchedRoute.id === 'dashboard'
+      ? role === 'mentor'
+        ? '/mentor-hub'
+        : role === 'distributor'
+        ? '/distributor-hub'
+        : role === 'admin'
+        ? '/admin'
+        : '/founder-hub'
+      : matchedRoute.path;
+
+  const targetLabel =
+    matchedRoute.id === 'dashboard'
+      ? role === 'mentor'
+        ? 'Mentor Hub'
+        : role === 'distributor'
+        ? 'Distributor Hub'
+        : role === 'admin'
+        ? 'Admin Console'
+        : 'Founder Hub'
+      : matchedRoute.labels[lang] || matchedRoute.labels.en;
 
   // Enforce authentication
   if (matchedRoute.requiresAuth && !isAuthenticated) {
@@ -746,10 +872,10 @@ export function interpretVoiceNavigationCommand(transcript, context = {}) {
 
   // Check if already on exact route
   const currentFull = `${context.currentPath || '/'}${context.currentSearch || ''}`;
-  if (currentFull === matchedRoute.path) {
+  if (currentFull === resolvedPath) {
     return {
       action: 'ALREADY_THERE',
-      route: matchedRoute.path,
+      route: resolvedPath,
       targetLanguage: null,
       spokenMessage: formatCopy(copy.alreadyHere, { target: targetLabel }),
     };
@@ -757,7 +883,7 @@ export function interpretVoiceNavigationCommand(transcript, context = {}) {
 
   return {
     action: 'NAVIGATE',
-    route: matchedRoute.path,
+    route: resolvedPath,
     routeId: matchedRoute.id,
     targetLanguage: null,
     spokenMessage: formatCopy(copy.navigatingTo, { target: targetLabel }),

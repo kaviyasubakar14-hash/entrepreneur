@@ -190,23 +190,265 @@ export const NOTIFICATION_TEMPLATES = {
   mentorRequest: {
     en: {
       title: 'New Mentor Request',
-      message: '{{name}} requested mentorship from you.',
+      message: '{{name}} requested mentorship ({{topic}}).',
     },
     ta: {
       title: 'புதிய வழிகாட்டல் கோரிக்கை',
-      message: '{{name}} உங்களிடம் வழிகாட்டல் கோரியுள்ளார்.',
+      message: '{{name}} உங்களிடம் வழிகாட்டல் கோரியுள்ளார் ({{topic}}).',
     },
     te: {
       title: 'కొత్త మెంటార్ అభ్యర్థన',
-      message: '{{name}} మీ నుండి మార్గదర్శకత్వం కోరారు.',
+      message: '{{name}} మీ నుండి మార్గదర్శకత్వం కోరారు ({{topic}}).',
     },
     kn: {
       title: 'ಹೊಸ ಮಾರ್ಗದರ್ಶನ ವಿನಂತಿ',
-      message: '{{name}} ನಿಮ್ಮಿಂದ ಮಾರ್ಗದರ್ಶನವನ್ನು ವಿನಂತಿಸಿದ್ದಾರೆ.',
+      message: '{{name}} ನಿಮ್ಮಿಂದ ಮಾರ್ಗದರ್ಶನವನ್ನು ವಿನಂತಿಸಿದ್ದಾರೆ ({{topic}}).',
     },
     hi: {
       title: 'नया मेंटर अनुरोध',
-      message: '{{name}} ने आपसे मार्गदर्शन का अनुरोध किया है।',
+      message: '{{name}} ने आपसे मार्गदर्शन का अनुरोध किया है ({{topic}}).',
+    },
+  },
+  bookingAccepted: {
+    en: {
+      title: 'Booking Accepted — Payment Required',
+      message: '{{mentorName}} accepted {{bookingCode}} ({{mode}}). Complete payment of ₹{{amount}} to confirm.',
+    },
+    ta: {
+      title: 'முன்பதிவு ஏற்கப்பட்டது — கட்டணம் செலுத்தவும்',
+      message: '{{mentorName}} {{bookingCode}} ({{mode}}) கோரிக்கையை ஏற்றார். உறுதிசெய்ய ₹{{amount}} செலுத்தவும்.',
+    },
+    te: {
+      title: 'బుకింగ్ ఆమోదించబడింది — చెల్లింపు అవసరం',
+      message: '{{mentorName}} {{bookingCode}} ({{mode}}) ఆమోదించారు. నిర్ధారించడానికి ₹{{amount}} చెల్లించండి.',
+    },
+    kn: {
+      title: 'ಬುಕಿಂಗ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ — ಪಾವತಿ ಅಗತ್ಯವಿದೆ',
+      message: '{{mentorName}} {{bookingCode}} ({{mode}}) ಸ್ವೀಕರಿಸಿದ್ದಾರೆ. ದೃಢೀಕರಿಸಲು ₹{{amount}} ಪಾವತಿಸಿ.',
+    },
+    hi: {
+      title: 'बुकिंग स्वीकृत — भुगतान आवश्यक',
+      message: '{{mentorName}} ने {{bookingCode}} ({{mode}}) स्वीकार किया है। पुष्टि के लिए ₹{{amount}} का भुगतान करें।',
+    },
+  },
+  bookingRejected: {
+    en: {
+      title: 'Booking Request Declined',
+      message: '{{mentorName}} declined booking {{bookingCode}}. The slot has been released.',
+    },
+    ta: {
+      title: 'முன்பதிவு நிராகரிக்கப்பட்டது',
+      message: '{{mentorName}} {{bookingCode}} முன்பதிவை நிராகரித்தார்.',
+    },
+    te: {
+      title: 'బుకింగ్ తిరస్కరించబడింది',
+      message: '{{mentorName}} {{bookingCode}} బుకింగ్‌ను తిరస్కరించారు.',
+    },
+    kn: {
+      title: 'ಬುಕಿಂಗ್ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+      message: '{{mentorName}} {{bookingCode}} ಬುಕಿಂಗ್ ಅನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದಾರೆ.',
+    },
+    hi: {
+      title: 'बुकिंग अस्वीकृत',
+      message: '{{mentorName}} ने बुकिंग {{bookingCode}} अस्वीकार कर दी है।',
+    },
+  },
+  meetingUpdated: {
+    en: {
+      title: 'Meeting Details Updated',
+      message: '{{mentorName}} updated the meeting location/link for {{bookingCode}}.',
+    },
+    ta: {
+      title: 'சந்திப்பு விவரங்கள் புதுப்பிக்கப்பட்டன',
+      message: '{{mentorName}} {{bookingCode}} சந்திப்பு இணைப்பு/இடத்தைப் புதுப்பித்தார்.',
+    },
+    te: {
+      title: 'సమావేశ వివరాలు అప్‌డేట్ చేయబడ్డాయి',
+      message: '{{mentorName}} {{bookingCode}} సమావేశ వివరాలను అప్‌డేట్ చేశారు.',
+    },
+    kn: {
+      title: 'ಸಭೆಯ ವಿವರಗಳನ್ನು ನವೀಕರಿಸಲಾಗಿದೆ',
+      message: '{{mentorName}} {{bookingCode}} ಸಭೆಯ ವಿವರಗಳನ್ನು ನವೀಕರಿಸಿದ್ದಾರೆ.',
+    },
+    hi: {
+      title: 'मीटिंग विवरण अपडेट किया गया',
+      message: '{{mentorName}} ने {{bookingCode}} के लिए मीटिंग विवरण अपडेट किया है।',
+    },
+  },
+  paymentSuccessFounder: {
+    en: {
+      title: 'Payment Confirmed — Session Locked',
+      message: 'Payment of ₹{{amount}} for {{bookingCode}} succeeded (Txn: {{txnId}}). Booking is Confirmed.',
+    },
+    ta: {
+      title: 'கட்டணம் வெற்றிகரமாக முடிந்தது',
+      message: '{{bookingCode}} கட்டணம் ₹{{amount}} (Txn: {{txnId}}) வெற்றிகரமாக முடிந்தது. முன்பதிவு உறுதிசெய்யப்பட்டது.',
+    },
+    te: {
+      title: 'చెల్లింపు నిర్ధారించబడింది',
+      message: '{{bookingCode}} కోసం ₹{{amount}} చెల్లింపు (Txn: {{txnId}}) విజయవంతమైంది. బుకింగ్ ఖరారైంది.',
+    },
+    kn: {
+      title: 'ಪಾವತಿ ದೃಢೀಕರಿಸಲ್ಪಟ್ಟಿದೆ',
+      message: '{{bookingCode}} ಗಾಗಿ ₹{{amount}} ಪಾವತಿ (Txn: {{txnId}}) ಯಶಸ್ವಿಯಾಗಿದೆ.',
+    },
+    hi: {
+      title: 'भुगतान सफल — सत्र पक्का हुआ',
+      message: '{{bookingCode}} के लिए ₹{{amount}} भुगतान सफल (Txn: {{txnId}})। बुकिंग कन्फर्म हो गई है।',
+    },
+  },
+  paymentSuccessMentor: {
+    en: {
+      title: 'Session Confirmed & Paid',
+      message: '{{founderName}} completed payment of ₹{{amount}} for {{bookingCode}} (Txn: {{txnId}}).',
+    },
+    ta: {
+      title: 'அமர்வு உறுதிசெய்யப்பட்டது & கட்டணம் பெறப்பட்டது',
+      message: '{{founderName}} {{bookingCode}} க்கு ₹{{amount}} செலுத்தினார் (Txn: {{txnId}}).',
+    },
+    te: {
+      title: 'సెషన్ నిర్ధారించబడింది & చెల్లించబడింది',
+      message: '{{founderName}} {{bookingCode}} కోసం ₹{{amount}} చెల్లించారు (Txn: {{txnId}}).',
+    },
+    kn: {
+      title: 'ಸೆಷನ್ ದೃಢೀಕರಿಸಲಾಗಿದೆ ಮತ್ತು ಪಾವತಿಸಲಾಗಿದೆ',
+      message: '{{founderName}} {{bookingCode}} ಗಾಗಿ ₹{{amount}} ಪಾವತಿಸಿದ್ದಾರೆ (Txn: {{txnId}}).',
+    },
+    hi: {
+      title: 'सत्र कन्फर्म और भुगतान प्राप्त',
+      message: '{{founderName}} ने {{bookingCode}} के लिए ₹{{amount}} का भुगतान पूरा किया (Txn: {{txnId}})।',
+    },
+  },
+  paymentFailed: {
+    en: {
+      title: 'Payment Failed',
+      message: 'Payment attempt for {{bookingCode}} failed ({{reason}}). You can retry anytime.',
+    },
+    ta: {
+      title: 'கட்டணம் தோல்வியடைந்தது',
+      message: '{{bookingCode}} கட்டண முயற்சி தோல்வியடைந்தது ({{reason}}). மீண்டும் முயற்சிக்கலாம்.',
+    },
+    te: {
+      title: 'చెల్లింపు విఫలమైంది',
+      message: '{{bookingCode}} చెల్లింపు విఫలమైంది ({{reason}}). మళ్ళీ ప్రయత్నించవచ్చు.',
+    },
+    kn: {
+      title: 'ಪಾವತಿ ವಿಫಲವಾಗಿದೆ',
+      message: '{{bookingCode}} ಪಾವತಿ ವಿಫಲವಾಗಿದೆ ({{reason}}). ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಬಹುದು.',
+    },
+    hi: {
+      title: 'भुगतान विफल',
+      message: '{{bookingCode}} का भुगतान विफल रहा ({{reason}})। आप पुनः प्रयास कर सकते हैं।',
+    },
+  },
+  bookingCancelled: {
+    en: {
+      title: 'Booking Cancelled',
+      message: 'Booking {{bookingCode}} was cancelled by {{actor}}. {{refundNote}}',
+    },
+    ta: {
+      title: 'முன்பதிவு ரத்து செய்யப்பட்டது',
+      message: '{{bookingCode}} முன்பதிவை {{actor}} ரத்து செய்தார். {{refundNote}}',
+    },
+    te: {
+      title: 'బుకింగ్ రద్దు చేయబడింది',
+      message: '{{bookingCode}} బుకింగ్‌ను {{actor}} రద్దు చేశారు. {{refundNote}}',
+    },
+    kn: {
+      title: 'ಬುಕಿಂಗ್ ರದ್ದುಗೊಳಿಸಲಾಗಿದೆ',
+      message: '{{bookingCode}} ಬುಕಿಂಗ್ ಅನ್ನು {{actor}} ರದ್ದುಗೊಳಿಸಿದ್ದಾರೆ. {{refundNote}}',
+    },
+    hi: {
+      title: 'बुकिंग रद्द की गई',
+      message: '{{actor}} द्वारा बुकिंग {{bookingCode}} रद्द की गई। {{refundNote}}',
+    },
+  },
+  bookingRefunded: {
+    en: {
+      title: 'Refund Processed',
+      message: 'Refund for {{bookingCode}} (₹{{amount}}, Ref: {{refundId}}) has been processed.',
+    },
+    ta: {
+      title: 'பணம் திருப்பி அனுப்பப்பட்டது',
+      message: '{{bookingCode}} கட்டணம் ₹{{amount}} (Ref: {{refundId}}) திருப்பி அனுப்பப்பட்டது.',
+    },
+    te: {
+      title: 'రీఫండ్ ప్రాసెస్ చేయబడింది',
+      message: '{{bookingCode}} కోసం ₹{{amount}} రీఫండ్ (Ref: {{refundId}}) పూర్తయింది.',
+    },
+    kn: {
+      title: 'ಮರುಪಾವತಿ ಪ್ರಕ್ರಿಯೆಗೊಳಿಸಲಾಗಿದೆ',
+      message: '{{bookingCode}} ಮರುಪಾವತಿ ₹{{amount}} (Ref: {{refundId}}) ಪೂರ್ಣಗೊಂಡಿದೆ.',
+    },
+    hi: {
+      title: 'रिफंड प्रोसेस किया गया',
+      message: '{{bookingCode}} के लिए ₹{{amount}} का रिफंड (Ref: {{refundId}}) प्रोसेस किया गया है।',
+    },
+  },
+  rescheduleRequested: {
+    en: {
+      title: 'Reschedule Requested',
+      message: '{{actor}} requested moving {{bookingCode}} to {{date}} at {{time}}.',
+    },
+    ta: {
+      title: 'மறு அட்டவணை கோரிக்கை',
+      message: '{{actor}} {{bookingCode}} அமர்வை {{date}} {{time}} க்கு மாற்றக் கோரியுள்ளார்.',
+    },
+    te: {
+      title: 'రీషెడ్యూల్ అభ్యర్థన',
+      message: '{{actor}} {{bookingCode}} సెషన్‌ను {{date}} {{time}} కి మార్చాలని కోరారు.',
+    },
+    kn: {
+      title: 'ಮರುಹೊಂದಾಣಿಕೆ ವಿನಂತಿ',
+      message: '{{actor}} {{bookingCode}} ಅನ್ನು {{date}} {{time}} ಗೆ ಬದಲಾಯಿಸಲು ವಿನಂತಿಸಿದ್ದಾರೆ.',
+    },
+    hi: {
+      title: 'रीशेड्यूल अनुरोध',
+      message: '{{actor}} ने {{bookingCode}} को {{date}} {{time}} पर पुनर्निर्धारित करने का अनुरोध किया है।',
+    },
+  },
+  rescheduleUpdated: {
+    en: {
+      title: 'Reschedule {{outcome}}',
+      message: 'Reschedule request for {{bookingCode}} was {{outcome}} ({{date}} {{time}}).',
+    },
+    ta: {
+      title: 'மறு அட்டவணை {{outcome}}',
+      message: '{{bookingCode}} மறு அட்டவணை கோரிக்கை {{outcome}} ({{date}} {{time}}).',
+    },
+    te: {
+      title: 'రీషెడ్యూల్ {{outcome}}',
+      message: '{{bookingCode}} రీషెడ్యూల్ అభ్యర్థన {{outcome}} ({{date}} {{time}}).',
+    },
+    kn: {
+      title: 'ಮರುಹೊಂದಾಣಿಕೆ {{outcome}}',
+      message: '{{bookingCode}} ಮರುಹೊಂದಾಣಿಕೆ ವಿನಂತಿ {{outcome}} ({{date}} {{time}}).',
+    },
+    hi: {
+      title: 'रीशेड्यूल {{outcome}}',
+      message: '{{bookingCode}} का रीशेड्यूल अनुरोध {{outcome}} ({{date}} {{time}})।',
+    },
+  },
+  sessionApproaching: {
+    en: {
+      title: 'Upcoming Session Reminder',
+      message: 'Your confirmed mentorship session {{bookingCode}} is scheduled for {{date}} at {{time}}.',
+    },
+    ta: {
+      title: 'வரவிருக்கும் அமர்வு நினைவூட்டல்',
+      message: 'உங்கள் {{bookingCode}} வழிகாட்டல் அமர்வு {{date}} {{time}} அன்று நடைபெற உள்ளது.',
+    },
+    te: {
+      title: 'రాబోయే సెషన్ రిమైండర్',
+      message: 'మీ నిర్ధారిత సెషన్ {{bookingCode}} {{date}} {{time}} న ఉంది.',
+    },
+    kn: {
+      title: 'ಮುಂಬರುವ ಸೆಷನ್ ಜ್ಞಾಪನೆ',
+      message: 'ನಿಮ್ಮ ದೃಢೀಕೃತ ಸೆಷನ್ {{bookingCode}} {{date}} ರಂದು {{time}} ಕ್ಕೆ ನಿಗದಿಯಾಗಿದೆ.',
+    },
+    hi: {
+      title: 'आगामी सत्र अनुस्मारक',
+      message: 'आपका कन्फर्म मेंटरशिप सत्र {{bookingCode}} {{date}} को {{time}} बजे निर्धारित है।',
     },
   },
   distributorRequest: {
@@ -229,6 +471,204 @@ export const NOTIFICATION_TEMPLATES = {
     hi: {
       title: 'नया डिस्ट्रीब्यूटर अनुरोध',
       message: '{{name}} ने आपको डिस्ट्रीब्यूशन साझेदारी का अनुरोध भेजा है।',
+    },
+  },
+  orderSubmitted: {
+    en: {
+      title: 'New Distributor Order',
+      message: '{{distributorName}} placed wholesale order {{orderCode}} (₹{{amount}}). Review and accept from Seller Orders.',
+    },
+    ta: {
+      title: 'புதிய விநியோகஸ்தர் ஆர்டர்',
+      message: '{{distributorName}} {{orderCode}} (₹{{amount}}) ஆர்டரை அனுப்பியுள்ளார்.',
+    },
+    te: {
+      title: 'కొత్త డిస్ట్రిబ్యూటర్ ఆర్డర్',
+      message: '{{distributorName}} {{orderCode}} (₹{{amount}}) ఆర్డర్ పెట్టారు.',
+    },
+    kn: {
+      title: 'ಹೊಸ ವಿತರಕ ಆರ್ಡರ್',
+      message: '{{distributorName}} {{orderCode}} (₹{{amount}}) ಆರ್ಡರ್ ಸಲ್ಲಿಸಿದ್ದಾರೆ.',
+    },
+    hi: {
+      title: 'नया डिस्ट्रीब्यूटर ऑर्डर',
+      message: '{{distributorName}} ने {{orderCode}} (₹{{amount}}) का थोक ऑर्डर दिया है।',
+    },
+  },
+  orderAccepted: {
+    en: {
+      title: 'Order Accepted by Founder',
+      message: '{{founderBusiness}} accepted order {{orderCode}} ({{paymentTerms}}).',
+    },
+    ta: {
+      title: 'ஆர்டர் ஏற்கப்பட்டது',
+      message: '{{founderBusiness}} உங்கள் ஆர்டர் {{orderCode}} ({{paymentTerms}}) ஐ ஏற்றார்.',
+    },
+    te: {
+      title: 'ఆర్డర్ ఆమోదించబడింది',
+      message: '{{founderBusiness}} ఆర్డర్ {{orderCode}} ({{paymentTerms}}) ను ఆమోదించారు.',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ಸ್ವೀಕರಿಸಲಾಗಿದೆ',
+      message: '{{founderBusiness}} ಆರ್ಡರ್ {{orderCode}} ({{paymentTerms}}) ಅನ್ನು ಸ್ವೀಕರಿಸಿದ್ದಾರೆ.',
+    },
+    hi: {
+      title: 'ऑर्डर स्वीकार किया गया',
+      message: '{{founderBusiness}} ने ऑर्डर {{orderCode}} ({{paymentTerms}}) स्वीकार कर लिया है।',
+    },
+  },
+  orderRejected: {
+    en: {
+      title: 'Order Rejected',
+      message: '{{founderBusiness}} rejected order {{orderCode}}. Reason: {{reason}}',
+    },
+    ta: {
+      title: 'ஆர்டர் நிராகரிக்கப்பட்டது',
+      message: '{{founderBusiness}} ஆர்டர் {{orderCode}} ஐ நிராகரித்தார். காரணம்: {{reason}}',
+    },
+    te: {
+      title: 'ఆర్డర్ తిరస్కరించబడింది',
+      message: '{{founderBusiness}} ఆర్డర్ {{orderCode}} ని తిరస్కరించారు. కారణం: {{reason}}',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ತಿರಸ್ಕರಿಸಲಾಗಿದೆ',
+      message: '{{founderBusiness}} ಆರ್ಡರ್ {{orderCode}} ಅನ್ನು ತಿರಸ್ಕರಿಸಿದ್ದಾರೆ. ಕಾರಣ: {{reason}}',
+    },
+    hi: {
+      title: 'ऑर्डर अस्वीकृत',
+      message: '{{founderBusiness}} ने ऑर्डर {{orderCode}} अस्वीकार कर दिया। कारण: {{reason}}',
+    },
+  },
+  orderDispatched: {
+    en: {
+      title: 'Order Dispatched',
+      message: 'Order {{orderCode}} has been dispatched via {{carrier}} (Tracking: {{tracking}}).',
+    },
+    ta: {
+      title: 'ஆர்டர் அனுப்பப்பட்டது',
+      message: 'ஆர்டர் {{orderCode}} {{carrier}} மூலம் அனுப்பப்பட்டது ({{tracking}}).',
+    },
+    te: {
+      title: 'ఆర్డర్ పంపబడింది',
+      message: 'ఆర్డర్ {{orderCode}} {{carrier}} ద్వారా పంపబడింది ({{tracking}}).',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ರವಾನಿಸಲಾಗಿದೆ',
+      message: 'ಆರ್ಡರ್ {{orderCode}} {{carrier}} ಮೂಲಕ ರವಾನಿಸಲಾಗಿದೆ ({{tracking}}).',
+    },
+    hi: {
+      title: 'ऑर्डर डिस्पैच किया गया',
+      message: 'ऑर्डर {{orderCode}} {{carrier}} से भेजा गया (ट्रैकिंग: {{tracking}})।',
+    },
+  },
+  orderDelivered: {
+    en: {
+      title: 'Order Delivered',
+      message: 'Order {{orderCode}} has been marked Delivered.',
+    },
+    ta: {
+      title: 'ஆர்டர் வழங்கப்பட்டது',
+      message: 'ஆர்டர் {{orderCode}} வெற்றிகரமாக வழங்கப்பட்டது.',
+    },
+    te: {
+      title: 'ఆర్డర్ డెలివరీ అయింది',
+      message: 'ఆర్డర్ {{orderCode}} డెలివరీ అయినట్లు గుర్తించబడింది.',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ವಿತರಿಸಲಾಗಿದೆ',
+      message: 'ಆರ್ಡರ್ {{orderCode}} ವಿತರಿಸಲಾಗಿದೆ.',
+    },
+    hi: {
+      title: 'ऑर्डर डिलीवर हुआ',
+      message: 'ऑर्डर {{orderCode}} डिलीवर हो गया है।',
+    },
+  },
+  orderPaid: {
+    en: {
+      title: 'Order Payment Received (Demo)',
+      message: '{{distributorName}} paid ₹{{amount}} for order {{orderCode}} (Txn: {{txnId}}).',
+    },
+    ta: {
+      title: 'ஆர்டர் கட்டணம் பெறப்பட்டது (Demo)',
+      message: '{{distributorName}} {{orderCode}} ஆர்டருக்கு ₹{{amount}} செலுத்தினார் ({{txnId}}).',
+    },
+    te: {
+      title: 'ఆర్డర్ చెల్లింపు స్వీకరించబడింది (Demo)',
+      message: '{{distributorName}} ఆర్డర్ {{orderCode}} కోసం ₹{{amount}} చెల్లించారు ({{txnId}}).',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ಪಾವತಿ ಸ್ವೀಕರಿಸಲಾಗಿದೆ (Demo)',
+      message: '{{distributorName}} ಆರ್ಡರ್ {{orderCode}} ಗಾಗಿ ₹{{amount}} ಪಾವತಿಸಿದ್ದಾರೆ ({{txnId}}).',
+    },
+    hi: {
+      title: 'ऑर्डर भुगतान प्राप्त हुआ (Demo)',
+      message: '{{distributorName}} ने ऑर्डर {{orderCode}} के लिए ₹{{amount}} का भुगतान किया ({{txnId}})।',
+    },
+  },
+  orderPaidBuyer: {
+    en: {
+      title: 'Demo Payment Completed',
+      message: 'Your demo payment of ₹{{amount}} for order {{orderCode}} succeeded (Txn: {{txnId}}).',
+    },
+    ta: {
+      title: 'டெமோ கட்டணம் முடிந்தது',
+      message: '{{orderCode}} ஆர்டருக்கான ₹{{amount}} டெமோ கட்டணம் முடிந்தது ({{txnId}}).',
+    },
+    te: {
+      title: 'డెమో చెల్లింపు పూర్తయింది',
+      message: 'ఆర్డర్ {{orderCode}} కోసం ₹{{amount}} డెమో చెల్లింపు విజయవంతమైంది ({{txnId}}).',
+    },
+    kn: {
+      title: 'ಡೆಮೊ ಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿದೆ',
+      message: 'ಆರ್ಡರ್ {{orderCode}} ಗಾಗಿ ₹{{amount}} ಡೆಮೊ ಪಾವತಿ ಯಶಸ್ವಿಯಾಗಿದೆ ({{txnId}}).',
+    },
+    hi: {
+      title: 'डेमो भुगतान पूरा हुआ',
+      message: 'ऑर्डर {{orderCode}} के लिए ₹{{amount}} का डेमो भुगतान सफल रहा ({{txnId}})।',
+    },
+  },
+  orderPaymentFailed: {
+    en: {
+      title: 'Order Payment Failed',
+      message: 'Payment attempt for {{orderCode}} failed ({{reason}}). You can retry checkout.',
+    },
+    ta: {
+      title: 'ஆர்டர் கட்டணம் தோல்வி',
+      message: '{{orderCode}} கட்டணம் தோல்வியடைந்தது ({{reason}}). மீண்டும் முயற்சிக்கவும்.',
+    },
+    te: {
+      title: 'ఆర్డర్ చెల్లింపు విఫలమైంది',
+      message: '{{orderCode}} చెల్లింపు విఫలమైంది ({{reason}}). మళ్ళీ ప్రయత్నించండి.',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ಪಾವತಿ ವಿಫಲವಾಗಿದೆ',
+      message: '{{orderCode}} ಪಾವತಿ ವಿಫಲವಾಗಿದೆ ({{reason}}). ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
+    },
+    hi: {
+      title: 'ऑर्डर भुगतान विफल',
+      message: '{{orderCode}} का भुगतान विफल रहा ({{reason}})। कृपया पुनः प्रयास करें।',
+    },
+  },
+  orderRefunded: {
+    en: {
+      title: 'Order Refund Processed (Demo)',
+      message: 'Refund of ₹{{amount}} for order {{orderCode}} (Ref: {{refundId}}) has been processed.',
+    },
+    ta: {
+      title: 'ஆர்டர் பணம் திருப்பப்பட்டது',
+      message: '{{orderCode}} ₹{{amount}} திருப்பி அனுப்பப்பட்டது (Ref: {{refundId}}).',
+    },
+    te: {
+      title: 'ఆర్డర్ రీఫండ్ పూర్తయింది',
+      message: '{{orderCode}} కోసం ₹{{amount}} రీఫండ్ (Ref: {{refundId}}) పూర్తయింది.',
+    },
+    kn: {
+      title: 'ಆರ್ಡರ್ ಮರುಪಾವತಿ ಪೂರ್ಣಗೊಂಡಿದೆ',
+      message: '{{orderCode}} ಗಾಗಿ ₹{{amount}} ಮರುಪಾವತಿ (Ref: {{refundId}}) ಪೂರ್ಣಗೊಂಡಿದೆ.',
+    },
+    hi: {
+      title: 'ऑर्डर रिफंड प्रोसेस हुआ',
+      message: '{{orderCode}} के लिए ₹{{amount}} का रिफंड (Ref: {{refundId}}) पूरा हुआ।',
     },
   },
   profileUpdated: {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LanguageProvider } from './context/LanguageContext';
-import { AppProvider, useApp } from './store';
+import { AppProvider, ROLE_HOME_ROUTE, useApp } from './store';
 import { NetworkModule } from './modules/network';
 import { AppShell, ProtectedRoute, PublicLayout } from './components/Layout';
 import FloatingVoiceNavigator from './components/FloatingVoiceNavigator';
@@ -26,6 +26,11 @@ function NetworkRouteWrapper() {
         name: currentUser.fullName,
         email: currentUser.email,
         role: currentUser.role,
+        city: currentUser.city || '',
+        state: currentUser.state || '',
+        bio: currentUser.bio || '',
+        verificationStatus: currentUser.verificationStatus || 'verified',
+        details: currentUser.details || {},
         business:
           currentUser.details?.businessName ||
           currentUser.details?.companyName ||
@@ -43,6 +48,12 @@ function NetworkRouteWrapper() {
       withShell={false}
     />
   );
+}
+
+function RoleHomeRedirect() {
+  const { currentUser } = useApp();
+  const target = ROLE_HOME_ROUTE[currentUser?.role] || '/founder-hub';
+  return <Navigate to={target} replace />;
 }
 
 export default function App() {
@@ -69,23 +80,48 @@ export default function App() {
             >
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="/founder-hub/*" element={<FounderDashboard />} />
-              <Route path="/founder/*" element={<FounderDashboard />} />
-              <Route path="/ai-guidance/*" element={<AiRoutes />} />
-              <Route path="/ai/*" element={<AiRoutes />} />
+              <Route path="/dashboard" element={<RoleHomeRedirect />} />
               <Route
-                path="/mentor-hub"
-                element={<Navigate to="/mentor/discover" replace />}
+                path="/admin"
+                element={
+                  <ProtectedRoute allowedRoles={['admin']}>
+                    <AdminPage />
+                  </ProtectedRoute>
+                }
               />
               <Route
-                path="/distributor-hub"
-                element={<Navigate to="/distributor/discover" replace />}
+                path="/founder-hub/*"
+                element={
+                  <ProtectedRoute allowedRoles={['founder', 'admin']}>
+                    <FounderDashboard />
+                  </ProtectedRoute>
+                }
               />
               <Route
-                path="/*"
-                element={<NetworkRouteWrapper />}
+                path="/founder/*"
+                element={
+                  <ProtectedRoute allowedRoles={['founder', 'admin']}>
+                    <FounderDashboard />
+                  </ProtectedRoute>
+                }
               />
+              <Route
+                path="/ai-guidance/*"
+                element={
+                  <ProtectedRoute allowedRoles={['founder', 'admin']}>
+                    <AiRoutes />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/ai/*"
+                element={
+                  <ProtectedRoute allowedRoles={['founder', 'admin']}>
+                    <AiRoutes />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/*" element={<NetworkRouteWrapper />} />
             </Route>
 
             <Route

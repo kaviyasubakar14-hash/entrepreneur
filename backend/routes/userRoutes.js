@@ -1,6 +1,6 @@
 import express from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
 
 const router = express.Router();
@@ -12,6 +12,59 @@ function normalizeLang(input) {
   if (LANG_CODES.includes(val)) return val;
   return map[val] || null;
 }
+
+// GET /api/users/admin (Admin Console: list all registered accounts across roles)
+router.get('/admin', requireAuth, requireRole('admin'), async (_req, res) => {
+  try {
+    const [profRes, fRes, mRes, dRes] = await Promise.all([
+      supabaseAdmin.from('profiles').select('*').order('created_at', { ascending: false }),
+      supabaseAdmin.from('founder_profiles').select('*'),
+      supabaseAdmin.from('mentors').select('*'),
+      supabaseAdmin.from('distributors').select('*'),
+    ]);
+    if (profRes.error) return res.status(400).json({ error: profRes.error.message });
+
+    const foundersByUid = Object.fromEntries((fRes.data || []).map((r) => [r.user_id, r]));
+    const mentorsByUid = Object.fromEntries((mRes.data || []).map((r) => [r.user_id, r]));
+    const distsByUid = Object.fromEntries((dRes.data || []).map((r) => [r.user_id, r]));
+
+    const users = (profRes.data || []).map((p) => ({
+      ...p,
+      roleDetails:
+        p.role === 'founder'
+          ? foundersByUid[p.id] || null
+          : p.role === 'mentor'
+          ? mentorsByUid[p.id] || null
+          : p.role === 'distributor'
+          ? distsByUid[p.id] || null
+          : null,
+    }));
+    return res.json({ users });
+  } catch {
+    return res.status(500).json({ error: 'Unable to list platform users.' });
+  }
+});
+
+// PUT /api/users/admin/:userId/verification (Admin verify/reject/pending a user)
+router.put('/admin/:userId/verification', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const status = String(req.body?.status || '').trim();
+    if (!['verified', 'pending', 'rejected'].includes(status)) {
+      return res.status(400).json({ error: 'Verification status must be verified, pending, or rejected.' });
+    }
+    const { data, error } = await supabaseAdmin
+      .from('profiles')
+      .update({ verification_status: status })
+      .eq('id', req.params.userId)
+      .select()
+      .single();
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ user: data });
+  } catch {
+    return res.status(500).json({ error: 'Unable to update verification status.' });
+  }
+});
 
 // GET /api/users/profile
 router.get('/profile', requireAuth, async (req, res) => {
@@ -32,10 +85,11 @@ router.get('/profile', requireAuth, async (req, res) => {
 // PUT /api/users/profile
 router.put('/profile', requireAuth, async (req, res) => {
   try {
-    const { fullName, phone, state, district, city, bio, preferredLanguage } = req.body || {};
+    const { fullName, phone, state, district, city, bio, preferredLanguage, email } = req.body || {};
     const updates = {};
     if (fullName !== undefined) updates.full_name = String(fullName).trim();
     if (phone !== undefined) updates.phone = String(phone).replace(/\D/g, '').slice(0, 10) || null;
+    if (email !== undefined) updates.email = String(email).trim().toLowerCase();
     if (state !== undefined) updates.state = String(state).trim() || null;
     if (district !== undefined) updates.district = String(district).trim() || null;
     if (city !== undefined) updates.city = String(city).trim() || null;

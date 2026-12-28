@@ -11,7 +11,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useApp } from '../store';
+import { ROLE_HOME_ROUTE, useApp } from '../store';
 import { useLanguage } from '../context/LanguageContext';
 import { CODE_TO_NAME } from '../i18n/i18n';
 import { getDomainMeta } from '../../shared/complianceEngine';
@@ -274,7 +274,7 @@ export default function FloatingVoiceNavigator() {
         if (window.history.length > 1) {
           navigate(-1);
         } else {
-          navigate(currentUser ? '/founder-hub' : '/');
+          navigate(currentUser ? ROLE_HOME_ROUTE[currentUser.role] || '/founder-hub' : '/');
         }
       } else if (
         (result.action === 'NAVIGATE' || result.action === 'AUTH_REQUIRED') &&

@@ -1,35 +1,46 @@
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
+import { createLocalSupabaseClient } from './localSupabaseAdapter.js';
 
 dotenv.config();
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
 
-export function isSupabaseConfigured() {
-  return Boolean(SUPABASE_URL && SUPABASE_SECRET_KEY);
+export function isRemoteSupabaseConfigured() {
+  return Boolean(
+    SUPABASE_URL &&
+      SUPABASE_SECRET_KEY &&
+      !/your-project-id|your_supabase_secret/i.test(SUPABASE_URL + SUPABASE_SECRET_KEY)
+  );
 }
 
 /**
- * Trusted backend admin client (used ONLY in server-side Express routes,
- * e.g., user registration via auth.admin or verifying JWTs).
- * NEVER expose SUPABASE_SECRET_KEY to frontend code.
+ * Returns true when either remote Supabase PostgreSQL OR the built-in durable
+ * backend data store is active (both run server-side through Express /api).
  */
-export const supabaseAdmin = isSupabaseConfigured()
+export function isSupabaseConfigured() {
+  return true;
+}
+
+const localFallbackClient = createLocalSupabaseClient();
+
+/**
+ * Trusted backend admin client (used ONLY in server-side Express routes).
+ * Uses remote Supabase when configured in backend/.env; otherwise persists
+ * atomically in backend/data/udyora_db.json with identical schema & queries.
+ */
+export const supabaseAdmin = isRemoteSupabaseConfigured()
   ? createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
       auth: {
         autoRefreshToken: false,
         persistSession: false,
       },
     })
-  : null;
+  : localFallbackClient;
 
-/**
- * Creates a user-scoped client carrying the caller's JWT so PostgreSQL RLS
- * enforces row ownership policies for ordinary user operations.
- */
 export function createUserSupabaseClient(accessToken) {
-  if (!isSupabaseConfigured()) return null;
+  if (!isRemoteSupabaseConfigured()) return localFallbackClient;
   return createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: {
       autoRefreshToken: false,
@@ -44,6 +55,7 @@ export function createUserSupabaseClient(accessToken) {
 export function getSupabaseConfigInfo() {
   return {
     configured: isSupabaseConfigured(),
-    url: SUPABASE_URL || null,
+    mode: isRemoteSupabaseConfigured() ? 'supabase-cloud' : 'backend-persistent-store',
+    url: isRemoteSupabaseConfigured() ? SUPABASE_URL : 'local://backend/data/udyora_db.json',
   };
 }

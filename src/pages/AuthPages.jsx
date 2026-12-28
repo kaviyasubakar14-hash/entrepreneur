@@ -17,6 +17,7 @@ import {
 import {
   INDIAN_STATES,
   ROLE_HOME_ROUTE,
+  isRouteAllowedForRole,
   normalizeMobile,
   useApp,
 } from '../store';
@@ -94,15 +95,18 @@ export function RegisterPage() {
     experienceYears: '',
     organization: '',
     availability: 'Weekends (2–4 hrs/week)',
+    sessionPrice: '1200',
     companyName: '',
     region: '',
     categories: '',
+    products: '',
     networkSize: '',
   });
 
   // Store error keys (not hardcoded English strings) so messages re-translate live when language changes
   const [errorKeys, setErrorKeys] = useState({});
   const [formErrorKey, setFormErrorKey] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   // Keep form language synced if user changes top-navbar LanguageSelector
   useEffect(() => {
@@ -158,8 +162,9 @@ export function RegisterPage() {
     return next;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setFormErrorKey('');
     const nextErrors = validate();
     setErrorKeys(nextErrors);
@@ -185,19 +190,24 @@ export function RegisterPage() {
           }
         : form.role === 'mentor'
         ? {
+            businessDomain: selectedDomainMeta.id,
             expertise: form.expertise.trim(),
             experienceYears: String(form.experienceYears).trim(),
             organization: form.organization.trim(),
             availability: form.availability,
+            sessionPrice: Number(form.sessionPrice) || 1200,
           }
         : {
+            businessDomain: selectedDomainMeta.id,
             companyName: form.companyName.trim(),
             region: form.region.trim(),
-            categories: form.categories.trim() || 'General Trade',
+            categories: form.categories.trim() || selectedDomainMeta.label || 'General Trade',
+            products: form.products.trim(),
             networkSize: form.networkSize.trim() || 'Growing network',
           };
 
-    const result = register({
+    setSubmitting(true);
+    const result = await register({
       fullName: form.fullName,
       mobile: form.mobile,
       email: form.email,
@@ -209,6 +219,7 @@ export function RegisterPage() {
       language: form.language,
       details,
     });
+    setSubmitting(false);
 
     if (!result.ok) {
       setFormErrorKey(
@@ -217,7 +228,8 @@ export function RegisterPage() {
       return;
     }
 
-    navigate('/founder-hub', { replace: true });
+    const roleHome = ROLE_HOME_ROUTE[result.user.role] || '/founder-hub';
+    navigate(roleHome, { replace: true });
   };
 
   const activeRole =
@@ -676,6 +688,19 @@ export function RegisterPage() {
 
             {form.role === 'mentor' && (
               <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Business Domain" htmlFor="m-domain" required>
+                  <Select
+                    id="m-domain"
+                    value={getDomainMeta(form.businessDomain).id}
+                    onChange={(e) => update('businessDomain', e.target.value)}
+                  >
+                    {BUSINESS_DOMAINS.map((dom) => (
+                      <option key={dom.id} value={dom.id}>
+                        {dom.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
                 <Field
                   label={t('register.mentor.expertise')}
                   htmlFor="m-expertise"
@@ -732,11 +757,34 @@ export function RegisterPage() {
                     </option>
                   </Select>
                 </Field>
+                <Field label="Session Fee (INR)" htmlFor="m-price">
+                  <Input
+                    id="m-price"
+                    type="number"
+                    min="100"
+                    step="50"
+                    value={form.sessionPrice}
+                    onChange={(e) => update('sessionPrice', e.target.value)}
+                  />
+                </Field>
               </div>
             )}
 
             {form.role === 'distributor' && (
               <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Business Domain" htmlFor="d-domain" required>
+                  <Select
+                    id="d-domain"
+                    value={getDomainMeta(form.businessDomain).id}
+                    onChange={(e) => update('businessDomain', e.target.value)}
+                  >
+                    {BUSINESS_DOMAINS.map((dom) => (
+                      <option key={dom.id} value={dom.id}>
+                        {dom.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
                 <Field
                   label={t('register.distributor.companyName')}
                   htmlFor="d-company"
@@ -771,6 +819,14 @@ export function RegisterPage() {
                     placeholder={t('register.distributor.categoriesPlaceholder')}
                     value={form.categories}
                     onChange={(e) => update('categories', e.target.value)}
+                  />
+                </Field>
+                <Field label="Key Products Distributed (comma-separated)" htmlFor="d-products">
+                  <Input
+                    id="d-products"
+                    placeholder="e.g. Millet Flakes, Organic Jaggery, Cold-Pressed Oil"
+                    value={form.products}
+                    onChange={(e) => update('products', e.target.value)}
                   />
                 </Field>
                 <Field label={t('register.distributor.networkSize')} htmlFor="d-net">
@@ -830,6 +886,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [errorKey, setErrorKey] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Forgot password modal state
   const [fpMobile, setFpMobile] = useState('');
@@ -840,8 +897,9 @@ export function LoginPage() {
   const activeRole =
     ROLE_OPTIONS.find((option) => option.id === selectedRole) || ROLE_OPTIONS[0];
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorKey('');
     const trimmed = identifier.trim();
     const isEmail = trimmed.includes('@');
@@ -857,7 +915,9 @@ export function LoginPage() {
       return;
     }
 
-    const result = login(trimmed, password);
+    setSubmitting(true);
+    const result = await login(trimmed, password);
+    setSubmitting(false);
     if (!result.ok) {
       setErrorKey(result.errorCode ? `login.errors.${result.errorCode}` : result.error);
       return;
@@ -876,10 +936,16 @@ export function LoginPage() {
 
     const intended = location.state?.from;
     const roleHome = ROLE_HOME_ROUTE[result.user.role] || '/founder-hub';
-    navigate(intended && intended !== '/login' && intended !== '/' ? intended : roleHome, { replace: true });
+    const canResumeIntended =
+      intended &&
+      intended !== '/login' &&
+      intended !== '/register' &&
+      intended !== '/' &&
+      isRouteAllowedForRole(intended, result.user.role);
+    navigate(canResumeIntended ? intended : roleHome, { replace: true });
   };
 
-  const handleForgotSubmit = (e) => {
+  const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setFpMessage({ type: '', key: '' });
     if (normalizeMobile(fpMobile).length !== 10) {
@@ -895,7 +961,7 @@ export function LoginPage() {
       return;
     }
 
-    const result = resetPasswordByMobile(fpMobile, fpPassword);
+    const result = await resetPasswordByMobile(fpMobile, fpPassword);
     if (!result.ok) {
       setFpMessage({
         type: 'error',

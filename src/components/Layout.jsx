@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ROLE_LABELS, useApp } from '../store';
+import { ROLE_HOME_ROUTE, ROLE_LABELS, useApp } from '../store';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from './LanguageSelector';
 import AuthenticatedBackground from './AuthenticatedBackground';
@@ -34,16 +34,61 @@ function getInitials(name = '') {
   );
 }
 
-export function ProtectedRoute({ children, allowedRoles }) {
+export function AccessDeniedView({ allowedRoles = [] }) {
   const { currentUser } = useApp();
+  const role = currentUser?.role || 'founder';
+  const homeRoute = ROLE_HOME_ROUTE[role] || '/';
+  const roleLabel = ROLE_LABELS[role] || role;
+
+  return (
+    <div className="mx-auto max-w-lg py-10">
+      <div className="surface-card rounded-xl p-6 sm:p-8 text-center space-y-4">
+        <div
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-full"
+          style={{ backgroundColor: 'var(--danger-bg)', color: 'var(--danger)' }}
+        >
+          <ShieldCheck className="h-6 w-6" />
+        </div>
+        <div className="space-y-1.5">
+          <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--danger)' }}>
+            Access Restricted · 403
+          </p>
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
+            This workspace is not available for {roleLabel} accounts
+          </h1>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            You are signed in as <strong>{roleLabel}</strong>. This section is restricted to{' '}
+            {allowedRoles.map((r) => ROLE_LABELS[r] || r).join(' or ')} accounts.
+          </p>
+        </div>
+        <div className="pt-2 flex justify-center">
+          <Link to={homeRoute}>
+            <Button>Go to {roleLabel} Hub</Button>
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ProtectedRoute({ children, allowedRoles }) {
+  const { currentUser, authReady } = useApp();
   const location = useLocation();
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F7F8F5] text-sm text-[#24332B]/70">
+        Restoring workspace...
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(currentUser.role)) {
-    return children;
+    return <AccessDeniedView allowedRoles={allowedRoles} />;
   }
 
   return children;
@@ -359,17 +404,50 @@ export function AppShell({ children }) {
     navigate('/login');
   };
 
-  const moduleLinks = [
-    { to: '/founder-hub', label: t('nav.founderHub'), icon: Briefcase, matchPrefix: '/founder' },
-    { to: '/ai-guidance', label: t('nav.aiGuidance'), icon: Sparkles, matchPrefix: '/ai' },
-    { to: '/mentor-hub', label: t('nav.mentorHub'), icon: Users, matchPrefix: '/mentor' },
-    { to: '/distributor-hub', label: t('nav.distributorHub'), icon: Truck, matchPrefix: '/distributor' },
-  ];
+  const role = currentUser?.role || 'founder';
+  const homeRoute = ROLE_HOME_ROUTE[role] || '/founder-hub';
+
+  const moduleLinks = (() => {
+    if (role === 'mentor') {
+      return [
+        { to: '/mentor-hub', label: t('nav.mentorHub'), icon: Users, exact: true },
+        { to: '/mentor/profile', label: 'Profile & Availability', icon: User, exact: true },
+        { to: '/mentor/bookings', label: 'Mentorship Requests', icon: Briefcase, exact: true },
+        { to: '/mentor/sessions', label: 'Sessions & Feedback', icon: Sparkles, exact: true },
+        { to: '/mentor/mentees', label: 'Startup Progress', icon: ShieldCheck, exact: true },
+      ];
+    }
+    if (role === 'distributor') {
+      return [
+        { to: '/distributor-hub', label: t('nav.distributorHub'), icon: Truck, exact: true },
+        { to: '/distributor/founders', label: 'Discover Founders', icon: Users, exact: true },
+        { to: '/distributor/orders', label: 'My Orders & Tracking', icon: Bell, exact: true },
+        { to: '/distributor/order-history', label: 'Order History & Payments', icon: ShieldCheck, exact: true },
+        { to: '/distributor/profile', label: 'Company Profile', icon: Briefcase, exact: true },
+      ];
+    }
+    if (role === 'admin') {
+      return [
+        { to: '/admin', label: t('nav.admin'), icon: ShieldCheck, matchPrefix: '/admin' },
+        { to: '/founder-hub', label: t('nav.founderHub'), icon: Briefcase, matchPrefix: '/founder' },
+        { to: '/mentor-hub', label: t('nav.mentorHub'), icon: Users, matchPrefix: '/mentor' },
+        { to: '/distributor-hub', label: t('nav.distributorHub'), icon: Truck, matchPrefix: '/distributor' },
+        { to: '/ai-guidance', label: t('nav.aiGuidance'), icon: Sparkles, matchPrefix: '/ai' },
+      ];
+    }
+    // Founder navigation
+    return [
+      { to: '/founder-hub', label: t('nav.founderHub'), icon: Briefcase, matchPrefix: '/founder' },
+      { to: '/ai-guidance', label: t('nav.aiGuidance'), icon: Sparkles, matchPrefix: '/ai' },
+      { to: '/mentor/discover', label: t('nav.mentorHub'), icon: Users, matchPrefix: '/mentor' },
+      { to: '/distributor/discover', label: t('nav.distributorHub'), icon: Truck, matchPrefix: '/distributor' },
+    ];
+  })();
 
   const accountLinks = [
     { to: '/profile', label: t('nav.profile'), icon: User },
     { to: '/settings', label: t('nav.settings'), icon: Settings },
-    ...(currentUser?.role === 'admin'
+    ...(role === 'admin'
       ? [{ to: '/admin', label: t('nav.admin'), icon: ShieldCheck }]
       : []),
   ];
@@ -389,7 +467,7 @@ export function AppShell({ children }) {
   const renderSidebarContent = () => (
     <div className="flex h-full flex-col">
       <div className="flex h-16 items-center justify-between border-b px-5">
-        <Link to="/founder-hub" className="shrink-0">
+        <Link to={homeRoute} className="shrink-0">
           <UdyoraLogo />
         </Link>
         <button
@@ -413,7 +491,11 @@ export function AppShell({ children }) {
           </p>
           {moduleLinks.map((item) => {
             const Icon = item.icon;
-            const isModuleActive = location.pathname.startsWith(item.matchPrefix);
+            const isModuleActive = item.exact
+              ? location.pathname === item.to ||
+                (item.to === '/mentor-hub' && location.pathname === '/mentor/dashboard') ||
+                (item.to === '/distributor-hub' && location.pathname === '/distributor/dashboard')
+              : location.pathname.startsWith(item.matchPrefix);
             return (
               <NavLink
                 key={item.to}

@@ -5,8 +5,12 @@ import {
   Calendar,
   Check,
   Clock,
+  CreditCard,
+  ExternalLink,
   IndianRupee,
+  MapPin,
   Star,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -24,17 +28,31 @@ import {
   SectionHeader,
   StatusBadge,
 } from './components.jsx';
+import {
+  BookingDetailsPanel,
+  MeetingConfigModal,
+  RazorpayCheckoutModal,
+  RescheduleModal,
+} from './MentorshipBookingModals.jsx';
 
 export default function MentorWorkspace({
   view,
-  mentors,
-  bookings,
+  mentors = [],
+  bookings = [],
+  payments = [],
+  paymentConfig = null,
   activeRole,
   activeMentorId,
   currentIdentity,
   demoMode,
   onCreateBooking,
   onUpdateBookingStatus,
+  onAcceptWithMeeting,
+  onUpdateMeeting,
+  onRequestReschedule,
+  onDecideReschedule,
+  onCreatePaymentOrder,
+  onVerifyPayment,
   onSubmitReview,
 }) {
   if (activeRole === 'mentor' && !activeMentorId) {
@@ -56,6 +74,8 @@ export default function MentorWorkspace({
         activeMentorId={activeMentorId}
         currentIdentity={currentIdentity}
         onUpdateBookingStatus={onUpdateBookingStatus}
+        onRequestReschedule={onRequestReschedule}
+        onDecideReschedule={onDecideReschedule}
         onSubmitReview={onSubmitReview}
       />
     );
@@ -66,6 +86,8 @@ export default function MentorWorkspace({
       <MentorEarningsView
         mentors={mentors}
         bookings={bookings}
+        payments={payments}
+        paymentConfig={paymentConfig}
         activeRole={activeRole}
         activeMentorId={activeMentorId}
         currentIdentity={currentIdentity}
@@ -78,11 +100,19 @@ export default function MentorWorkspace({
     <MentorBookingsView
       mentors={mentors}
       bookings={bookings}
+      payments={payments}
       activeRole={activeRole}
       activeMentorId={activeMentorId}
       currentIdentity={currentIdentity}
+      paymentConfig={paymentConfig}
       onCreateBooking={onCreateBooking}
       onUpdateBookingStatus={onUpdateBookingStatus}
+      onAcceptWithMeeting={onAcceptWithMeeting}
+      onUpdateMeeting={onUpdateMeeting}
+      onRequestReschedule={onRequestReschedule}
+      onDecideReschedule={onDecideReschedule}
+      onCreatePaymentOrder={onCreatePaymentOrder}
+      onVerifyPayment={onVerifyPayment}
     />
   );
 }
@@ -90,19 +120,28 @@ export default function MentorWorkspace({
 function MentorBookingsView({
   mentors,
   bookings,
+  payments = [],
+  paymentConfig = null,
   activeRole,
   activeMentorId,
   currentIdentity,
   onCreateBooking,
   onUpdateBookingStatus,
+  onAcceptWithMeeting,
+  onUpdateMeeting,
+  onRequestReschedule,
+  onDecideReschedule,
+  onCreatePaymentOrder,
+  onVerifyPayment,
 }) {
   const [searchParams] = useSearchParams();
   const approvedMentors = useMemo(
-    () => mentors.filter((m) => m.verificationStatus === 'approved'),
+    () => mentors.filter((m) => m.verificationStatus !== 'rejected'),
     [mentors]
   );
 
   const paramMentorId = searchParams.get('mentorId') || '';
+  const paramBookingId = searchParams.get('bookingId') || '';
   const paramDate = searchParams.get('date') || '';
   const paramTime = searchParams.get('time') || '';
 
@@ -118,12 +157,29 @@ function MentorBookingsView({
   const [statusFilter, setStatusFilter] = useState('all');
   const [pendingAction, setPendingAction] = useState(null);
 
+  const [selectedBookingId, setSelectedBookingId] = useState(paramBookingId || '');
+  const [meetingModalState, setMeetingModalState] = useState({
+    open: false,
+    booking: null,
+    mode: 'accept',
+  });
+  const [checkoutBooking, setCheckoutBooking] = useState(null);
+  const [rescheduleBooking, setRescheduleBooking] = useState(null);
+
+  useEffect(() => {
+    if (paramMentorId && approvedMentors.some((m) => m.id === paramMentorId)) {
+      setSelectedMentorId(paramMentorId);
+    } else if (!selectedMentorId && defaultMentorId) {
+      setSelectedMentorId(defaultMentorId);
+    }
+  }, [paramMentorId, defaultMentorId, approvedMentors, selectedMentorId]);
+
   const selectedMentor =
     approvedMentors.find((m) => m.id === selectedMentorId) || approvedMentors[0];
 
   const mentorFutureSlots = useMemo(() => {
     if (!selectedMentor) return [];
-    return selectedMentor.availableSlots
+    return (selectedMentor.availableSlots || [])
       .filter((s) => isSlotInFuture(s.date, s.time))
       .sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
   }, [selectedMentor]);
@@ -146,16 +202,47 @@ function MentorBookingsView({
       isSlotAvailable(selectedMentor, bookings, s.date, s.time)
     );
     setSlotKey(firstOpen ? `${firstOpen.date}|${firstOpen.time}` : '');
-  }, [selectedMentorId, bookings.length]);
+  }, [selectedMentor?.id, bookings.length, mentorFutureSlots.length]);
 
-  const handleSubmit = (e) => {
+  const privateBookings = useMemo(() => {
+    if (activeRole === 'mentor') {
+      return bookings.filter((b) => b.mentorId === activeMentorId);
+    }
+    return bookings.filter((b) => b.founderId === currentIdentity?.id);
+  }, [bookings, activeRole, activeMentorId, currentIdentity?.id]);
+
+  const visibleBookings = useMemo(() => {
+    const filtered =
+      statusFilter === 'all'
+        ? privateBookings
+        : privateBookings.filter((b) => b.status === statusFilter);
+    return [...filtered].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }, [privateBookings, statusFilter]);
+
+  useEffect(() => {
+    if (paramBookingId && privateBookings.some((b) => b.id === paramBookingId)) {
+      setSelectedBookingId(paramBookingId);
+    } else if (
+      (!selectedBookingId || !privateBookings.some((b) => b.id === selectedBookingId)) &&
+      visibleBookings[0]?.id
+    ) {
+      setSelectedBookingId(visibleBookings[0].id);
+    }
+  }, [paramBookingId, privateBookings, visibleBookings, selectedBookingId]);
+
+  const activeBooking =
+    privateBookings.find((b) => b.id === selectedBookingId) || visibleBookings[0] || null;
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (activeRole === 'mentor') {
       setError('Mentors cannot submit founder booking requests.');
       return;
     }
-    if (!selectedMentor || selectedMentor.verificationStatus !== 'approved') {
-      setError('Please select a verified mentor.');
+    if (!selectedMentor || selectedMentor.verificationStatus === 'rejected') {
+      setError('Please select an eligible mentor.');
       return;
     }
     if (!currentIdentity?.id) {
@@ -180,7 +267,7 @@ function MentorBookingsView({
       return;
     }
     setError('');
-    const result = onCreateBooking({
+    const result = await onCreateBooking({
       mentorId: selectedMentor.id,
       date,
       time,
@@ -190,44 +277,30 @@ function MentorBookingsView({
     if (result?.ok) {
       setTopic('');
       setNotes('');
+      if (result.booking?.id) {
+        setSelectedBookingId(result.booking.id);
+      }
     } else if (result?.error) {
       setError(result.error);
     }
   };
 
-  // Strict identity-based privacy filtering.
-  const privateBookings = useMemo(() => {
-    if (activeRole === 'mentor') {
-      return bookings.filter((b) => b.mentorId === activeMentorId);
-    }
-    return bookings.filter((b) => b.founderId === currentIdentity?.id);
-  }, [bookings, activeRole, activeMentorId, currentIdentity?.id]);
-
-  const visibleBookings = useMemo(() => {
-    const filtered =
-      statusFilter === 'all'
-        ? privateBookings
-        : privateBookings.filter((b) => b.status === statusFilter);
-    return [...filtered].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
-  }, [privateBookings, statusFilter]);
-
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <SectionHeader
         title={
           activeRole === 'mentor'
-            ? 'Incoming Booking Requests'
-            : 'My Mentor Bookings'
+            ? 'Mentorship Requests & Sessions'
+            : 'My Bookings & Slots'
         }
         subtitle={
           activeRole === 'mentor'
-            ? 'Only booking requests assigned to your mentor profile are shown.'
-            : `Showing private bookings for ${currentIdentity?.name || 'your account'} (${currentIdentity?.business || 'Founder'}).`
+            ? 'Accept requests with meeting details, track founder payments, and manage schedules.'
+            : `Book sessions, view meeting links or venues, pay securely via Razorpay, and manage reschedules for ${currentIdentity?.name || 'your account'}.`
         }
       />
 
+      {/* Founder New Booking Form */}
       {activeRole !== 'mentor' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <form
@@ -248,7 +321,7 @@ function MentorBookingsView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block text-xs font-medium text-[#24332B]/80">
-                Verified Mentor
+                Mentor Partner
                 <select
                   value={selectedMentorId}
                   onChange={(e) => setSelectedMentorId(e.target.value)}
@@ -292,20 +365,6 @@ function MentorBookingsView({
                 </select>
               </label>
 
-              <div className="text-xs text-[#24332B]/75 bg-[#F7F8F5] border border-[#789783]/20 rounded-md px-3 py-2">
-                <div className="text-[11px] text-[#789783]">Founder Identity</div>
-                <div className="font-medium text-[#24332B] mt-0.5">
-                  {currentIdentity?.name}
-                </div>
-              </div>
-
-              <div className="text-xs text-[#24332B]/75 bg-[#F7F8F5] border border-[#789783]/20 rounded-md px-3 py-2">
-                <div className="text-[11px] text-[#789783]">Business</div>
-                <div className="font-medium text-[#24332B] mt-0.5">
-                  {currentIdentity?.business || '—'}
-                </div>
-              </div>
-
               <label className="block text-xs font-medium text-[#24332B]/80 sm:col-span-2">
                 Session Topic *
                 <input
@@ -332,7 +391,7 @@ function MentorBookingsView({
             <div className="flex justify-end">
               <button
                 type="submit"
-                className="px-4 py-2 rounded-md bg-[#315C49] text-white text-sm font-medium hover:bg-[#274b3b]"
+                className="px-4 py-2 rounded-md bg-[#315C49] text-white text-sm font-medium hover:bg-[#274b3b] cursor-pointer"
               >
                 Submit Booking Request
               </button>
@@ -340,9 +399,10 @@ function MentorBookingsView({
           </form>
 
           <PaymentSummaryPanel
-            title="Session Payment Summary"
-            referenceLabel="Booking Status"
-            referenceId="Pending mentor review"
+            title="Session Fee & Payment Flow"
+            referenceLabel="Duration"
+            referenceId="45 minutes"
+            gatewayConfig={paymentConfig}
             lineItems={[
               {
                 label: selectedMentor
@@ -350,38 +410,84 @@ function MentorBookingsView({
                   : 'Mentor session',
                 amount: selectedMentor?.sessionPrice || 0,
               },
-              { label: 'Platform fee (demo)', amount: 0 },
+              { label: 'Platform fee', amount: 0 },
             ]}
             totalAmount={selectedMentor?.sessionPrice || 0}
-            paymentStatus="awaiting_backend"
+            paymentStatus="pending"
           />
         </div>
+      )}
+
+      {/* Selected Booking Complete Details View */}
+      {activeBooking && (
+        <BookingDetailsPanel
+          booking={activeBooking}
+          activeRole={activeRole}
+          onPayNow={(b) => setCheckoutBooking(b)}
+          onAcceptRequest={(b) =>
+            setMeetingModalState({ open: true, booking: b, mode: 'accept' })
+          }
+          onRejectRequest={(b) =>
+            setPendingAction({
+              booking: b,
+              nextStatus: 'rejected',
+              title: 'Reject booking request?',
+              message: `Decline ${b.bookingId || b.id} from ${b.founderBusiness}? The reserved time slot will be released immediately.`,
+              confirmLabel: 'Reject Request',
+            })
+          }
+          onEditMeeting={(b) =>
+            setMeetingModalState({ open: true, booking: b, mode: 'edit' })
+          }
+          onCancelBooking={(b) =>
+            setPendingAction({
+              booking: b,
+              nextStatus: 'cancelled',
+              title: b.paymentStatus === 'paid' ? 'Cancel & refund session?' : 'Cancel booking?',
+              message:
+                b.paymentStatus === 'paid'
+                  ? `Cancel ${b.bookingId || b.id} on ${formatShortDate(b.date)}? A refund of ${formatCurrency(b.sessionPrice)} will be processed and the slot released.`
+                  : `Cancel ${b.bookingId || b.id} on ${formatShortDate(b.date)}? The reserved slot will be released.`,
+              confirmLabel: b.paymentStatus === 'paid' ? 'Cancel & Process Refund' : 'Cancel Booking',
+            })
+          }
+          onRequestReschedule={(b) => setRescheduleBooking(b)}
+          onDecideReschedule={onDecideReschedule}
+          onMarkCompleted={(id) => onUpdateBookingStatus(id, 'completed')}
+        />
       )}
 
       {/* Bookings List */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-[#24332B]">
-            {activeRole === 'mentor' ? 'Assigned Requests' : 'Your Booking Requests'} (
+            {activeRole === 'mentor' ? 'Assigned Bookings' : 'All My Bookings'} (
             {visibleBookings.length})
           </h2>
           <div className="flex flex-wrap items-center gap-1.5">
-            {['all', 'pending', 'confirmed', 'completed', 'rejected', 'cancelled'].map(
-              (st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-medium capitalize ${
-                    statusFilter === st
-                      ? 'bg-[#315C49] text-white'
-                      : 'bg-white border border-[#789783]/30 text-[#24332B]/75 hover:bg-[#E8EFE9]'
-                  }`}
-                >
-                  {st}
-                </button>
-              )
-            )}
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'pending', label: 'Requested' },
+              { id: 'accepted_awaiting_payment', label: 'Awaiting Payment' },
+              { id: 'confirmed', label: 'Confirmed' },
+              { id: 'reschedule_requested', label: 'Reschedule' },
+              { id: 'completed', label: 'Completed' },
+              { id: 'rejected', label: 'Rejected' },
+              { id: 'cancelled', label: 'Cancelled' },
+            ].map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStatusFilter(st.id)}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
+                  statusFilter === st.id
+                    ? 'bg-[#315C49] text-white'
+                    : 'bg-white border border-[#789783]/30 text-[#24332B]/75 hover:bg-[#E8EFE9]'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -393,7 +499,7 @@ function MentorBookingsView({
           />
         ) : (
           <div className="bg-white border border-[#789783]/25 rounded-lg overflow-x-auto">
-            <table className="w-full text-left text-sm min-w-[720px]">
+            <table className="w-full text-left text-sm min-w-[820px]">
               <thead className="bg-[#F7F8F5] text-xs uppercase tracking-wide text-[#24332B]/65 border-b border-[#789783]/20">
                 <tr>
                   <th className="px-4 py-3 font-medium">Booking ID</th>
@@ -401,58 +507,108 @@ function MentorBookingsView({
                     {activeRole === 'mentor' ? 'Founder' : 'Mentor'}
                   </th>
                   <th className="px-4 py-3 font-medium">Schedule</th>
-                  <th className="px-4 py-3 font-medium">Topic</th>
-                  <th className="px-4 py-3 font-medium">Fee</th>
+                  <th className="px-4 py-3 font-medium">Meeting Mode</th>
+                  <th className="px-4 py-3 font-medium">Fee / Payment</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#789783]/15">
                 {visibleBookings.map((b) => {
-                  const canConfirm =
-                    activeRole === 'mentor' && canTransitionBooking(b.status, 'confirmed');
+                  const isSelected = activeBooking?.id === b.id;
+                  const canMentorAccept =
+                    activeRole === 'mentor' && b.status === 'pending';
                   const canReject =
-                    activeRole === 'mentor' && canTransitionBooking(b.status, 'rejected');
-                  const canCancel =
+                    activeRole === 'mentor' && b.status === 'pending';
+                  const canPay =
                     activeRole !== 'mentor' &&
-                    b.founderId === currentIdentity?.id &&
-                    canTransitionBooking(b.status, 'cancelled');
+                    b.status === 'accepted_awaiting_payment' &&
+                    b.paymentStatus !== 'paid' &&
+                    Boolean(b.meetingMode);
 
                   return (
-                    <tr key={b.id} className="hover:bg-[#F7F8F5]/50">
-                      <td className="px-4 py-3 font-mono text-xs text-[#24332B]">
+                    <tr
+                      key={b.id}
+                      onClick={() => setSelectedBookingId(b.id)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-[#E8EFE9]/45' : 'hover:bg-[#F7F8F5]/60'
+                      }`}
+                    >
+                      <td className="px-4 py-3 font-mono text-xs text-[#315C49] font-semibold">
                         {b.bookingId || b.id}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-[#24332B]">
                           {activeRole === 'mentor' ? b.founderName : b.mentorName}
                         </div>
-                        <div className="text-xs text-[#24332B]/60">
-                          {activeRole === 'mentor'
-                            ? b.founderBusiness
-                            : b.founderBusiness}
+                        <div className="text-xs text-[#24332B]/60 truncate max-w-[200px]">
+                          {b.topic}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#24332B]/80">
                         <div>{formatShortDate(b.date)}</div>
-                        <div className="text-[#24332B]/60">{b.time}</div>
+                        <div className="text-[#24332B]/60">
+                          {b.time} · {b.sessionDurationMinutes || 45}m
+                        </div>
                       </td>
-                      <td className="px-4 py-3 max-w-xs">
-                        <div className="text-[#24332B] truncate">{b.topic}</div>
+                      <td className="px-4 py-3 text-xs text-[#24332B]/80">
+                        {b.meetingMode === 'online' ? (
+                          <span className="inline-flex items-center gap-1">
+                            <Video className="w-3.5 h-3.5 text-[#315C49]" />
+                            {b.meetingPlatform || 'Online'}
+                          </span>
+                        ) : b.meetingMode === 'in_person' ? (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-[#315C49]" />
+                            {b.meetingVenueName || 'In-person'}
+                          </span>
+                        ) : (
+                          <span className="text-[#24332B]/50">Pending setup</span>
+                        )}
                       </td>
-                      <td className="px-4 py-3 font-medium text-[#24332B]">
-                        {formatCurrency(b.sessionPrice)}
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[#24332B] text-xs">
+                          {formatCurrency(b.sessionPrice)}
+                        </div>
+                        <div className="mt-0.5">
+                          <StatusBadge status={b.paymentStatus || 'pending'} />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={b.status} />
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td
+                        className="px-4 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="inline-flex items-center gap-1.5">
-                          {canConfirm && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBookingId(b.id)}
+                            className="px-2.5 py-1 text-xs font-medium rounded border border-[#789783]/40 text-[#24332B] hover:bg-[#E8EFE9] cursor-pointer"
+                          >
+                            Details
+                          </button>
+                          {canPay && (
                             <button
                               type="button"
-                              onClick={() => onUpdateBookingStatus(b.id, 'confirmed')}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[#315C49] text-white hover:bg-[#274b3b]"
+                              onClick={() => {
+                                setSelectedBookingId(b.id);
+                                setCheckoutBooking(b);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded bg-[#315C49] text-white hover:bg-[#274b3b] cursor-pointer"
+                            >
+                              <CreditCard className="w-3 h-3" />
+                              Pay Now
+                            </button>
+                          )}
+                          {canMentorAccept && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMeetingModalState({ open: true, booking: b, mode: 'accept' })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded bg-[#315C49] text-white hover:bg-[#274b3b] cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" aria-hidden="true" />
                               Accept
@@ -466,35 +622,15 @@ function MentorBookingsView({
                                   booking: b,
                                   nextStatus: 'rejected',
                                   title: 'Reject booking request?',
-                                  message: `Decline ${b.id} from ${b.founderBusiness}? The reserved time slot will be released immediately.`,
+                                  message: `Decline ${b.bookingId || b.id} from ${b.founderBusiness}? The reserved time slot will be released immediately.`,
                                   confirmLabel: 'Reject Request',
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-rose-200 text-rose-800 hover:bg-rose-50"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-rose-200 text-rose-800 hover:bg-rose-50 cursor-pointer"
                             >
                               <X className="w-3.5 h-3.5" aria-hidden="true" />
                               Reject
                             </button>
-                          )}
-                          {canCancel && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPendingAction({
-                                  booking: b,
-                                  nextStatus: 'cancelled',
-                                  title: 'Cancel booking?',
-                                  message: `Cancel ${b.id} with ${b.mentorName} on ${formatShortDate(b.date)}? The reserved slot will be released.`,
-                                  confirmLabel: 'Cancel Booking',
-                                })
-                              }
-                              className="px-2.5 py-1 text-xs font-medium rounded border border-[#789783]/35 text-[#24332B]/80 hover:bg-[#F7F8F5]"
-                            >
-                              Cancel
-                            </button>
-                          )}
-                          {!canConfirm && !canReject && !canCancel && (
-                            <span className="text-xs text-[#24332B]/45">—</span>
                           )}
                         </div>
                       </td>
@@ -506,6 +642,60 @@ function MentorBookingsView({
           </div>
         )}
       </div>
+
+      {/* Founder Payment History Ledger */}
+      {activeRole !== 'mentor' && payments.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-[#24332B]">
+            Payment History ({payments.length})
+          </h2>
+          <div className="bg-white border border-[#789783]/25 rounded-lg overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[600px]">
+              <thead className="bg-[#F7F8F5] uppercase tracking-wide text-[#24332B]/65 border-b border-[#789783]/20">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Transaction / Order ID</th>
+                  <th className="px-4 py-2.5 font-medium">Amount</th>
+                  <th className="px-4 py-2.5 font-medium">Gateway Mode</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 font-medium">Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#789783]/15">
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-2.5 font-mono text-[#24332B]">
+                      <div>{p.transaction_id || p.gateway_payment_id || '—'}</div>
+                      <div className="text-[11px] text-[#789783]">{p.gateway_order_id}</div>
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-[#24332B]">
+                      {formatCurrency(p.amount_inr)}
+                    </td>
+                    <td className="px-4 py-2.5 text-[#24332B]/75">
+                      {p.gateway === 'demo_simulated' ? 'Demo Payment' : p.gateway}
+                      {p.isDemo && (
+                        <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-900">
+                          DEMO
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <StatusBadge status={p.status} />
+                      {p.refund_id && (
+                        <div className="font-mono text-[11px] text-[#24332B]/60 mt-0.5">
+                          Refund: {p.refund_id}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-[#24332B]/70">
+                      {formatShortDate(p.verified_at || p.created_at)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       <ConfirmModal
         open={Boolean(pendingAction)}
@@ -522,6 +712,41 @@ function MentorBookingsView({
           }
         }}
       />
+
+      <MeetingConfigModal
+        open={meetingModalState.open}
+        booking={meetingModalState.booking}
+        mode={meetingModalState.mode}
+        onClose={() =>
+          setMeetingModalState({ open: false, booking: null, mode: 'accept' })
+        }
+        onSubmit={async (bookingId, payload) => {
+          if (meetingModalState.mode === 'accept' && onAcceptWithMeeting) {
+            return onAcceptWithMeeting(bookingId, payload);
+          }
+          if (onUpdateMeeting) {
+            return onUpdateMeeting(bookingId, payload);
+          }
+          return { ok: false, error: 'Action handler unavailable.' };
+        }}
+      />
+
+      <RazorpayCheckoutModal
+        open={Boolean(checkoutBooking)}
+        booking={checkoutBooking}
+        onClose={() => setCheckoutBooking(null)}
+        onCreateOrder={onCreatePaymentOrder}
+        onVerifyPayment={onVerifyPayment}
+      />
+
+      <RescheduleModal
+        open={Boolean(rescheduleBooking)}
+        booking={rescheduleBooking}
+        onClose={() => setRescheduleBooking(null)}
+        onSubmit={async (bookingId, payload) =>
+          onRequestReschedule ? onRequestReschedule(bookingId, payload) : { ok: false }
+        }
+      />
     </div>
   );
 }
@@ -533,6 +758,8 @@ function MentorSessionsView({
   activeMentorId,
   currentIdentity,
   onUpdateBookingStatus,
+  onRequestReschedule,
+  onDecideReschedule,
   onSubmitReview,
 }) {
   const [reviewingId, setReviewingId] = useState(null);
@@ -540,6 +767,7 @@ function MentorSessionsView({
   const [comment, setComment] = useState('');
   const [reviewError, setReviewError] = useState('');
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState(null);
 
   const scoped = useMemo(() => {
     if (activeRole === 'mentor') {
@@ -548,18 +776,20 @@ function MentorSessionsView({
     return bookings.filter((b) => b.founderId === currentIdentity?.id);
   }, [bookings, activeRole, activeMentorId, currentIdentity?.id]);
 
-  const upcoming = scoped.filter((b) => b.status === 'confirmed');
+  const upcoming = scoped.filter(
+    (b) => b.status === 'confirmed' || b.status === 'reschedule_requested'
+  );
   const completed = scoped.filter((b) => b.status === 'completed');
   const activeMentor = mentors.find((m) => m.id === activeMentorId);
 
-  const handleReviewSubmit = (e, bookingId) => {
+  const handleReviewSubmit = async (e, bookingId) => {
     e.preventDefault();
     if (comment.trim().length < 5) {
       setReviewError('Add a short review (at least 5 characters).');
       return;
     }
     setReviewError('');
-    const result = onSubmitReview(bookingId, {
+    const result = await onSubmitReview(bookingId, {
       rating: Number(rating),
       comment: comment.trim(),
     });
@@ -578,8 +808,8 @@ function MentorSessionsView({
         title="Mentor Sessions"
         subtitle={
           activeRole === 'mentor'
-            ? `Upcoming and completed mentoring sessions for ${activeMentor?.name || 'your profile'}.`
-            : 'Your confirmed upcoming sessions, completed sessions, and reviews.'
+            ? `Confirmed upcoming and completed mentoring sessions for ${activeMentor?.name || 'your profile'}.`
+            : 'Your paid & confirmed upcoming sessions, meeting links/venues, completed sessions, and reviews.'
         }
         actions={
           activeRole === 'mentor' ? (
@@ -589,66 +819,145 @@ function MentorSessionsView({
             >
               Manage Availability
             </Link>
-          ) : null
+          ) : (
+            <Link
+              to="/mentor/bookings"
+              className="px-3.5 py-2 text-sm font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
+            >
+              My Bookings &amp; Payments
+            </Link>
+          )
         }
       />
 
       <section className="space-y-3">
         <h2 className="text-sm font-semibold text-[#24332B] flex items-center gap-2">
           <Clock className="w-4 h-4 text-[#315C49]" aria-hidden="true" />
-          Upcoming Sessions ({upcoming.length})
+          Upcoming Confirmed Sessions ({upcoming.length})
         </h2>
         {upcoming.length === 0 ? (
           <EmptyState
             icon={Calendar}
             title="No upcoming confirmed sessions"
-            description="Confirmed bookings will appear here once accepted by the mentor."
+            description="Sessions become Confirmed once accepted by the mentor and paid by the founder."
           />
         ) : (
           <div className="bg-white border border-[#789783]/25 rounded-lg divide-y divide-[#789783]/15">
-            {upcoming.map((s) => (
-              <div
-                key={s.id}
-                className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-[#789783]">
-                      {s.bookingId || s.id}
-                    </span>
-                    <span className="text-sm font-semibold text-[#24332B]">
-                      {s.topic}
-                    </span>
-                    <StatusBadge status={s.status} />
+            {upcoming.map((s) => {
+              const mapUrl =
+                s.meetingMode === 'in_person'
+                  ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                      [s.meetingVenueName, s.meetingAddress, s.meetingCity]
+                        .filter(Boolean)
+                        .join(', ')
+                    )}`
+                  : '';
+              return (
+                <div
+                  key={s.id}
+                  className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs text-[#315C49] font-semibold">
+                        {s.bookingId || s.id}
+                      </span>
+                      <span className="text-sm font-semibold text-[#24332B]">
+                        {s.topic}
+                      </span>
+                      <StatusBadge status={s.status} />
+                      <StatusBadge status={s.paymentStatus || 'pending'} />
+                    </div>
+                    <p className="text-xs text-[#24332B]/70">
+                      {s.mentorName} with {s.founderName} ({s.founderBusiness}) •{' '}
+                      {formatShortDate(s.date)} at {s.time} ({s.sessionDurationMinutes || 45} mins)
+                    </p>
+                    {s.meetingMode === 'online' && (
+                      <p className="text-xs text-[#315C49]">
+                        Online ({s.meetingPlatform}): {s.meetingUrl}
+                      </p>
+                    )}
+                    {s.meetingMode === 'in_person' && (
+                      <p className="text-xs text-[#24332B]/80">
+                        Venue: {s.meetingVenueName} — {s.meetingAddress}, {s.meetingCity}
+                      </p>
+                    )}
                   </div>
-                  <p className="text-xs text-[#24332B]/70">
-                    {s.mentorName} with {s.founderName} ({s.founderBusiness}) •{' '}
-                    {formatShortDate(s.date)} at {s.time}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  {activeRole === 'mentor' &&
-                    canTransitionBooking(s.status, 'completed') && (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {s.meetingMode === 'online' && s.meetingUrl && (
+                      <a
+                        href={s.meetingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
+                      >
+                        Join Meeting
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {s.meetingMode === 'in_person' && mapUrl && (
+                      <a
+                        href={mapUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-[#315C49]/40 text-[#315C49] hover:bg-[#E8EFE9]"
+                      >
+                        Map Directions
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    {s.status === 'reschedule_requested' &&
+                      s.rescheduleInfo?.requestedBy !== activeRole &&
+                      onDecideReschedule && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onDecideReschedule(s.id, 'approve')}
+                            className="px-2.5 py-1.5 text-xs font-medium rounded-md bg-[#315C49] text-white"
+                          >
+                            Approve Reschedule
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDecideReschedule(s.id, 'decline')}
+                            className="px-2.5 py-1.5 text-xs font-medium rounded-md border border-rose-200 text-rose-800"
+                          >
+                            Decline
+                          </button>
+                        </>
+                      )}
+                    {activeRole === 'mentor' &&
+                      canTransitionBooking(s.status, 'completed') && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateBookingStatus(s.id, 'completed')}
+                          className="px-3 py-1.5 text-xs font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b] cursor-pointer"
+                        >
+                          Mark Completed
+                        </button>
+                      )}
+                    {onRequestReschedule && s.status === 'confirmed' && (
                       <button
                         type="button"
-                        onClick={() => onUpdateBookingStatus(s.id, 'completed')}
-                        className="px-3 py-1.5 text-xs font-medium rounded-md bg-[#315C49] text-white hover:bg-[#274b3b]"
+                        onClick={() => setRescheduleTarget(s)}
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#789783]/35 text-[#24332B] hover:bg-[#E8EFE9] cursor-pointer"
                       >
-                        Mark Completed
+                        Reschedule
                       </button>
                     )}
-                  {canTransitionBooking(s.status, 'cancelled') && (
-                    <button
-                      type="button"
-                      onClick={() => setCancelTarget(s)}
-                      className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#789783]/35 text-[#24332B]/80 hover:bg-[#F7F8F5]"
-                    >
-                      Cancel
-                    </button>
-                  )}
+                    {canTransitionBooking(s.status, 'cancelled') && (
+                      <button
+                        type="button"
+                        onClick={() => setCancelTarget(s)}
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border border-[#789783]/35 text-[#24332B]/80 hover:bg-[#F7F8F5] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -678,9 +987,7 @@ function MentorSessionsView({
                         {s.topic}
                       </span>
                       <StatusBadge status="completed" />
-                      {s.isDemo && (
-                        <span className="text-[11px] text-[#789783]">Demo record</span>
-                      )}
+                      <StatusBadge status={s.paymentStatus || 'paid'} />
                     </div>
                     <p className="text-xs text-[#24332B]/70 mt-0.5">
                       {s.mentorName} • {s.founderName} ({s.founderBusiness}) •{' '}
@@ -774,7 +1081,11 @@ function MentorSessionsView({
         title="Cancel confirmed session?"
         message={
           cancelTarget
-            ? `Cancel ${cancelTarget.id} scheduled for ${formatShortDate(cancelTarget.date)} at ${cancelTarget.time}? The slot will be released.`
+            ? `Cancel ${cancelTarget.bookingId || cancelTarget.id} scheduled for ${formatShortDate(cancelTarget.date)} at ${cancelTarget.time}?${
+                cancelTarget.paymentStatus === 'paid'
+                  ? ` A refund of ${formatCurrency(cancelTarget.sessionPrice)} will be triggered.`
+                  : ''
+              }`
             : ''
         }
         confirmLabel="Cancel Session"
@@ -786,6 +1097,15 @@ function MentorSessionsView({
           if (target) onUpdateBookingStatus(target.id, 'cancelled');
         }}
       />
+
+      <RescheduleModal
+        open={Boolean(rescheduleTarget)}
+        booking={rescheduleTarget}
+        onClose={() => setRescheduleTarget(null)}
+        onSubmit={async (bookingId, payload) =>
+          onRequestReschedule ? onRequestReschedule(bookingId, payload) : { ok: false }
+        }
+      />
     </div>
   );
 }
@@ -793,6 +1113,8 @@ function MentorSessionsView({
 function MentorEarningsView({
   mentors,
   bookings,
+  payments = [],
+  paymentConfig = null,
   activeRole,
   activeMentorId,
   currentIdentity,
@@ -805,14 +1127,14 @@ function MentorEarningsView({
     return bookings.filter((b) => b.founderId === currentIdentity?.id);
   }, [bookings, activeRole, activeMentorId, currentIdentity?.id]);
 
+  const paidValue = scoped
+    .filter((b) => b.paymentStatus === 'paid')
+    .reduce((sum, b) => sum + b.sessionPrice, 0);
   const completedValue = scoped
-    .filter((b) => b.status === 'completed')
+    .filter((b) => b.status === 'completed' && b.paymentStatus === 'paid')
     .reduce((sum, b) => sum + b.sessionPrice, 0);
-  const confirmedValue = scoped
-    .filter((b) => b.status === 'confirmed')
-    .reduce((sum, b) => sum + b.sessionPrice, 0);
-  const pendingValue = scoped
-    .filter((b) => b.status === 'pending')
+  const awaitingPaymentValue = scoped
+    .filter((b) => b.status === 'accepted_awaiting_payment')
     .reduce((sum, b) => sum + b.sessionPrice, 0);
 
   const reviewed = scoped.filter((b) => b.review);
@@ -827,19 +1149,19 @@ function MentorEarningsView({
   return (
     <div className="space-y-5">
       <SectionHeader
-        title={activeRole === 'mentor' ? 'Mentor Earnings Summary' : 'My Session Payment Summary'}
+        title={activeRole === 'mentor' ? 'Mentor Earnings & Payments' : 'My Session Payment Summary'}
         subtitle={
           activeRole === 'mentor'
-            ? `Session value overview for ${activeMentor?.name || 'your profile'}. Actual payouts require backend Razorpay settlement.`
-            : `Private booking estimates for ${currentIdentity?.name || 'your account'}. Real payments are pending backend integration.`
+            ? `Verified Razorpay payments and upcoming session fees for ${activeMentor?.name || 'your profile'}.`
+            : `Private payment summary for ${currentIdentity?.name || 'your account'}.`
         }
       />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Completed Estimate', value: formatCurrency(completedValue) },
-          { label: 'Confirmed Upcoming', value: formatCurrency(confirmedValue) },
-          { label: 'Pending Requests', value: formatCurrency(pendingValue) },
+          { label: 'Total Paid & Verified', value: formatCurrency(paidValue) },
+          { label: 'Completed Sessions', value: formatCurrency(completedValue) },
+          { label: 'Awaiting Founder Payment', value: formatCurrency(awaitingPaymentValue) },
           { label: 'Avg Review Rating', value: avgRating === '—' ? '—' : `${avgRating} / 5` },
         ].map((metric) => (
           <div
@@ -860,21 +1182,23 @@ function MentorEarningsView({
             <h2 className="text-sm font-semibold text-[#24332B]">
               Session Payment Ledger{demoMode ? ' (Demo)' : ''}
             </h2>
-            <span className="text-xs text-[#789783]">{scoped.length} records</span>
+            <span className="text-xs text-[#789783]">
+              {scoped.length} bookings · {payments.length} gateway records
+            </span>
           </div>
           {scoped.length === 0 ? (
             <div className="p-6 text-sm text-[#24332B]/65 text-center">
               No session records found for this account.
             </div>
           ) : (
-            <table className="w-full text-left text-sm min-w-[560px]">
+            <table className="w-full text-left text-sm min-w-[620px]">
               <thead className="bg-[#F7F8F5] text-xs uppercase text-[#24332B]/65 border-b border-[#789783]/15">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Booking</th>
                   <th className="px-4 py-2.5 font-medium">Date</th>
                   <th className="px-4 py-2.5 font-medium">Amount</th>
-                  <th className="px-4 py-2.5 font-medium">Session</th>
-                  <th className="px-4 py-2.5 font-medium">Payment Status</th>
+                  <th className="px-4 py-2.5 font-medium">Booking Status</th>
+                  <th className="px-4 py-2.5 font-medium">Payment / Txn ID</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#789783]/15">
@@ -898,10 +1222,12 @@ function MentorEarningsView({
                       <StatusBadge status={b.status} />
                     </td>
                     <td className="px-4 py-3">
-                      <StatusBadge
-                        status={b.paymentStatus}
-                        label="Pending backend"
-                      />
+                      <StatusBadge status={b.paymentStatus || 'pending'} />
+                      {b.paymentTransactionId && (
+                        <div className="font-mono text-[11px] text-[#24332B]/65 mt-0.5">
+                          {b.paymentTransactionId}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -912,21 +1238,28 @@ function MentorEarningsView({
 
         <PaymentSummaryPanel
           title="Gateway & Settlement Status"
-          referenceLabel="Gateway"
-          referenceId="Razorpay (not connected)"
+          referenceLabel="Gateway Mode"
+          gatewayConfig={paymentConfig}
+          referenceId={
+            paymentConfig?.configured
+              ? `Razorpay (${paymentConfig.mode})`
+              : 'Simulated Demo Payment Mode'
+          }
           lineItems={[
-            { label: 'Completed session estimate', amount: completedValue },
-            { label: 'Confirmed upcoming estimate', amount: confirmedValue },
+            { label: 'Verified & Paid', amount: paidValue },
+            { label: 'Awaiting Founder Payment', amount: awaitingPaymentValue },
           ]}
-          totalAmount={completedValue + confirmedValue}
-          paymentStatus="awaiting_backend"
+          totalAmount={paidValue}
+          paymentStatus={paidValue > 0 ? 'paid' : 'pending'}
         />
       </div>
 
       <div className="text-xs text-[#24332B]/65 flex items-center gap-1.5">
         <IndianRupee className="w-3.5 h-3.5 text-[#789783] shrink-0" aria-hidden="true" />
         <span>
-          Displayed figures are prototype estimates and do not represent verified or settled real-world payouts.
+          {paymentConfig?.configured
+            ? 'Live/Test Razorpay Checkout & HMAC signature verification active via backend environment credentials.'
+            : 'Development Sandbox active (HMAC-verified server-side). Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET in backend/.env for live Razorpay Checkout.'}
         </span>
       </div>
     </div>

@@ -26,29 +26,53 @@ import {
 } from './storage.js';
 
 export const STATUS_STYLES = {
+  draft: 'bg-stone-100 text-stone-700 border-stone-300',
+  submitted: 'bg-amber-50 text-amber-800 border-amber-200',
   pending: 'bg-amber-50 text-amber-800 border-amber-200',
+  accepted_awaiting_payment: 'bg-sky-50 text-sky-800 border-sky-200',
+  awaiting_payment: 'bg-amber-50 text-amber-900 border-amber-300',
   confirmed: 'bg-[#E8EFE9] text-[#315C49] border-[#789783]/40',
   accepted: 'bg-[#E8EFE9] text-[#315C49] border-[#789783]/40',
+  processing: 'bg-indigo-50 text-indigo-800 border-indigo-200',
   dispatched: 'bg-sky-50 text-sky-800 border-sky-200',
   completed: 'bg-[#315C49] text-white border-[#315C49]',
   delivered: 'bg-[#315C49] text-white border-[#315C49]',
+  reschedule_requested: 'bg-amber-100 text-amber-900 border-amber-300',
   rejected: 'bg-rose-50 text-rose-800 border-rose-200',
   cancelled: 'bg-stone-100 text-stone-600 border-stone-200',
   open: 'bg-[#E8EFE9] text-[#315C49] border-[#789783]/40',
+  paid: 'bg-[#E8EFE9] text-[#315C49] border-[#789783]/40',
+  failed: 'bg-rose-50 text-rose-800 border-rose-200',
+  refunded: 'bg-stone-100 text-stone-700 border-stone-300',
+  created: 'bg-amber-50 text-amber-800 border-amber-200',
+  order_created: 'bg-amber-50 text-amber-800 border-amber-200',
   awaiting_backend: 'bg-stone-100 text-[#24332B] border-[#789783]/30',
+  not_required: 'bg-stone-100 text-[#24332B] border-[#789783]/30',
 };
 
 export const STATUS_LABELS = {
-  pending: 'Pending',
+  draft: 'Draft',
+  submitted: 'Submitted',
+  pending: 'Requested',
+  accepted_awaiting_payment: 'Accepted – Awaiting payment',
+  awaiting_payment: 'Awaiting Payment',
   confirmed: 'Confirmed',
   accepted: 'Accepted',
+  processing: 'Processing',
   dispatched: 'Dispatched',
   completed: 'Completed',
   delivered: 'Delivered',
+  reschedule_requested: 'Reschedule Requested',
   rejected: 'Rejected',
   cancelled: 'Cancelled',
   open: 'Open',
-  awaiting_backend: 'Pending backend',
+  paid: 'Paid',
+  failed: 'Payment Failed',
+  refunded: 'Refunded',
+  created: 'Created',
+  order_created: 'Created',
+  awaiting_backend: 'Demo Mode Ready',
+  not_required: 'Net / COD Terms',
 };
 
 export function StatusBadge({ status, label }) {
@@ -240,9 +264,10 @@ export function PaymentSummaryPanel({
   lineItems = [],
   totalAmount = 0,
   paymentStatus = 'awaiting_backend',
+  gatewayConfig = null,
   compact = false,
 }) {
-  const gateway = getRazorpayConfigStatus();
+  const gateway = getRazorpayConfigStatus(gatewayConfig);
   const statusInfo =
     PAYMENT_STATUS_META[paymentStatus] || PAYMENT_STATUS_META.awaiting_backend;
 
@@ -277,7 +302,7 @@ export function PaymentSummaryPanel({
       )}
 
       <div className="pt-2 border-t border-[#789783]/20 flex items-center justify-between">
-        <span className="text-sm font-semibold text-[#24332B]">Total Estimate</span>
+        <span className="text-sm font-semibold text-[#24332B]">Total Amount</span>
         <span className="text-base font-semibold text-[#315C49]">
           {formatCurrency(totalAmount)}
         </span>
@@ -287,11 +312,10 @@ export function PaymentSummaryPanel({
         <ShieldCheck className="w-4 h-4 text-[#315C49] shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <p className="font-medium text-[#24332B]">
-            Razorpay Integration: {gateway.mode}
+            Payment Gateway: {gateway.mode}
           </p>
           <p className="mt-0.5 leading-relaxed">
-            {statusInfo.description} No card details or Razorpay secrets are stored in
-            frontend code or browser storage.
+            {statusInfo.description} Simulated Demo Payments are validated and stored permanently on the backend. Live Razorpay Checkout activates automatically when gateway keys are configured.
           </p>
         </div>
       </div>

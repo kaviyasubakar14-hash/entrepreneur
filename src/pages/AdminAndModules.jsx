@@ -103,11 +103,15 @@ export function AdminPage() {
     );
   }
 
-  const handleStatusChange = (user, nextStatus) => {
-    updateVerificationStatus(user.id, nextStatus);
-    setFeedback(`${user.fullName} marked as ${nextStatus}.`);
-    if (selectedUser?.id === user.id) {
-      setSelectedUser({ ...user, verificationStatus: nextStatus });
+  const handleStatusChange = async (user, nextStatus) => {
+    const res = await updateVerificationStatus(user.id, nextStatus);
+    if (res?.ok !== false) {
+      setFeedback(`${user.fullName} marked as ${nextStatus}.`);
+      if (selectedUser?.id === user.id) {
+        setSelectedUser({ ...user, verificationStatus: nextStatus });
+      }
+    } else if (res?.error) {
+      setFeedback(res.error);
     }
   };
 

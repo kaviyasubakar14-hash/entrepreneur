@@ -46,6 +46,7 @@ import { useApp } from '../../store.jsx';
 import { GOVERNMENT_SCHEMES } from '../ai/aiContent.js';
 import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
 import ComplianceCentre from './ComplianceCentre.jsx';
+import { FounderSellerHubSection } from '../network/FounderSellerWorkspace.jsx';
 import {
   BUSINESS_DOMAINS,
   LEGAL_STRUCTURES,
@@ -1491,13 +1492,13 @@ export function FounderOverview() {
       icon: Sparkles,
     },
     {
-      to: '/mentor-hub',
+      to: '/mentor/discover',
       title: ti('founderHub.mentorTitle'),
       desc: ti('founderHub.mentorDesc'),
       icon: Users,
     },
     {
-      to: '/distributor-hub',
+      to: '/distributor/discover',
       title: ti('founderHub.distributorTitle'),
       desc: ti('founderHub.distributorDesc'),
       icon: Truck,
@@ -4445,7 +4446,9 @@ const NAV_GROUPS = [
       { path: 'inventory', fullPath: '/founder/inventory', labelKey: 'nav.inventory', icon: Package },
       { path: 'stock', fullPath: '/founder/stock', labelKey: 'nav.stock', icon: ArrowLeftRight },
       { path: 'sales', fullPath: '/founder/sales', labelKey: 'nav.sales', icon: ShoppingBag },
-      { path: 'expenses', fullPath: '/founder/expenses', labelKey: 'nav.expenses', icon: Receipt }
+      { path: 'expenses', fullPath: '/founder/expenses', labelKey: 'nav.expenses', icon: Receipt },
+      { path: 'catalogue', fullPath: '/founder/catalogue', directLabel: 'Seller Catalogue', icon: Package },
+      { path: 'orders', fullPath: '/founder/orders', directLabel: 'Incoming Orders', icon: Truck }
     ]
   },
   {
@@ -4525,7 +4528,7 @@ function FounderShell() {
           {allNavItems.map((item) => {
             const Icon = item.icon;
             const showLowBadge = item.path === 'inventory' && summary.lowStockProducts.length > 0;
-            const label = item.workspaceKey ? copy[item.workspaceKey] : t(item.labelKey);
+            const label = item.directLabel || (item.workspaceKey ? copy[item.workspaceKey] : t(item.labelKey));
             const targetTo = item.path === 'dashboard' ? basePath : `${basePath}/${item.path}`;
 
             return (
@@ -4613,6 +4616,8 @@ function FounderShell() {
           <Route path="stock" element={<StockMovement />} />
           <Route path="sales" element={<SalesManagement />} />
           <Route path="expenses" element={<ExpenseManagement />} />
+          <Route path="catalogue" element={<FounderSellerHubSection mode="catalogue" />} />
+          <Route path="orders" element={<FounderSellerHubSection mode="orders" />} />
           <Route path="analytics" element={<ProfitAnalytics />} />
           <Route path="customers" element={<CustomerRecords />} />
           <Route path="compliance" element={<ComplianceAndDocuments />} />
