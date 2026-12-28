@@ -45,6 +45,11 @@ function NetworkRouteWrapper() {
   );
 }
 
+function AiRouteWrapper() {
+  const { currentUser } = useApp();
+  return <AiRoutes key={currentUser?.id || 'guest'} />;
+}
+
 export default function App() {
   return (
     <LanguageProvider>
@@ -72,8 +77,8 @@ export default function App() {
               <Route path="/admin" element={<AdminPage />} />
               <Route path="/founder-hub/*" element={<FounderDashboard />} />
               <Route path="/founder/*" element={<FounderDashboard />} />
-              <Route path="/ai-guidance/*" element={<AiRoutes />} />
-              <Route path="/ai/*" element={<AiRoutes />} />
+              <Route path="/ai-guidance/*" element={<AiRouteWrapper />} />
+              <Route path="/ai/*" element={<AiRouteWrapper />} />
               <Route
                 path="/mentor-hub"
                 element={<Navigate to="/mentor/discover" replace />}

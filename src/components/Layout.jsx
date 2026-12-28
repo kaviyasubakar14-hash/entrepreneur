@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
+  AlertTriangle,
   Bell,
   Briefcase,
   ChevronDown,
@@ -321,6 +322,7 @@ export function AppShell({ children }) {
     updateSettings,
     notifications,
     unreadCount,
+    refreshNotifications,
     markAllNotificationsRead,
     markNotificationRead,
   } = useApp();
@@ -594,8 +596,10 @@ export function AppShell({ children }) {
               <button
                 type="button"
                 onClick={() => {
-                  setNotifOpen((prev) => !prev);
+                  const nextOpen = !notifOpen;
+                  setNotifOpen(nextOpen);
                   setProfileOpen(false);
+                  if (nextOpen) refreshNotifications?.();
                 }}
                 aria-label={t('nav.notifications')}
                 className="relative rounded-lg border p-2 transition-opacity hover:opacity-80 cursor-pointer"
@@ -608,18 +612,23 @@ export function AppShell({ children }) {
                 <Bell className="h-4 w-4" />
                 {unreadCount > 0 && (
                   <span
-                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full"
-                    style={{ backgroundColor: 'var(--primary)' }}
-                  />
+                    className="absolute -right-1.5 -top-1.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-white shadow-xs"
+                    style={{ backgroundColor: '#315C49' }}
+                  >
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
                 )}
               </button>
 
               {notifOpen && (
                 <div
-                  className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border popover-shadow z-30"
+                  className="absolute right-0 mt-2 w-[22rem] max-w-[calc(100vw-1.5rem)] rounded-xl border popover-shadow z-30 overflow-hidden"
                   style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
                 >
-                  <div className="flex items-center justify-between border-b px-4 py-3">
+                  <div
+                    className="flex items-center justify-between border-b px-4 py-3"
+                    style={{ backgroundColor: '#FAF8F2', borderColor: 'var(--border)' }}
+                  >
                     <div className="flex items-center gap-2">
                       <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
                         {t('nav.notifications')}
@@ -631,13 +640,13 @@ export function AppShell({ children }) {
                         type="button"
                         onClick={markAllNotificationsRead}
                         className="text-xs font-medium hover:underline cursor-pointer"
-                        style={{ color: 'var(--primary)' }}
+                        style={{ color: '#315C49' }}
                       >
                         {t('nav.markAllRead')}
                       </button>
                     )}
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y">
+                  <div className="max-h-80 overflow-y-auto divide-y" style={{ borderColor: 'var(--border)' }}>
                     {notifications.length === 0 ? (
                       <p
                         className="px-4 py-8 text-center text-sm"
@@ -646,35 +655,109 @@ export function AppShell({ children }) {
                         {t('nav.noNotifications')}
                       </p>
                     ) : (
-                      notifications.map((n) => (
-                        <button
-                          key={n.id}
-                          type="button"
-                          onClick={() => markNotificationRead(n.id)}
-                          className="w-full px-4 py-3 text-left transition-colors hover:opacity-90 cursor-pointer"
-                          style={{
-                            backgroundColor: n.read ? 'transparent' : 'var(--surface-subtle)',
-                          }}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
-                              {n.title}
-                            </p>
-                            <span
-                              className="shrink-0 text-[11px]"
-                              style={{ color: 'var(--text-subtle)' }}
-                            >
-                              {n.time}
-                            </span>
-                          </div>
-                          <p
-                            className="mt-1 text-xs leading-relaxed"
-                            style={{ color: 'var(--text-muted)' }}
+                      notifications.map((n) => {
+                        const isUnread = !n.is_read && !n.read;
+                        const isLowStock = n.notification_type === 'low_stock';
+                        const timestamp = n.created_at
+                          ? new Date(n.created_at).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : n.time || '';
+
+                        return (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              markNotificationRead(n.id);
+                              if (isLowStock) {
+                                setNotifOpen(false);
+                                navigate('/founder-hub/inventory');
+                              }
+                            }}
+                            className="w-full px-4 py-3 text-left transition-colors hover:opacity-90 cursor-pointer"
+                            style={{
+                              backgroundColor: isUnread
+                                ? isLowStock
+                                  ? '#F7F1E5'
+                                  : '#E8EFE9'
+                                : 'transparent',
+                            }}
                           >
-                            {n.message}
-                          </p>
-                        </button>
-                      ))
+                            <div className="flex items-start gap-2.5">
+                              {isLowStock && (
+                                <span
+                                  className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border"
+                                  style={{
+                                    backgroundColor: '#E9DCC2',
+                                    borderColor: '#B6A078',
+                                    color: '#183D32',
+                                  }}
+                                >
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                </span>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <p
+                                    className="text-xs font-semibold truncate"
+                                    style={{ color: isLowStock ? '#183D32' : 'var(--text)' }}
+                                  >
+                                    {isLowStock && n.product_name
+                                      ? n.product_name
+                                      : n.title}
+                                  </p>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {isLowStock && n.current_stock !== null && n.current_stock !== undefined && (
+                                      <span
+                                        className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
+                                        style={{
+                                          backgroundColor:
+                                            Number(n.current_stock) === 0 ? '#991B1B' : '#315C49',
+                                          color: '#FFFFFF',
+                                        }}
+                                      >
+                                        {n.current_stock} left
+                                      </span>
+                                    )}
+                                    {isUnread && (
+                                      <span
+                                        className="h-2 w-2 rounded-full"
+                                        style={{ backgroundColor: '#315C49' }}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                                <p
+                                  className="mt-1 text-xs leading-relaxed"
+                                  style={{ color: 'var(--text-muted)' }}
+                                >
+                                  {n.message}
+                                </p>
+                                <div className="mt-1.5 flex items-center justify-between gap-2">
+                                  <span
+                                    className="text-[11px]"
+                                    style={{ color: 'var(--text-subtle)' }}
+                                  >
+                                    {timestamp}
+                                  </span>
+                                  {isLowStock && (
+                                    <span
+                                      className="text-[11px] font-medium"
+                                      style={{ color: '#315C49' }}
+                                    >
+                                      View Inventory →
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
                     )}
                   </div>
                 </div>

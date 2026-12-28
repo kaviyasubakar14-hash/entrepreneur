@@ -9,6 +9,26 @@ export function extractBearerToken(req) {
   return token || null;
 }
 
+function isTransientAuthError(error) {
+  if (!error) return false;
+  const msg = String(error.message || '');
+  return (
+    error.name === 'AuthRetryableFetchError' ||
+    error.status === 0 ||
+    error.status >= 500 ||
+    /fetch failed|network|timeout|ECONNRESET|ETIMEDOUT|UND_ERR/i.test(msg)
+  );
+}
+
+async function verifyTokenWithRetry(token) {
+  let result = await supabaseAdmin.auth.getUser(token);
+  if (result.error && isTransientAuthError(result.error)) {
+    await new Promise((r) => setTimeout(r, 250));
+    result = await supabaseAdmin.auth.getUser(token);
+  }
+  return result;
+}
+
 /**
  * Verifies the Supabase Auth JWT and attaches:
  * - req.user (auth user object)
@@ -27,14 +47,30 @@ export async function requireAuth(req, res, next) {
     const token = extractBearerToken(req);
     if (!token) {
       return res.status(401).json({
-        error: 'Authentication required. Missing Bearer token.',
+        error: 'Authentication required. Please log in again.',
+        errorCode: 'missingToken',
       });
     }
 
-    const { data, error } = await supabaseAdmin.auth.getUser(token);
-    if (error || !data?.user) {
+    const { data, error } = await verifyTokenWithRetry(token);
+    if (error) {
+      console.warn('[authMiddleware] getUser error:', error.name, error.status, error.message);
+      if (isTransientAuthError(error)) {
+        return res.status(503).json({
+          error: 'Temporary connection issue verifying your session. Please try again in a moment.',
+          errorCode: 'authUnavailable',
+        });
+      }
       return res.status(401).json({
         error: 'Invalid or expired session token. Please log in again.',
+        errorCode: 'invalidToken',
+      });
+    }
+
+    if (!data?.user) {
+      return res.status(401).json({
+        error: 'Invalid or expired session token. Please log in again.',
+        errorCode: 'invalidToken',
       });
     }
 
@@ -51,8 +87,11 @@ export async function requireAuth(req, res, next) {
     req.profile = profile || null;
     return next();
   } catch (err) {
-    console.error('[authMiddleware] error:', err?.message || err);
-    return res.status(500).json({ error: 'Authentication verification failed.' });
+    console.error('[authMiddleware] unexpected error:', err?.message || err);
+    return res.status(503).json({
+      error: 'Temporary connection issue verifying your session. Please try again.',
+      errorCode: 'authUnavailable',
+    });
   }
 }
 

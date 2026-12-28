@@ -530,5 +530,56 @@
       "sales": "How can I increase my sales?",
       "schemes": "Which government schemes may support my business?"
     }
+  },
+  "floatingAi": {
+    "title": "Udyora AI",
+    "subtitle": "Temporary text assistant",
+    "toggleOpen": "Open AI text assistant",
+    "toggleClose": "Close and clear AI chat",
+    "emptyTitle": "Ask a quick business question",
+    "emptyDesc": "Type in English, Tamil, Telugu, Kannada, or Hindi. Replies match your message language.",
+    "placeholder": "Type your question...",
+    "send": "Send message",
+    "thinking": "Thinking...",
+    "error": "Unable to respond right now. Please try again.",
+    "privacyNote": "Temporary chat · Messages clear when closed"
+  },
+  "smartExp": {
+    "title": "Smart Expense Management",
+    "total": "Total",
+    "paid": "Paid",
+    "pending": "Pending",
+    "tabOverview": "Overview & Ledger",
+    "tabStaff": "Staff & Salaries",
+    "catRaw": "Raw Materials",
+    "catStaff": "Staff Salary",
+    "catTravel": "Travel & Delivery",
+    "catUtilities": "Electricity & Utilities",
+    "catOther": "Other Expenses",
+    "allTime": "All Time",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "quarterly": "Quarterly",
+    "yearly": "Yearly",
+    "customRange": "Custom Range",
+    "chartByCategory": "Category-wise Expense Breakdown",
+    "chartMonthly": "Monthly Expense Summary"
+  },
+  "daily": {
+    "tabProducts": "Products & Stock",
+    "openingTitle": "Daily Morning Opening Stock",
+    "closingFormula": "Opening Stock + Stock Added − Sold − Outflows = Closing Stock",
+    "saveOpening": "Save Morning Opening Stock",
+    "recipeTitle": "Product Recipe & Unit Cost",
+    "productionTitle": "Record Production Batch",
+    "quickExpenseTitle": "Quick Daily Expense Entry",
+    "profitTitle": "Daily & Period Profit Analytics",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "thisWeek": "This Week",
+    "thisMonth": "This Month",
+    "customRange": "Custom Range",
+    "otherSale": "Other Sale"
   }
 }

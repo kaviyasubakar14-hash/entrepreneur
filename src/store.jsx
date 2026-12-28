@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { apiRequest, getAccessToken, setAccessToken } from './services/apiClient';
+import { apiRequest, getAccessToken, setAccessToken, setSessionTokens } from './services/apiClient';
+import { clearAiUserCache, setActiveAiUserId, wipeLegacyGlobalAiStorage } from './modules/ai/aiService';
 
 const STORAGE_KEYS = {
   users: 'udyora_users_v1',
@@ -425,18 +426,153 @@ export function AppProvider({ children }) {
     };
   });
 
-  const [notifications, setNotifications] = useState(() =>
-    readStorage(STORAGE_KEYS.notifications, SEEDED_NOTIFICATIONS)
-  );
+  // Notifications strictly backed by Supabase (/api/notifications)
+  const [notifications, setNotifications] = useState([]);
+  const [serverUnreadCount, setServerUnreadCount] = useState(0);
 
   const [inquiries, setInquiries] = useState(() =>
     readStorage(STORAGE_KEYS.inquiries, [])
   );
 
+  // Active confirmed business — strictly sourced from Supabase (/api/businesses/active)
+  const [activeBusiness, setActiveBusiness] = useState(null);
+  const [activeBusinessLoading, setActiveBusinessLoading] = useState(false);
+
   const currentUser = useMemo(
     () => users.find((u) => u.id === currentUserId) || null,
     [users, currentUserId]
   );
+
+  function mapSupabaseProfile(p, rd = {}) {
+    const normalizedDetails =
+      p.role === 'founder'
+        ? {
+            ...rd,
+            businessName: rd.business_name || rd.businessName || '',
+            businessStage: rd.business_stage || rd.businessStage || 'Idea',
+            industry: rd.business_category || rd.industry || '',
+            businessDomain: rd.business_domain || rd.businessDomain || '',
+            businessSubdomain: rd.business_subdomain || rd.businessSubdomain || '',
+            secondaryDomains: Array.isArray(rd.secondary_domains)
+              ? rd.secondary_domains
+              : rd.secondaryDomains || [],
+            legalStructure: rd.legal_structure || rd.legalStructure || 'Sole Proprietorship',
+            businessActivities: Array.isArray(rd.business_activities)
+              ? rd.business_activities
+              : rd.businessActivities || [],
+            annualTurnoverBand: rd.annual_turnover_band || rd.annualTurnoverBand || 'Under ₹12L',
+            employeeCount: Number(rd.employee_count ?? rd.employeeCount ?? 0) || 0,
+            hasPhysicalPremises: Boolean(rd.has_physical_premises ?? rd.hasPhysicalPremises),
+            interstateSales: Boolean(rd.interstate_sales ?? rd.interstateSales),
+            sellsOnline: Boolean(rd.sells_online ?? rd.sellsOnline),
+            exportsGoodsOrServices: Boolean(
+              rd.exports_goods_or_services ?? rd.exportsGoodsOrServices
+            ),
+            businessLocation: rd.business_location || rd.businessLocation || '',
+            businessDescription: rd.business_description || rd.businessDescription || '',
+            productsAndServices: rd.products_and_services || rd.productsAndServices || '',
+            fundingRange: rd.funding_range || rd.fundingRange || 'Under ₹5L',
+          }
+        : rd;
+
+    return {
+      id: p.id,
+      fullName: p.full_name || 'Entrepreneur',
+      mobile: p.phone || '',
+      email: p.email,
+      role: p.role || 'founder',
+      state: p.state || '',
+      district: p.district || '',
+      city: p.city || '',
+      language: p.preferred_language || 'en',
+      bio: p.bio || '',
+      verificationStatus: p.verification_status || 'verified',
+      details: normalizedDetails,
+      createdAt: p.created_at || new Date().toISOString(),
+    };
+  }
+
+  const refreshActiveBusiness = async () => {
+    const token = getAccessToken();
+    if (!token) {
+      setActiveBusiness(null);
+      setActiveBusinessLoading(false);
+      return null;
+    }
+    setActiveBusinessLoading(true);
+    try {
+      const res = await apiRequest('/businesses/active');
+      const biz = res?.business || null;
+      setActiveBusiness(biz);
+      return biz;
+    } catch {
+      setActiveBusiness(null);
+      return null;
+    } finally {
+      setActiveBusinessLoading(false);
+    }
+  };
+
+  const confirmBusiness = async (payload) => {
+    if (!getAccessToken()) {
+      return {
+        ok: false,
+        error: 'Please sign in with your Udyora account to confirm and save your business in Supabase.',
+      };
+    }
+    try {
+      const res = await apiRequest('/businesses/confirm', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const biz = res?.business || null;
+      setActiveBusiness(biz);
+      if (biz && currentUserId) {
+        setUsers((prev) =>
+          prev.map((u) =>
+            u.id === currentUserId
+              ? {
+                  ...u,
+                  details: {
+                    ...(u.details || {}),
+                    businessName: biz.business_name,
+                    industry: biz.category,
+                    businessDescription: biz.description,
+                  },
+                }
+              : u
+          )
+        );
+      }
+      return {
+        ok: true,
+        business: biz,
+        duplicateAvoided: Boolean(res?.duplicateAvoided),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err?.message || 'Unable to confirm business right now.',
+      };
+    }
+  };
+
+  const updateActiveBusiness = async (businessId, updates) => {
+    if (!getAccessToken()) {
+      return { ok: false, error: 'Please sign in to update your business.' };
+    }
+    try {
+      const res = await apiRequest(`/businesses/${businessId}`, {
+        method: 'PUT',
+        body: JSON.stringify(updates),
+      });
+      const biz = res?.business || null;
+      if (biz?.is_active) setActiveBusiness(biz);
+      return { ok: true, business: biz };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Unable to update business.' };
+    }
+  };
 
   const t = UI_TEXT[settings.language] || UI_TEXT.English;
 
@@ -467,184 +603,246 @@ export function AppProvider({ children }) {
   }, [settings]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.notifications, notifications);
-  }, [notifications]);
-
-  useEffect(() => {
     writeStorage(STORAGE_KEYS.inquiries, inquiries);
   }, [inquiries]);
+
+  const refreshNotifications = async () => {
+    if (!getAccessToken()) {
+      setNotifications([]);
+      setServerUnreadCount(0);
+      return [];
+    }
+    try {
+      const res = await apiRequest('/notifications');
+      const list = Array.isArray(res?.notifications) ? res.notifications : [];
+      setNotifications(list);
+      setServerUnreadCount(
+        Number.isFinite(Number(res?.unreadCount))
+          ? Number(res.unreadCount)
+          : list.filter((n) => !n.is_read && !n.read).length
+      );
+      return list;
+    } catch {
+      return [];
+    }
+  };
+
+  const checkStockAlerts = async (items) => {
+    if (!getAccessToken()) return null;
+    const list = Array.isArray(items) ? items : [items];
+    const clean = list
+      .filter((it) => it && (it.productId || it.id))
+      .map((it) => ({
+        productId: String(it.productId || it.id),
+        productName: String(it.productName || it.name || 'Product'),
+        currentStock: Math.max(0, Math.floor(Number(it.currentStock ?? it.quantity) || 0)),
+      }));
+    if (clean.length === 0) return null;
+    try {
+      const res = await apiRequest('/notifications/check-stock', {
+        method: 'POST',
+        body: JSON.stringify({ items: clean }),
+      });
+      await refreshNotifications();
+      return res;
+    } catch {
+      return null;
+    }
+  };
 
   const addNotification = (title, message) => {
     const entry = {
       id: `notif-${Date.now()}`,
       title,
       message,
-      time: 'Just now',
+      created_at: new Date().toISOString(),
+      is_read: false,
       read: false,
+      notification_type: 'general',
     };
-    setNotifications((prev) => [entry, ...prev].slice(0, 20));
+    setNotifications((prev) => [entry, ...prev].slice(0, 30));
+    setServerUnreadCount((c) => c + 1);
   };
 
-  const markAllNotificationsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  const markAllNotificationsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true, is_read: true })));
+    setServerUnreadCount(0);
+    if (getAccessToken()) {
+      try {
+        await apiRequest('/notifications/read-all', { method: 'PUT' });
+        await refreshNotifications();
+      } catch {
+        // Keep optimistic state
+      }
+    }
   };
 
-  const markNotificationRead = (id) => {
+  const markNotificationRead = async (id) => {
+    const target = notifications.find((n) => n.id === id);
+    const wasUnread = target && !target.is_read && !target.read;
     setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+      prev.map((n) => (n.id === id ? { ...n, read: true, is_read: true } : n))
     );
+    if (wasUnread) {
+      setServerUnreadCount((c) => Math.max(0, c - 1));
+    }
+    if (getAccessToken() && target && !String(id).startsWith('notif-')) {
+      try {
+        await apiRequest(`/notifications/${id}/read`, { method: 'PUT' });
+        await refreshNotifications();
+      } catch {
+        // Keep optimistic state
+      }
+    }
   };
 
-  const register = (payload) => {
+  // Keep notification bell live without full page refresh
+  useEffect(() => {
+    if (!currentUserId || !getAccessToken()) {
+      setNotifications([]);
+      setServerUnreadCount(0);
+      return;
+    }
+    refreshNotifications();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshNotifications();
+      }
+    }, 15000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshNotifications();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [currentUserId, activeBusiness?.business_id]);
+
+  const register = async (payload) => {
     const mobile = normalizeMobile(payload.mobile);
     const email = String(payload.email || '').trim().toLowerCase();
 
-    if (users.some((u) => normalizeMobile(u.mobile) === mobile)) {
+    try {
+      const res = await apiRequest('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: payload.fullName.trim(),
+          mobile,
+          phone: mobile,
+          email,
+          password: payload.password,
+          role: payload.role,
+          state: payload.state,
+          district: payload.district.trim(),
+          city: payload.city.trim(),
+          preferredLanguage: payload.language || 'en',
+          details: payload.details || {},
+        }),
+      });
+
+      if (res?.session?.access_token) {
+        setSessionTokens(res.session);
+      }
+      const mapped = mapSupabaseProfile(res.user, payload.details || {});
+      setUsers((prev) =>
+        prev.some((u) => u.id === mapped.id)
+          ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+          : [mapped, ...prev]
+      );
+      setCurrentUserId(mapped.id);
+      setActiveBusiness(null); // New account starts with no confirmed business until confirmed in AI Guidance
+      if (payload.language && UI_TEXT[payload.language]) {
+        setSettings((prev) => ({ ...prev, language: payload.language }));
+      }
+      return { ok: true, user: mapped };
+    } catch (err) {
       return {
         ok: false,
-        errorCode: 'duplicateMobile',
-        error: 'An account with this mobile number already exists.',
+        errorCode: err?.code || null,
+        error: err?.message || 'Unable to register account. Please try again.',
       };
     }
-    if (users.some((u) => u.email.toLowerCase() === email)) {
-      return {
-        ok: false,
-        errorCode: 'duplicateEmail',
-        error: 'An account with this email address already exists.',
-      };
-    }
-
-    const newUser = {
-      id: `usr-${Date.now()}`,
-      fullName: payload.fullName.trim(),
-      mobile,
-      email,
-      password: payload.password,
-      role: payload.role,
-      state: payload.state,
-      district: payload.district.trim(),
-      city: payload.city.trim(),
-      language: payload.language || 'English',
-      bio: '',
-      // Founders are active immediately; mentors & distributors start pending admin review.
-      verificationStatus: payload.role === 'founder' ? 'verified' : 'pending',
-      details: payload.details || {},
-      createdAt: new Date().toISOString(),
-    };
-
-    setUsers((prev) => [newUser, ...prev]);
-    setCurrentUserId(newUser.id);
-    setSettings((prev) => ({ ...prev, language: newUser.language }));
-    addNotification(
-      'Account created',
-      `Welcome, ${newUser.fullName}. Your ${ROLE_LABELS[newUser.role]} profile is saved locally.`
-    );
-    return { ok: true, user: newUser };
   };
 
-  const login = (identifierInput, password) => {
+  const login = async (identifierInput, password) => {
     const raw = String(identifierInput || '').trim();
-    const isEmail = raw.includes('@');
-    const mobile = normalizeMobile(raw);
-    const email = raw.toLowerCase();
+    try {
+      const res = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          identifier: raw,
+          password,
+        }),
+      });
 
-    const match = users.find((u) =>
-      isEmail
-        ? u.email.toLowerCase() === email
-        : normalizeMobile(u.mobile) === mobile
-    );
-    if (!match) {
+      if (res?.session?.access_token) {
+        setSessionTokens(res.session);
+      }
+      const mapped = mapSupabaseProfile(res.user, {});
+      setUsers((prev) =>
+        prev.some((u) => u.id === mapped.id)
+          ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
+          : [mapped, ...prev]
+      );
+      setCurrentUserId(mapped.id);
+      await refreshActiveBusiness();
+      return { ok: true, user: mapped };
+    } catch (err) {
       return {
         ok: false,
-        errorCode: 'accountNotFound',
-        error: 'No account found with that email address or mobile number.',
+        errorCode: err?.code || null,
+        error: err?.message || 'Invalid email address or password.',
       };
     }
-    if (match.password !== password) {
-      return {
-        ok: false,
-        errorCode: 'wrongPassword',
-        error: 'Incorrect password. Please try again.',
-      };
-    }
-    setCurrentUserId(match.id);
-    // Keep the user's active global language preference after login!
-    return { ok: true, user: match };
   };
 
   const logout = () => {
+    const previousUserId = currentUserId;
     const token = getAccessToken();
     if (token) {
       apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
-      setAccessToken('');
+      setSessionTokens(null);
     }
+    clearAiUserCache(previousUserId);
+    setActiveAiUserId('');
+    setActiveBusiness(null);
+    setNotifications([]);
+    setServerUnreadCount(0);
     setCurrentUserId(null);
   };
 
-  // Restore Supabase session on mount when a valid Bearer token is present
+  // Wipe legacy un-scoped AI localStorage keys once on app mount
+  useEffect(() => {
+    wipeLegacyGlobalAiStorage();
+  }, []);
+
+  // Keep active AI cache namespace strictly in sync with authenticated userId
+  useEffect(() => {
+    setActiveAiUserId(currentUserId || '');
+  }, [currentUserId]);
+
+  // Restore Supabase session & active confirmed business on mount / refresh
   useEffect(() => {
     const token = getAccessToken();
-    if (!token) return;
+    if (!token) {
+      setActiveBusiness(null);
+      return;
+    }
     apiRequest('/auth/me')
       .then((res) => {
         if (!res?.user?.id) return;
-        const p = res.user;
-        const rd = res.roleDetails || {};
-        const normalizedDetails =
-          p.role === 'founder'
-            ? {
-                ...rd,
-                businessName: rd.business_name || rd.businessName || '',
-                businessStage: rd.business_stage || rd.businessStage || 'Idea',
-                industry: rd.business_category || rd.industry || '',
-                businessDomain: rd.business_domain || rd.businessDomain || '',
-                businessSubdomain: rd.business_subdomain || rd.businessSubdomain || '',
-                secondaryDomains: Array.isArray(rd.secondary_domains)
-                  ? rd.secondary_domains
-                  : rd.secondaryDomains || [],
-                legalStructure: rd.legal_structure || rd.legalStructure || 'Sole Proprietorship',
-                businessActivities: Array.isArray(rd.business_activities)
-                  ? rd.business_activities
-                  : rd.businessActivities || [],
-                annualTurnoverBand: rd.annual_turnover_band || rd.annualTurnoverBand || 'Under ₹12L',
-                employeeCount: Number(rd.employee_count ?? rd.employeeCount ?? 0) || 0,
-                hasPhysicalPremises: Boolean(rd.has_physical_premises ?? rd.hasPhysicalPremises),
-                interstateSales: Boolean(rd.interstate_sales ?? rd.interstateSales),
-                sellsOnline: Boolean(rd.sells_online ?? rd.sellsOnline),
-                exportsGoodsOrServices: Boolean(
-                  rd.exports_goods_or_services ?? rd.exportsGoodsOrServices
-                ),
-                businessLocation: rd.business_location || rd.businessLocation || '',
-                businessDescription: rd.business_description || rd.businessDescription || '',
-                productsAndServices: rd.products_and_services || rd.productsAndServices || '',
-                fundingRange: rd.funding_range || rd.fundingRange || 'Under ₹5L',
-              }
-            : rd;
-
-        const mapped = {
-          id: p.id,
-          fullName: p.full_name || 'Entrepreneur',
-          mobile: p.phone || '',
-          email: p.email,
-          role: p.role || 'founder',
-          state: p.state || '',
-          district: p.district || '',
-          city: p.city || '',
-          language: p.preferred_language || 'en',
-          bio: p.bio || '',
-          verificationStatus: p.verification_status || 'verified',
-          details: normalizedDetails,
-          createdAt: p.created_at || new Date().toISOString(),
-        };
+        const mapped = mapSupabaseProfile(res.user, res.roleDetails || {});
         setUsers((prev) =>
           prev.some((u) => u.id === mapped.id)
             ? prev.map((u) => (u.id === mapped.id ? { ...u, ...mapped } : u))
             : [mapped, ...prev]
         );
         setCurrentUserId(mapped.id);
+        return refreshActiveBusiness();
       })
       .catch(() => {
-        // Token expired or backend offline
+        setActiveBusiness(null);
       });
   }, []);
 
@@ -790,11 +988,20 @@ export function AppProvider({ children }) {
   const value = {
     users,
     currentUser,
+    activeBusiness,
+    activeBusinessLoading,
+    refreshActiveBusiness,
+    confirmBusiness,
+    updateActiveBusiness,
     settings,
     t,
     notifications,
+    refreshNotifications,
+    checkStockAlerts,
     inquiries,
-    unreadCount: notifications.filter((n) => !n.read).length,
+    unreadCount: getAccessToken()
+      ? serverUnreadCount
+      : notifications.filter((n) => !n.read && !n.is_read).length,
     register,
     login,
     logout,

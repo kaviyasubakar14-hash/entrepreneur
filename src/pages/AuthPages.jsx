@@ -158,7 +158,7 @@ export function RegisterPage() {
     return next;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setFormErrorKey('');
     const nextErrors = validate();
@@ -197,7 +197,7 @@ export function RegisterPage() {
             networkSize: form.networkSize.trim() || 'Growing network',
           };
 
-    const result = register({
+    const result = await register({
       fullName: form.fullName,
       mobile: form.mobile,
       email: form.email,
@@ -840,7 +840,7 @@ export function LoginPage() {
   const activeRole =
     ROLE_OPTIONS.find((option) => option.id === selectedRole) || ROLE_OPTIONS[0];
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setErrorKey('');
     const trimmed = identifier.trim();
@@ -857,7 +857,7 @@ export function LoginPage() {
       return;
     }
 
-    const result = login(trimmed, password);
+    const result = await login(trimmed, password);
     if (!result.ok) {
       setErrorKey(result.errorCode ? `login.errors.${result.errorCode}` : result.error);
       return;

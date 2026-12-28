@@ -2,6 +2,8 @@ import express from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
+import { getActiveConfirmedBusiness } from './businessesRoutes.js';
+import { evaluateProductLowStock } from '../services/stockAlertService.js';
 
 const router = express.Router();
 
@@ -9,11 +11,20 @@ const router = express.Router();
 router.get('/dashboard', requireAuth, async (req, res) => {
   try {
     const userId = req.user.id;
+    const activeBusiness = await getActiveConfirmedBusiness(userId);
+
     const [profileRes, plansRes, invRes, salesRes, expRes, notifRes] = await Promise.all([
       supabaseAdmin.from('founder_profiles').select('*').eq('user_id', userId).maybeSingle(),
       supabaseAdmin.from('business_plans').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
       supabaseAdmin.from('inventory').select('*').eq('user_id', userId).order('created_at', { ascending: false }),
-      supabaseAdmin.from('sales').select('*').eq('user_id', userId).order('sale_date', { ascending: false }),
+      activeBusiness
+        ? supabaseAdmin
+            .from('sales')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('business_id', activeBusiness.business_id)
+            .order('sale_date', { ascending: false })
+        : Promise.resolve({ data: [] }),
       supabaseAdmin.from('expenses').select('*').eq('user_id', userId).order('expense_date', { ascending: false }),
       supabaseAdmin.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(10),
     ]);
@@ -30,6 +41,7 @@ router.get('/dashboard', requireAuth, async (req, res) => {
     );
 
     return res.json({
+      activeBusiness,
       founderProfile: profileRes.data || null,
       businessPlans: plansRes.data || [],
       inventory,
@@ -181,6 +193,18 @@ router.post('/inventory', requireAuth, async (req, res) => {
     .select()
     .single();
   if (error) return res.status(400).json({ error: error.message });
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    await evaluateProductLowStock(supabaseAdmin, {
+      founderId: req.user.id,
+      businessId: activeBusiness?.business_id || null,
+      productId: data.id,
+      productName: data.product_name,
+      currentStock: data.quantity,
+    });
+  } catch (alertErr) {
+    console.error('[inventory POST] stock alert error:', alertErr?.message || alertErr);
+  }
   return res.status(201).json({ item: data });
 });
 
@@ -202,6 +226,18 @@ router.put('/inventory/:id', requireAuth, async (req, res) => {
     .select()
     .single();
   if (error) return res.status(400).json({ error: error.message });
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    await evaluateProductLowStock(supabaseAdmin, {
+      founderId: req.user.id,
+      businessId: activeBusiness?.business_id || null,
+      productId: data.id,
+      productName: data.product_name,
+      currentStock: data.quantity,
+    });
+  } catch (alertErr) {
+    console.error('[inventory PUT] stock alert error:', alertErr?.message || alertErr);
+  }
   return res.json({ item: data });
 });
 
@@ -215,47 +251,240 @@ router.delete('/inventory/:id', requireAuth, async (req, res) => {
   return res.json({ ok: true });
 });
 
-// Sales CRUD
+// Sales CRUD — strictly scoped to the founder's active confirmed business
 router.get('/sales', requireAuth, async (req, res) => {
-  const { data, error } = await supabaseAdmin
-    .from('sales')
-    .select('*')
-    .eq('user_id', req.user.id)
-    .order('sale_date', { ascending: false });
-  if (error) return res.status(400).json({ error: error.message });
-  return res.json({ sales: data || [] });
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    if (!activeBusiness) {
+      return res.json({ activeBusiness: null, sales: [], totalRevenue: 0 });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('sales')
+      .select('*')
+      .eq('user_id', req.user.id)
+      .eq('business_id', activeBusiness.business_id)
+      .order('sale_date', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (error) return res.status(400).json({ error: error.message });
+    const rows = data || [];
+    const totalRevenue = rows.reduce((sum, s) => sum + Number(s.amount || 0), 0);
+    return res.json({ activeBusiness, sales: rows, totalRevenue });
+  } catch (err) {
+    console.error('[founder/sales GET] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load sales.' });
+  }
 });
 
 router.post('/sales', requireAuth, async (req, res) => {
-  const { productName, quantity = 1, amount = 0, saleType = 'direct', customerName = '', saleDate } = req.body || {};
-  if (!String(productName || '').trim()) {
-    return res.status(400).json({ error: 'Product name is required.' });
-  }
-  const { data, error } = await supabaseAdmin
-    .from('sales')
-    .insert({
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    if (!activeBusiness) {
+      return res.status(409).json({
+        error: 'Please confirm a business in AI Guidance before recording sales.',
+        errorCode: 'noActiveBusiness',
+      });
+    }
+
+    const {
+      productId = null,
+      productName,
+      quantity = 1,
+      sellingPrice,
+      amount,
+      saleType = 'direct',
+      customerName = '',
+      customerMobile = '',
+      saleDate,
+    } = req.body || {};
+
+    if (!String(productName || '').trim()) {
+      return res.status(400).json({ error: 'Product name is required.' });
+    }
+
+    const cleanQty = Math.max(1, Math.floor(Number(quantity) || 1));
+    const unitPrice = Number.isFinite(Number(sellingPrice)) && Number(sellingPrice) > 0
+      ? Number(sellingPrice)
+      : cleanQty > 0 && Number.isFinite(Number(amount))
+      ? Number(amount) / cleanQty
+      : 0;
+    const totalAmount = Number.isFinite(Number(amount)) && Number(amount) > 0
+      ? Number(amount)
+      : cleanQty * unitPrice;
+
+    if (totalAmount <= 0) {
+      return res.status(400).json({ error: 'Sale amount must be greater than zero.' });
+    }
+
+    const normalizedSaleType = ['direct', 'distributor', 'other'].includes(String(saleType).toLowerCase())
+      ? String(saleType).toLowerCase()
+      : 'direct';
+    const cleanSaleDate = saleDate || new Date().toISOString().slice(0, 10);
+
+    // If productId references a real Supabase inventory UUID, guard against negative stock & snapshot unit cost
+    let snapshotUnitCost = null;
+    let invProduct = null;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(productId || ''));
+    if (isUuid) {
+      const { data: prod } = await supabaseAdmin
+        .from('inventory')
+        .select('*')
+        .eq('id', productId)
+        .eq('user_id', req.user.id)
+        .maybeSingle();
+      if (prod) {
+        invProduct = prod;
+        if (cleanQty > Number(prod.quantity || 0)) {
+          return res.status(400).json({
+            error: `Insufficient stock for ${prod.product_name}: only ${prod.quantity} available.`,
+          });
+        }
+        const costVal = Number(prod.production_unit_cost ?? prod.cost_price ?? 0);
+        if (costVal > 0) snapshotUnitCost = costVal;
+      }
+    }
+
+    const baseInsert = {
       user_id: req.user.id,
+      business_id: activeBusiness.business_id,
+      product_id: productId ? String(productId) : null,
       product_name: String(productName).trim(),
-      quantity: Math.max(1, Number(quantity) || 1),
-      amount: Math.max(0, Number(amount) || 0),
-      sale_type: saleType === 'distributor' ? 'distributor' : 'direct',
+      quantity: cleanQty,
+      selling_price: unitPrice,
+      amount: totalAmount,
+      sale_type: normalizedSaleType,
       customer_name: String(customerName).trim(),
-      sale_date: saleDate || new Date().toISOString().slice(0, 10),
-    })
-    .select()
-    .single();
-  if (error) return res.status(400).json({ error: error.message });
-  return res.status(201).json({ sale: data });
+      customer_mobile: String(customerMobile || '').replace(/\D/g, '').slice(0, 10),
+      sale_date: cleanSaleDate,
+    };
+
+    let saleRes = await supabaseAdmin
+      .from('sales')
+      .insert(
+        snapshotUnitCost !== null
+          ? {
+              ...baseInsert,
+              unit_cost: snapshotUnitCost,
+              total_cost: Number((snapshotUnitCost * cleanQty).toFixed(2)),
+            }
+          : baseInsert
+      )
+      .select()
+      .single();
+
+    // Graceful fallback if unit_cost / total_cost columns or 'other' constraint not migrated yet
+    if (saleRes.error && (saleRes.error.code === '42703' || saleRes.error.code === 'PGRST204')) {
+      saleRes = await supabaseAdmin.from('sales').insert(baseInsert).select().single();
+    }
+    const { data, error } = saleRes;
+    if (error) return res.status(400).json({ error: error.message });
+
+    let computedRemainingStock = req.body?.remainingStock;
+    // Automatically deduct finished-product stock in Supabase & log daily stock movement
+    if (invProduct) {
+      const nextQty = Math.max(0, Number(invProduct.quantity) - cleanQty);
+      computedRemainingStock = nextQty;
+      await supabaseAdmin
+        .from('inventory')
+        .update({ quantity: nextQty })
+        .eq('id', invProduct.id)
+        .eq('user_id', req.user.id);
+
+      // Best-effort sync to daily_stock_records & stock_movements if migrated
+      const { data: dRec, error: dErr } = await supabaseAdmin
+        .from('daily_stock_records')
+        .select('*')
+        .eq('founder_id', req.user.id)
+        .eq('business_id', activeBusiness.business_id)
+        .eq('product_id', invProduct.id)
+        .eq('transaction_date', cleanSaleDate)
+        .maybeSingle();
+
+      if (!dErr) {
+        if (dRec) {
+          await supabaseAdmin
+            .from('daily_stock_records')
+            .update({ quantity_sold: Number(dRec.quantity_sold) + cleanQty })
+            .eq('record_id', dRec.record_id)
+            .eq('founder_id', req.user.id);
+        } else {
+          await supabaseAdmin.from('daily_stock_records').insert({
+            founder_id: req.user.id,
+            business_id: activeBusiness.business_id,
+            product_id: invProduct.id,
+            product_name: invProduct.product_name,
+            transaction_date: cleanSaleDate,
+            opening_stock: Number(invProduct.quantity) || cleanQty,
+            stock_added: 0,
+            quantity_sold: cleanQty,
+            other_outflows: 0,
+            previous_closing_stock: Number(invProduct.quantity) || cleanQty,
+            entry_time: new Date().toISOString(),
+            audit_log: [],
+          });
+        }
+        await supabaseAdmin.from('stock_movements').insert({
+          founder_id: req.user.id,
+          business_id: activeBusiness.business_id,
+          product_id: invProduct.id,
+          product_name: invProduct.product_name,
+          transaction_date: cleanSaleDate,
+          movement_type: 'sold',
+          quantity: -cleanQty,
+          unit: invProduct.unit || 'pieces',
+          reference_type: `sale_${normalizedSaleType}`,
+          reference_id: data.id,
+          note: `${normalizedSaleType === 'distributor' ? 'Distributor order' : normalizedSaleType === 'other' ? 'Other sale' : 'Direct sale'}${customerName ? ` — ${customerName}` : ''}`,
+        });
+      }
+    }
+
+    // Optional server-side stock alert evaluation when remainingStock is known
+    if (computedRemainingStock !== undefined && productId) {
+      try {
+        await evaluateProductLowStock(supabaseAdmin, {
+          founderId: req.user.id,
+          businessId: activeBusiness.business_id,
+          productId,
+          productName: String(productName).trim(),
+          currentStock: Number(computedRemainingStock),
+        });
+      } catch (alertErr) {
+        console.error('[sales POST] stock alert error:', alertErr?.message || alertErr);
+      }
+    }
+
+    return res.status(201).json({ sale: data, business: activeBusiness, remainingStock: computedRemainingStock });
+  } catch (err) {
+    console.error('[founder/sales POST] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to record sale.' });
+  }
 });
 
 router.delete('/sales/:id', requireAuth, async (req, res) => {
-  const { error } = await supabaseAdmin
-    .from('sales')
-    .delete()
-    .eq('id', req.params.id)
-    .eq('user_id', req.user.id);
-  if (error) return res.status(400).json({ error: error.message });
-  return res.json({ ok: true });
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    if (!activeBusiness) {
+      return res.status(409).json({
+        error: 'No active confirmed business found.',
+        errorCode: 'noActiveBusiness',
+      });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('sales')
+      .delete()
+      .eq('id', req.params.id)
+      .eq('user_id', req.user.id)
+      .eq('business_id', activeBusiness.business_id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[founder/sales DELETE] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to delete sale.' });
+  }
 });
 
 // Expenses CRUD

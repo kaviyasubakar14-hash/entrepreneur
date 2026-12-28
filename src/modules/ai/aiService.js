@@ -1,5 +1,5 @@
 import { LANGUAGES } from './aiContent';
-import { getAccessToken } from '../../services/apiClient';
+import { apiRequest, getAccessToken } from '../../services/apiClient';
 
 const STORAGE_KEYS = {
   language: 'udyora_ai_language',
@@ -12,6 +12,74 @@ const STORAGE_KEYS = {
   schemeRecommendations: 'udyora_ai_last_scheme_recommendations',
   checklist: 'udyora_ai_compliance_checklist',
 };
+
+const LEGACY_SHARED_KEYS = [
+  STORAGE_KEYS.chatHistory,
+  STORAGE_KEYS.chatThreads,
+  STORAGE_KEYS.activeThreadId,
+  STORAGE_KEYS.ideaAnalysis,
+  STORAGE_KEYS.businessPlan,
+  STORAGE_KEYS.actionChecklist,
+  STORAGE_KEYS.schemeRecommendations,
+  STORAGE_KEYS.checklist,
+];
+
+let activeAiUserId = '';
+
+export function setActiveAiUserId(userId) {
+  activeAiUserId = String(userId || '').trim();
+}
+
+export function getActiveAiUserId() {
+  return activeAiUserId;
+}
+
+function getScopedKey(baseKey, userId = activeAiUserId) {
+  const uid = String(userId || '').trim();
+  return uid ? `${baseKey}__u_${encodeURIComponent(uid)}` : '';
+}
+
+/**
+ * Deletes legacy un-scoped global AI localStorage keys so old shared data
+ * can never leak into any user's session.
+ */
+export function wipeLegacyGlobalAiStorage() {
+  try {
+    LEGACY_SHARED_KEYS.forEach((key) => {
+      localStorage.removeItem(key);
+    });
+  } catch {
+    // Ignore storage access errors
+  }
+}
+
+/**
+ * Clears all AI cached state for a specific user (called on logout / account switch).
+ */
+export function clearAiUserCache(userId = activeAiUserId) {
+  wipeLegacyGlobalAiStorage();
+  const uid = String(userId || '').trim();
+  if (!uid) return;
+  try {
+    LEGACY_SHARED_KEYS.forEach((key) => {
+      const scoped = getScopedKey(key, uid);
+      if (scoped) localStorage.removeItem(scoped);
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+function generateUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 export function loadStoredLanguage() {
   try {
@@ -41,39 +109,24 @@ export function deriveThreadTitle(messages = []) {
 export function createChatThread(language = 'ta') {
   const now = new Date().toISOString();
   return {
-    id: `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: generateUuid(),
     title: 'New conversation',
     language,
     createdAt: now,
     updatedAt: now,
     messages: [],
+    isLocalDraft: true,
   };
 }
 
-export function loadChatThreads(defaultLanguage = 'ta') {
+export function loadChatThreads(defaultLanguage = 'ta', userId = activeAiUserId) {
+  const key = getScopedKey(STORAGE_KEYS.chatThreads, userId);
+  if (!key) return [];
   try {
-    const rawThreads = localStorage.getItem(STORAGE_KEYS.chatThreads);
+    const rawThreads = localStorage.getItem(key);
     if (rawThreads) {
       const parsed = JSON.parse(rawThreads);
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-
-    const legacyRaw = localStorage.getItem(STORAGE_KEYS.chatHistory);
-    if (legacyRaw) {
-      const legacyMessages = JSON.parse(legacyRaw);
-      if (Array.isArray(legacyMessages) && legacyMessages.length > 0) {
-        const now = new Date().toISOString();
-        const migrated = {
-          id: `chat-${Date.now()}`,
-          title: deriveThreadTitle(legacyMessages),
-          language: defaultLanguage,
-          createdAt: legacyMessages[0]?.timestamp || now,
-          updatedAt: legacyMessages[legacyMessages.length - 1]?.timestamp || now,
-          messages: legacyMessages.slice(-50),
-        };
-        localStorage.setItem(STORAGE_KEYS.chatThreads, JSON.stringify([migrated]));
-        return [migrated];
-      }
     }
   } catch {
     // Ignore
@@ -81,46 +134,60 @@ export function loadChatThreads(defaultLanguage = 'ta') {
   return [];
 }
 
-export function saveChatThreads(threads) {
+export function saveChatThreads(threads, userId = activeAiUserId) {
+  const key = getScopedKey(STORAGE_KEYS.chatThreads, userId);
+  if (!key) return;
   try {
-    localStorage.setItem(STORAGE_KEYS.chatThreads, JSON.stringify(threads.slice(0, 30)));
+    localStorage.setItem(key, JSON.stringify((threads || []).slice(0, 30)));
   } catch {
     // Ignore
   }
 }
 
-export function loadActiveThreadId() {
+export function loadActiveThreadId(userId = activeAiUserId) {
+  const key = getScopedKey(STORAGE_KEYS.activeThreadId, userId);
+  if (!key) return '';
   try {
-    return localStorage.getItem(STORAGE_KEYS.activeThreadId) || '';
+    return localStorage.getItem(key) || '';
   } catch {
     return '';
   }
 }
 
-export function saveActiveThreadId(id) {
+export function saveActiveThreadId(id, userId = activeAiUserId) {
+  const key = getScopedKey(STORAGE_KEYS.activeThreadId, userId);
+  if (!key) return;
   try {
     if (id) {
-      localStorage.setItem(STORAGE_KEYS.activeThreadId, id);
+      localStorage.setItem(key, id);
     } else {
-      localStorage.removeItem(STORAGE_KEYS.activeThreadId);
+      localStorage.removeItem(key);
     }
   } catch {
     // Ignore
   }
 }
 
-export function loadJsonState(keyName, fallback = null) {
+export function loadJsonState(keyName, fallback = null, userId = activeAiUserId) {
+  const base = STORAGE_KEYS[keyName];
+  if (!base) return fallback;
+  const key = getScopedKey(base, userId);
+  if (!key) return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS[keyName]);
+    const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
   }
 }
 
-export function saveJsonState(keyName, value) {
+export function saveJsonState(keyName, value, userId = activeAiUserId) {
+  const base = STORAGE_KEYS[keyName];
+  if (!base) return;
+  const key = getScopedKey(base, userId);
+  if (!key) return;
   try {
-    localStorage.setItem(STORAGE_KEYS[keyName], JSON.stringify(value));
+    localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore
   }
@@ -163,16 +230,29 @@ export async function updateAiProviderConfig({ primaryProvider, secondaryProvide
   return parseApiJson(res);
 }
 
-export async function sendChatMessage({ message, language, history = [] }) {
-  const token = getAccessToken();
-  const headers = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch('/api/ai/chat', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ message, language, history }),
+export async function fetchAiConversationsApi() {
+  if (!getAccessToken()) return [];
+  const data = await apiRequest('/ai/conversations');
+  return Array.isArray(data?.conversations) ? data.conversations : [];
+}
+
+export async function deleteAiConversationApi(conversationId) {
+  if (!getAccessToken() || !conversationId) return { ok: true };
+  return apiRequest(`/ai/conversations/${encodeURIComponent(conversationId)}`, {
+    method: 'DELETE',
   });
-  return parseApiJson(res);
+}
+
+export async function clearAllAiConversationsApi() {
+  if (!getAccessToken()) return { ok: true };
+  return apiRequest('/ai/conversations', { method: 'DELETE' });
+}
+
+export async function sendChatMessage({ message, language, history = [], conversationId = '' }) {
+  return apiRequest('/ai/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, language, history, conversationId }),
+  });
 }
 
 /**

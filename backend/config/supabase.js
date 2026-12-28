@@ -25,6 +25,20 @@ export const supabaseAdmin = isSupabaseConfigured()
   : null;
 
 /**
+ * Stateless per-request auth client used ONLY for signInWithPassword so
+ * supabaseAdmin never mutates its Authorization header to an end-user JWT.
+ */
+export function createAuthClient() {
+  if (!isSupabaseConfigured()) return null;
+  return createClient(SUPABASE_URL, SUPABASE_SECRET_KEY, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
+/**
  * Creates a user-scoped client carrying the caller's JWT so PostgreSQL RLS
  * enforces row ownership policies for ordinary user operations.
  */

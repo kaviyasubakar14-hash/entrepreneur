@@ -1,5 +1,5 @@
 import express from 'express';
-import { isSupabaseConfigured, supabaseAdmin } from '../config/supabase.js';
+import { createAuthClient, isSupabaseConfigured, supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
 import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
@@ -43,7 +43,7 @@ router.post('/register', async (req, res) => {
     } = req.body || {};
 
     const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(0, 10);
+    const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(-10);
     const cleanName = String(fullName || '').trim();
     const cleanRole = ALLOWED_ROLES.includes(role) ? role : 'founder';
     const langCode = normalizeLangCode(preferredLanguage);
@@ -179,9 +179,10 @@ router.post('/register', async (req, res) => {
       fallbackLang: langCode,
     });
 
-    // Sign in to return active session tokens
+    // Sign in using a stateless client so supabaseAdmin never switches off service_role
+    const authClient = createAuthClient();
     const { data: sessionData, error: signInError } =
-      await supabaseAdmin.auth.signInWithPassword({
+      await authClient.auth.signInWithPassword({
         email: cleanEmail,
         password: String(password),
       });
@@ -228,7 +229,7 @@ router.post('/login', async (req, res) => {
 
     // Allow logging in with registered 10-digit phone number by resolving email server-side
     if (!rawId.includes('@')) {
-      const digits = rawId.replace(/\D/g, '').slice(0, 10);
+      const digits = rawId.replace(/\D/g, '').slice(-10);
       const { data: found, error: lookupErr } = await supabaseAdmin
         .from('profiles')
         .select('email')
@@ -249,7 +250,8 @@ router.post('/login', async (req, res) => {
       resolvedEmail = found.email;
     }
 
-    const { data, error } = await supabaseAdmin.auth.signInWithPassword({
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.signInWithPassword({
       email: resolvedEmail,
       password: String(password),
     });
@@ -284,6 +286,39 @@ router.post('/login', async (req, res) => {
   } catch (err) {
     console.error('[auth/login] error:', err?.message || err);
     return res.status(500).json({ error: 'Login failed. Please try again.' });
+  }
+});
+
+// POST /api/auth/refresh
+router.post('/refresh', async (req, res) => {
+  try {
+    if (!isSupabaseConfigured()) {
+      return res.status(503).json({ error: 'Supabase is not configured.' });
+    }
+    const refreshToken = String(req.body?.refreshToken || req.body?.refresh_token || '').trim();
+    if (!refreshToken) {
+      return res.status(400).json({ error: 'refreshToken is required.' });
+    }
+    const authClient = createAuthClient();
+    const { data, error } = await authClient.auth.refreshSession({
+      refresh_token: refreshToken,
+    });
+    if (error || !data?.session) {
+      return res.status(401).json({
+        error: 'Session expired. Please log in again.',
+        errorCode: 'invalidRefreshToken',
+      });
+    }
+    return res.json({
+      session: {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+        expires_at: data.session.expires_at,
+      },
+    });
+  } catch (err) {
+    console.error('[auth/refresh] error:', err?.message || err);
+    return res.status(503).json({ error: 'Unable to refresh session right now.' });
   }
 });
 

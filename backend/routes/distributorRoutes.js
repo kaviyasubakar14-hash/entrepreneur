@@ -2,6 +2,8 @@ import express from 'express';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
+import { getActiveConfirmedBusiness } from './businessesRoutes.js';
+import { evaluateProductLowStock } from '../services/stockAlertService.js';
 
 const router = express.Router();
 
@@ -103,6 +105,24 @@ router.put('/requests/:id', requireAuth, async (req, res) => {
     .single();
 
   if (error) return res.status(400).json({ error: error.message });
+
+  // Automatically check low stock when accepting a distributor order
+  if (status === 'accepted' && req.body?.productId && req.body?.remainingStock !== undefined) {
+    try {
+      const founderId = data.founder_id || req.user.id;
+      const activeBiz = await getActiveConfirmedBusiness(founderId);
+      await evaluateProductLowStock(supabaseAdmin, {
+        founderId,
+        businessId: activeBiz?.business_id || null,
+        productId: req.body.productId,
+        productName: req.body.productName || 'Product',
+        currentStock: Number(req.body.remainingStock),
+      });
+    } catch (alertErr) {
+      console.error('[distributor-requests PUT] stock alert error:', alertErr?.message || alertErr);
+    }
+  }
+
   return res.json({ request: data });
 });
 

@@ -43,6 +43,14 @@ import {
 } from 'recharts';
 import { useLanguage } from '../../context/LanguageContext.jsx';
 import { useApp } from '../../store.jsx';
+import { apiRequest, getAccessToken } from '../../services/apiClient.js';
+import SmartExpenseManagement from './SmartExpenseManagement.jsx';
+import {
+  DailyOpeningStockSection,
+  QuickDailyExpenseSection,
+  RecipesAndProductionSection,
+} from './DailyOperationsPanel.jsx';
+import DailyProfitAnalytics from './DailyProfitAnalytics.jsx';
 import { GOVERNMENT_SCHEMES } from '../ai/aiContent.js';
 import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
 import ComplianceCentre from './ComplianceCentre.jsx';
@@ -689,83 +697,97 @@ export function upsertDailyReport(reports = [], report) {
 
 const FounderContext = createContext(null);
 
+function mapSaleRowFromApi(row) {
+  const qty = Number(row.quantity) || 1;
+  const total = Number(row.amount ?? row.total) || 0;
+  const unitPrice = Number(row.selling_price ?? row.sellingPrice) || (qty > 0 ? total / qty : 0);
+  return {
+    id: row.id,
+    businessId: row.business_id || null,
+    founderId: row.user_id || null,
+    productId: row.product_id || row.productId || null,
+    productName: row.product_name || row.productName || 'Product',
+    quantity: qty,
+    sellingPrice: unitPrice,
+    total,
+    date: row.sale_date || row.date || todayISO(),
+    saleType: ['distributor', 'other'].includes(row.sale_type) ? row.sale_type : 'direct',
+    unitCost: row.unit_cost !== undefined && row.unit_cost !== null ? Number(row.unit_cost) : null,
+    totalCost: row.total_cost !== undefined && row.total_cost !== null ? Number(row.total_cost) : null,
+    customerId: null,
+    customerName: row.customer_name || row.customerName || 'Walk-in Customer',
+    customerMobile: row.customer_mobile || row.customerMobile || '',
+  };
+}
+
 export function FounderProvider({ children }) {
-  const { currentUser, updateProfile } = useApp();
+  const {
+    currentUser,
+    activeBusiness,
+    activeBusinessLoading,
+    refreshActiveBusiness,
+    updateActiveBusiness,
+    checkStockAlerts,
+  } = useApp();
   const userId = currentUser?.id || 'anonymous';
   const emptyState = useMemo(() => createEmptyData(), []);
   const { language, setLanguage } = useLanguage();
-  const [business, setBusiness] = useState(() => {
-    const saved =
-      loadFromStorage(getFounderStorageKey(STORAGE_KEYS.business, userId), null) ||
-      (userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.business, null) : null) ||
-      {};
-    const details = currentUser?.details || {};
-    const resolvedDomain = getDomainMeta(
-      saved.domain || details.businessDomain || saved.category || details.industry || ''
-    );
+
+  // Business state comes STRICTLY from the founder's confirmed active business in Supabase
+  const business = useMemo(() => {
+    if (!activeBusiness) {
+      return {
+        ...emptyState.business,
+        businessId: null,
+        name: '',
+        category: '',
+        description: '',
+        targetMarket: '',
+        businessModel: '',
+        estimatedInvestment: 0,
+        confirmationStatus: 'unconfirmed',
+        isActive: false,
+        stage: '',
+        location: [currentUser?.city, currentUser?.state].filter(Boolean).join(', '),
+      };
+    }
+    const resolvedDomain = getDomainMeta(activeBusiness.category || '');
     return {
       ...emptyState.business,
-      ...saved,
-      name: saved.name || details.businessName || '',
-      category: saved.category || details.industry || resolvedDomain.label || emptyState.business.category,
-      domain: saved.domain || details.businessDomain || resolvedDomain.id,
-      subdomain:
-        saved.subdomain ||
-        details.businessSubdomain ||
-        resolvedDomain.subdomains[0] ||
-        '',
-      secondaryDomains: Array.isArray(saved.secondaryDomains)
-        ? saved.secondaryDomains
-        : Array.isArray(details.secondaryDomains)
-        ? details.secondaryDomains
-        : [],
-      legalStructure: saved.legalStructure || details.legalStructure || 'Sole Proprietorship',
-      turnoverBand: saved.turnoverBand || details.annualTurnoverBand || 'Under ₹12L',
-      employeeCount: saved.employeeCount ?? details.employeeCount ?? 0,
-      hasPhysicalPremises:
-        saved.hasPhysicalPremises ?? details.hasPhysicalPremises ?? false,
-      sellsOnline: saved.sellsOnline ?? details.sellsOnline ?? false,
-      interstateSales: saved.interstateSales ?? details.interstateSales ?? false,
-      exportsGoodsOrServices:
-        saved.exportsGoodsOrServices ?? details.exportsGoodsOrServices ?? false,
-      stage: saved.stage || details.businessStage || emptyState.business.stage,
-      description: saved.description || details.businessDescription || '',
-      productsAndServices: saved.productsAndServices || details.productsAndServices || '',
+      businessId: activeBusiness.business_id,
+      founderId: activeBusiness.founder_id,
+      name: activeBusiness.business_name || '',
+      category: activeBusiness.category || resolvedDomain.label || '',
+      domain: resolvedDomain.id,
+      subdomain: resolvedDomain.subdomains[0] || '',
+      description: activeBusiness.description || '',
+      targetMarket: activeBusiness.target_market || '',
+      businessModel: activeBusiness.business_model || '',
+      estimatedInvestment: Number(activeBusiness.estimated_investment) || 0,
+      confirmationStatus: activeBusiness.confirmation_status || 'confirmed',
+      isActive: Boolean(activeBusiness.is_active),
+      confirmedAt: activeBusiness.confirmed_at || null,
+      stage: currentUser?.details?.businessStage || 'Confirmed',
+      productsAndServices: currentUser?.details?.productsAndServices || '',
       location:
-        saved.location ||
-        details.businessLocation ||
-        [currentUser?.city, currentUser?.state].filter(Boolean).join(', ')
+        currentUser?.details?.businessLocation ||
+        [currentUser?.city, currentUser?.state].filter(Boolean).join(', '),
     };
-  });
+  }, [activeBusiness, currentUser, emptyState]);
+
   const [products, setProducts] = useState(() =>
-    loadFromStorage(
-      getFounderStorageKey(STORAGE_KEYS.products, userId),
-      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.products, emptyState.products) : emptyState.products
-    )
+    loadFromStorage(getFounderStorageKey(STORAGE_KEYS.products, userId), emptyState.products)
   );
   const [movements, setMovements] = useState(() =>
-    loadFromStorage(
-      getFounderStorageKey(STORAGE_KEYS.movements, userId),
-      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.movements, emptyState.movements) : emptyState.movements
-    )
+    loadFromStorage(getFounderStorageKey(STORAGE_KEYS.movements, userId), emptyState.movements)
   );
-  const [sales, setSales] = useState(() =>
-    loadFromStorage(
-      getFounderStorageKey(STORAGE_KEYS.sales, userId),
-      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.sales, emptyState.sales) : emptyState.sales
-    )
-  );
-  const [expenses, setExpenses] = useState(() =>
-    loadFromStorage(
-      getFounderStorageKey(STORAGE_KEYS.expenses, userId),
-      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.expenses, emptyState.expenses) : emptyState.expenses
-    )
-  );
+  // Sales are ALWAYS fetched from Supabase scoped to activeBusiness.business_id
+  const [sales, setSales] = useState([]);
+  const [salesLoading, setSalesLoading] = useState(false);
+  // Expenses are ALWAYS fetched from Supabase scoped to activeBusiness.business_id
+  const [expenses, setExpenses] = useState([]);
   const [customers, setCustomers] = useState(() =>
-    loadFromStorage(
-      getFounderStorageKey(STORAGE_KEYS.customers, userId),
-      userId === 'usr-founder-1' ? loadFromStorage(STORAGE_KEYS.customers, emptyState.customers) : emptyState.customers
-    )
+    loadFromStorage(getFounderStorageKey(STORAGE_KEYS.customers, userId), emptyState.customers)
   );
   const [workspace, setWorkspace] = useState(() =>
     loadFromStorage(getFounderStorageKey(STORAGE_KEYS.workspace, userId), {
@@ -778,13 +800,97 @@ export function FounderProvider({ children }) {
   const [notice, setNotice] = useState(null);
   const noticeTimerRef = useRef(null);
 
-  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.business, userId), business), [business, userId]);
   useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.products, userId), products), [products, userId]);
   useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.movements, userId), movements), [movements, userId]);
-  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.sales, userId), sales), [sales, userId]);
-  useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.expenses, userId), expenses), [expenses, userId]);
   useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.customers, userId), customers), [customers, userId]);
   useEffect(() => saveToStorage(getFounderStorageKey(STORAGE_KEYS.workspace, userId), workspace), [workspace, userId]);
+
+  const refreshSales = useCallback(async () => {
+    if (!getAccessToken() || !activeBusiness?.business_id) {
+      setSales([]);
+      setSalesLoading(false);
+      return [];
+    }
+    setSalesLoading(true);
+    try {
+      const res = await apiRequest('/founder/sales');
+      const rows = Array.isArray(res?.sales) ? res.sales.map(mapSaleRowFromApi) : [];
+      setSales(rows);
+      return rows;
+    } catch {
+      setSales([]);
+      return [];
+    } finally {
+      setSalesLoading(false);
+    }
+  }, [activeBusiness?.business_id]);
+
+  // Ensure active business & its sales stay fresh from Supabase on mount and whenever active business changes
+  useEffect(() => {
+    if (!getAccessToken()) {
+      setSales([]);
+      return;
+    }
+    refreshActiveBusiness();
+  }, [userId]);
+
+  const refreshExpenses = useCallback(async () => {
+    if (!getAccessToken() || !activeBusiness?.business_id) {
+      setExpenses([]);
+      return [];
+    }
+    try {
+      const res = await apiRequest('/expenses');
+      const rows = Array.isArray(res?.expenses)
+        ? res.expenses.map((e) => ({
+            ...e,
+            id: e.id || e.expense_id,
+            date: e.expense_date || e.date || todayISO(),
+            amount: Number(e.amount) || 0,
+            category: e.category || 'Other Expenses',
+          }))
+        : [];
+      setExpenses(rows);
+      return rows;
+    } catch {
+      setExpenses([]);
+      return [];
+    }
+  }, [activeBusiness?.business_id]);
+
+  const refreshProducts = useCallback(async () => {
+    if (!getAccessToken()) return [];
+    try {
+      const res = await apiRequest('/founder/inventory');
+      if (Array.isArray(res?.items) && res.items.length > 0) {
+        const mapped = res.items.map((item) => ({
+          id: item.id,
+          name: item.product_name,
+          category: item.category || 'Other',
+          sellingPrice: Number(item.price) || 0,
+          costPrice:
+            item.production_unit_cost !== null && item.production_unit_cost !== undefined
+              ? Number(item.production_unit_cost)
+              : item.cost_price !== null && item.cost_price !== undefined
+              ? Number(item.cost_price)
+              : null,
+          quantity: Number(item.quantity) || 0,
+          minStockLevel: Number(item.low_stock_threshold ?? 5),
+        }));
+        setProducts(mapped);
+        return mapped;
+      }
+      return [];
+    } catch {
+      return [];
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSales();
+    refreshExpenses();
+    refreshProducts();
+  }, [refreshSales, refreshExpenses, refreshProducts]);
 
   const t = useCallback(
     (key, fallback = '') => translateKey(language, key, fallback),
@@ -813,65 +919,64 @@ export function FounderProvider({ children }) {
   }, []);
 
   const updateBusiness = useCallback(
-    (nextProfile) => {
-      const domMeta = getDomainMeta(nextProfile.domain || nextProfile.category);
-      const normalized = {
-        ...nextProfile,
-        domain: nextProfile.domain || domMeta.id,
-        category: nextProfile.category || domMeta.label,
-        subdomain: nextProfile.subdomain || domMeta.subdomains[0] || '',
-        secondaryDomains: Array.isArray(nextProfile.secondaryDomains)
-          ? nextProfile.secondaryDomains
-          : [],
-        legalStructure: nextProfile.legalStructure || 'Sole Proprietorship',
-      };
-      if (currentUser) {
-        const result = updateProfile(currentUser.id, {
-          details: {
-            businessName: normalized.name,
-            industry: normalized.category,
-            businessDomain: normalized.domain,
-            businessSubdomain: normalized.subdomain,
-            secondaryDomains: normalized.secondaryDomains,
-            legalStructure: normalized.legalStructure,
-            annualTurnoverBand: normalized.turnoverBand,
-            employeeCount: normalized.employeeCount,
-            hasPhysicalPremises: normalized.hasPhysicalPremises,
-            sellsOnline: normalized.sellsOnline,
-            interstateSales: normalized.interstateSales,
-            exportsGoodsOrServices: normalized.exportsGoodsOrServices,
-            businessStage: normalized.stage,
-            businessDescription: normalized.description,
-            productsAndServices: normalized.productsAndServices,
-            businessLocation: normalized.location
-          }
-        });
-        if (!result.ok) {
-          showNotice(result.error, 'error');
-          return;
-        }
+    async (nextProfile) => {
+      if (!activeBusiness?.business_id) {
+        showNotice('No business confirmed yet. Confirm your business in AI Guidance first.', 'error');
+        return;
       }
-      setBusiness(normalized);
-      showNotice('Business profile saved.');
+      const domMeta = getDomainMeta(nextProfile.domain || nextProfile.category);
+      const result = await updateActiveBusiness(activeBusiness.business_id, {
+        businessName: nextProfile.name,
+        category: nextProfile.category || domMeta.label,
+        description: nextProfile.description,
+        targetMarket: nextProfile.targetMarket,
+        businessModel: nextProfile.businessModel,
+      });
+      if (!result.ok) {
+        showNotice(result.error, 'error');
+        return;
+      }
+      showNotice('Business profile saved to Supabase.');
     },
-    [currentUser, updateProfile, showNotice]
+    [activeBusiness?.business_id, updateActiveBusiness, showNotice]
   );
 
-  // INVENTORY CRUD
+  // INVENTORY CRUD (syncs to Supabase /api/founder/inventory when authenticated)
   const addProduct = useCallback(
-    (productInput) => {
+    async (productInput) => {
       const qty = Math.max(0, Number(productInput.quantity) || 0);
       const costPrice = String(productInput.costPrice ?? '').trim() === ''
         ? null
         : Math.max(0, Number(productInput.costPrice) || 0);
+
+      let newId = generateId('prod');
+      if (getAccessToken()) {
+        try {
+          const res = await apiRequest('/founder/inventory', {
+            method: 'POST',
+            body: JSON.stringify({
+              productName: productInput.name.trim(),
+              category: productInput.category.trim(),
+              quantity: qty,
+              price: Number(productInput.sellingPrice) || 0,
+              costPrice,
+              lowStockThreshold: Math.max(0, Number(productInput.minStockLevel) || 5),
+            }),
+          });
+          if (res?.item?.id) newId = res.item.id;
+        } catch (err) {
+          showNotice(err?.message || 'Unable to sync product to Supabase.', 'error');
+        }
+      }
+
       const newProduct = {
-        id: generateId('prod'),
+        id: newId,
         name: productInput.name.trim(),
         category: productInput.category.trim(),
         sellingPrice: Number(productInput.sellingPrice) || 0,
         costPrice,
         quantity: qty,
-        minStockLevel: Math.max(0, Number(productInput.minStockLevel) || 0)
+        minStockLevel: Math.max(0, Number(productInput.minStockLevel) || 5)
       };
 
       setProducts((prev) => [newProduct, ...prev]);
@@ -892,13 +997,18 @@ export function FounderProvider({ children }) {
       }
 
       showNotice(`Added "${newProduct.name}" to inventory.`);
+      checkStockAlerts?.({
+        productId: newProduct.id,
+        productName: newProduct.name,
+        currentStock: qty,
+      });
       return newProduct;
     },
-    [showNotice]
+    [showNotice, checkStockAlerts]
   );
 
   const updateProduct = useCallback(
-    (productId, updates) => {
+    async (productId, updates) => {
       const existing = products.find((p) => p.id === productId);
       if (!existing) return;
 
@@ -908,6 +1018,25 @@ export function FounderProvider({ children }) {
       const costPrice = String(updates.costPrice ?? '').trim() === ''
         ? null
         : Math.max(0, Number(updates.costPrice) || 0);
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(productId));
+
+      if (getAccessToken() && isUuid) {
+        try {
+          await apiRequest(`/founder/inventory/${productId}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              productName: trimmedName,
+              category: updates.category.trim(),
+              quantity: nextQty,
+              price: Number(updates.sellingPrice) || 0,
+              costPrice,
+              lowStockThreshold: Math.max(0, Number(updates.minStockLevel) || 5),
+            }),
+          });
+        } catch (err) {
+          showNotice(err?.message || 'Unable to update product in Supabase.', 'error');
+        }
+      }
 
       setProducts((prev) =>
         prev.map((p) =>
@@ -919,7 +1048,7 @@ export function FounderProvider({ children }) {
                 sellingPrice: Number(updates.sellingPrice) || 0,
                 costPrice,
                 quantity: nextQty,
-                minStockLevel: Math.max(0, Number(updates.minStockLevel) || 0)
+                minStockLevel: Math.max(0, Number(updates.minStockLevel) || 5)
               }
             : p
         )
@@ -941,21 +1070,35 @@ export function FounderProvider({ children }) {
       }
 
       showNotice('Product updated.');
+      checkStockAlerts?.({
+        productId,
+        productName: trimmedName,
+        currentStock: nextQty,
+      });
     },
-    [products, showNotice]
+    [products, showNotice, checkStockAlerts]
   );
 
   const deleteProduct = useCallback(
-    (productId) => {
+    async (productId) => {
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(productId));
+      if (getAccessToken() && isUuid) {
+        try {
+          await apiRequest(`/founder/inventory/${productId}`, { method: 'DELETE' });
+        } catch (err) {
+          showNotice(err?.message || 'Unable to delete product from Supabase.', 'error');
+          return;
+        }
+      }
       setProducts((prev) => prev.filter((p) => p.id !== productId));
       showNotice('Product deleted from inventory.');
     },
     [showNotice]
   );
 
-  // STOCK MOVEMENT (automatically updates product quantity)
+  // STOCK MOVEMENT (automatically updates product quantity & syncs with Supabase)
   const recordStockMovement = useCallback(
-    ({ productId, type, quantity, date, note }) => {
+    async ({ productId, type, quantity, date, note }) => {
       const target = products.find((p) => p.id === productId);
       if (!target) return { ok: false, error: 'Selected product was not found.' };
 
@@ -978,7 +1121,6 @@ export function FounderProvider({ children }) {
         delta = -rawQty;
         storedQty = rawQty;
       } else {
-        // adjusted can be positive or negative
         if (target.quantity + rawQty < 0) {
           return { ok: false, error: `Adjustment would reduce stock below zero (${target.quantity} available).` };
         }
@@ -986,8 +1128,31 @@ export function FounderProvider({ children }) {
         storedQty = rawQty;
       }
 
+      const nextQty = target.quantity + delta;
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(productId));
+      if (getAccessToken() && isUuid) {
+        try {
+          await apiRequest(`/founder/inventory/${productId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ quantity: nextQty }),
+          });
+          await apiRequest('/daily/stock/movement', {
+            method: 'POST',
+            body: JSON.stringify({
+              productId,
+              movementType: type === 'sold' ? 'outflow' : type,
+              quantity: Math.abs(rawQty) * (type === 'adjusted' && rawQty < 0 ? -1 : 1),
+              date: date || todayISO(),
+              note: (note || '').trim() || `Manual stock ${type}`,
+            }),
+          }).catch(() => {});
+        } catch (err) {
+          return { ok: false, error: err?.message || 'Unable to sync stock movement.' };
+        }
+      }
+
       setProducts((prev) =>
-        prev.map((p) => (p.id === productId ? { ...p, quantity: p.quantity + delta } : p))
+        prev.map((p) => (p.id === productId ? { ...p, quantity: nextQty } : p))
       );
 
       setMovements((prev) => [
@@ -1004,14 +1169,26 @@ export function FounderProvider({ children }) {
       ]);
 
       showNotice(`Stock movement recorded for "${target.name}".`);
+      checkStockAlerts?.({
+        productId: target.id,
+        productName: target.name,
+        currentStock: nextQty,
+      });
       return { ok: true };
     },
-    [products, showNotice]
+    [products, showNotice, checkStockAlerts]
   );
 
-  // SALES (automatically deducts inventory, logs stock movement, and updates/creates customer)
+  // SALES (persisted in Supabase strictly linked to activeBusiness.business_id and authenticated founder_id)
   const addSale = useCallback(
-    (saleInput) => {
+    async (saleInput) => {
+      if (!activeBusiness?.business_id) {
+        return {
+          ok: false,
+          error: 'No business confirmed yet. Please confirm a business in AI Guidance before recording sales.',
+        };
+      }
+
       const product = products.find((p) => p.id === saleInput.productId);
       if (!product) return { ok: false, error: 'Please select a valid product.' };
 
@@ -1030,7 +1207,29 @@ export function FounderProvider({ children }) {
 
       const trimmedName = (saleInput.customerName || '').trim();
       const trimmedMobile = (saleInput.customerMobile || '').trim();
-      let resolvedCustomerId = null;
+
+      const remainingStock = Math.max(0, product.quantity - qty);
+      let savedSaleRow = null;
+      try {
+        const res = await apiRequest('/founder/sales', {
+          method: 'POST',
+          body: JSON.stringify({
+            productId: product.id,
+            productName: product.name,
+            quantity: qty,
+            sellingPrice: price,
+            amount: qty * price,
+            remainingStock,
+            saleDate: saleInput.date || todayISO(),
+            saleType: ['distributor', 'other'].includes(saleInput.saleType) ? saleInput.saleType : 'direct',
+            customerName: trimmedName || 'Walk-in Customer',
+            customerMobile: trimmedMobile,
+          }),
+        });
+        savedSaleRow = mapSaleRowFromApi(res.sale);
+      } catch (err) {
+        return { ok: false, error: err?.message || 'Unable to save sale to Supabase.' };
+      }
 
       if (trimmedName || trimmedMobile) {
         const existingCustomer = customers.find(
@@ -1039,34 +1238,17 @@ export function FounderProvider({ children }) {
             (trimmedName && c.name.toLowerCase() === trimmedName.toLowerCase())
         );
 
-        if (existingCustomer) {
-          resolvedCustomerId = existingCustomer.id;
-        } else {
+        if (!existingCustomer) {
           const newCust = {
             id: generateId('cust'),
             name: trimmedName || `Customer (${trimmedMobile})`,
             mobile: trimmedMobile || '—'
           };
-          resolvedCustomerId = newCust.id;
           setCustomers((prev) => [newCust, ...prev]);
         }
       }
 
-      const sale = {
-        id: generateId('sale'),
-        productId: product.id,
-        productName: product.name,
-        quantity: qty,
-        sellingPrice: price,
-        total: qty * price,
-        date: saleInput.date || todayISO(),
-        saleType: saleInput.saleType === 'distributor' ? 'distributor' : 'direct',
-        customerId: resolvedCustomerId,
-        customerName: trimmedName || 'Walk-in Customer',
-        customerMobile: trimmedMobile || ''
-      };
-
-      setSales((prev) => [sale, ...prev]);
+      setSales((prev) => [savedSaleRow, ...prev]);
 
       // Automatically deduct inventory
       setProducts((prev) =>
@@ -1081,31 +1263,44 @@ export function FounderProvider({ children }) {
           productName: product.name,
           type: 'sold',
           quantity: qty,
-          date: sale.date,
-          note: `${sale.saleType === 'distributor' ? 'Distributor order' : 'Direct sale'}${trimmedName ? ` – ${trimmedName}` : ''}`
+          date: savedSaleRow.date,
+          note: `${savedSaleRow.saleType === 'distributor' ? 'Distributor order' : 'Direct sale'}${trimmedName ? ` – ${trimmedName}` : ''}`
         },
         ...prev
       ]);
 
-      showNotice(`Sale recorded & ${qty} unit(s) deducted from "${product.name}".`);
-      return { ok: true, sale };
+      showNotice(`Sale recorded for "${activeBusiness.business_name}" & ${qty} unit(s) deducted.`);
+      checkStockAlerts?.({
+        productId: product.id,
+        productName: product.name,
+        currentStock: remainingStock,
+      });
+      return { ok: true, sale: savedSaleRow };
     },
-    [products, customers, showNotice]
+    [activeBusiness, products, customers, showNotice, checkStockAlerts]
   );
 
   const deleteSale = useCallback(
-    (saleId) => {
+    async (saleId) => {
       const target = sales.find((s) => s.id === saleId);
       if (!target) return;
+
+      try {
+        await apiRequest(`/founder/sales/${saleId}`, { method: 'DELETE' });
+      } catch (err) {
+        showNotice(err?.message || 'Unable to delete sale from Supabase.', 'error');
+        return;
+      }
 
       setSales((prev) => prev.filter((s) => s.id !== saleId));
 
       // Restore stock if the product still exists
-      const prodExists = products.some((p) => p.id === target.productId);
-      if (prodExists) {
+      const prod = products.find((p) => p.id === target.productId);
+      if (prod) {
+        const restoredQty = prod.quantity + target.quantity;
         setProducts((prev) =>
           prev.map((p) =>
-            p.id === target.productId ? { ...p, quantity: p.quantity + target.quantity } : p
+            p.id === target.productId ? { ...p, quantity: restoredQty } : p
           )
         );
         setMovements((prev) => [
@@ -1120,11 +1315,16 @@ export function FounderProvider({ children }) {
           },
           ...prev
         ]);
+        checkStockAlerts?.({
+          productId: prod.id,
+          productName: prod.name,
+          currentStock: restoredQty,
+        });
       }
 
       showNotice('Sale removed and stock restored.');
     },
-    [sales, products, showNotice]
+    [sales, products, showNotice, checkStockAlerts]
   );
 
   // EXPENSES CRUD
@@ -1211,10 +1411,8 @@ export function FounderProvider({ children }) {
 
   const clearAllData = useCallback(() => {
     const fresh = createEmptyData();
-    setBusiness(fresh.business);
     setProducts(fresh.products);
     setMovements(fresh.movements);
-    setSales(fresh.sales);
     setExpenses(fresh.expenses);
     setCustomers(fresh.customers);
     setWorkspace({
@@ -1223,7 +1421,7 @@ export function FounderProvider({ children }) {
       mentorBookings: [],
       distributorOrders: []
     });
-    showNotice('All local data cleared.');
+    showNotice('Local inventory/expense workspace cleared. Confirmed business & sales remain saved in Supabase.');
   }, [showNotice]);
 
   // Derived metrics computed automatically
@@ -1270,6 +1468,13 @@ export function FounderProvider({ children }) {
 
   const value = {
     founderProfile: currentUser,
+    activeBusiness,
+    activeBusinessLoading,
+    refreshActiveBusiness,
+    salesLoading,
+    refreshSales,
+    refreshExpenses,
+    refreshProducts,
     business,
     products,
     movements,
@@ -1281,6 +1486,7 @@ export function FounderProvider({ children }) {
     summary,
     analysis,
     notice,
+    showNotice,
     dismissNotice: () => setNotice(null),
     updateBusiness,
     addProduct,
@@ -1467,20 +1673,24 @@ export const secondaryBtnClass =
 // --- Overview & Business Profile ---
 
 export function FounderOverview() {
-  const { business, summary, sales, expenses, t } = useFounder();
+  const { business, activeBusiness, activeBusinessLoading, summary, sales, expenses, t } = useFounder();
   const { t: ti } = useTranslation();
   const { currentUser, notifications } = useApp();
 
   const profileFields = [
     business.name,
     business.category,
-    business.stage,
-    business.location,
     business.description,
-    business.productsAndServices,
+    business.targetMarket,
+    business.businessModel,
+    business.location,
   ];
-  const completedCount = profileFields.filter((v) => String(v || '').trim().length > 0).length;
-  const profileProgress = Math.round((completedCount / profileFields.length) * 100);
+  const completedCount = activeBusiness
+    ? profileFields.filter((v) => String(v || '').trim().length > 0).length
+    : 0;
+  const profileProgress = activeBusiness
+    ? Math.round((completedCount / profileFields.length) * 100)
+    : 0;
   const recentNotifications = (notifications || []).slice(0, 4);
 
   const hubShortcuts = [
@@ -1584,84 +1794,121 @@ export function FounderOverview() {
       />
 
       {/* Business Idea & Planning + Progress Strip */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <div className="lg:col-span-2 bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
-                <Lightbulb className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
-                  {ti('founderHub.ideaPlanning')}
-                </p>
-                <h2 className="text-base font-semibold text-[#24332B] mt-0.5 truncate">
-                  {business.name || currentUser?.details?.businessName || ti('founderHub.defineConcept')}
-                </h2>
-                <p className="text-sm text-[#5B6B62] mt-1 leading-relaxed line-clamp-2">
-                  {business.description ||
-                    currentUser?.bio ||
-                    ti('founderHub.defineConceptDesc')}
-                </p>
-              </div>
+      {!activeBusinessLoading && !activeBusiness ? (
+        <div className="bg-white border border-dashed border-[#789783] rounded-xl p-6 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
             </div>
-            <Link
-              to="/founder-hub/business"
-              className="text-xs font-semibold text-[#315C49] hover:underline whitespace-nowrap shrink-0"
-            >
-              {ti('founderHub.editDetails')}
-            </Link>
+            <div>
+              <h2 className="text-base font-semibold text-[#24332B]">
+                No business confirmed yet. Visit AI Guidance to validate and confirm your business.
+              </h2>
+              <p className="text-sm text-[#5B6B62] mt-1">
+                Analyze your idea in AI Guidance and click Confirm My Business to activate it across Founder Hub and Sales.
+              </p>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EDF1EE]">
-            <Link
-              to="/ai-guidance/idea-analysis"
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[#E8EFE9] text-[#315C49] hover:bg-[#DCE7DE] transition-colors"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {ti('founderHub.aiIdeaAnalysis')}
-            </Link>
-            <Link
-              to="/ai-guidance/business-plan"
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#DCE4DD] text-[#24332B] hover:bg-[#F7F8F5] transition-colors"
-            >
-              <ClipboardCheck className="w-3.5 h-3.5 text-[#315C49]" />
-              {ti('founderHub.businessPlan')}
-            </Link>
-            <span className="ml-auto text-xs text-[#6B7A71]">
-              {business.category || currentUser?.details?.industry || ti('founderHub.categoryNotSet')}
-            </span>
-          </div>
+          <Link to="/ai-guidance/idea-analysis" className={`${primaryBtnClass} shrink-0`}>
+            <Sparkles className="w-4 h-4" />
+            Go to AI Guidance
+          </Link>
         </div>
-
-        <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
-              {ti('founderHub.progressStatus')}
-            </p>
-            <StatusBadge variant="primary">
-              {business.stage || currentUser?.details?.businessStage || ti('founderHub.gettingStarted')}
-            </StatusBadge>
-          </div>
-          <div>
-            <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-2xl font-semibold text-[#24332B]">{profileProgress}%</span>
-              <span className="text-xs text-[#6B7A71]">
-                {ti('founderHub.profileFields', { done: completedCount, total: profileFields.length })}
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+          <div className="lg:col-span-2 bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+                  <Lightbulb className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
+                      Confirmed Business
+                    </p>
+                    <StatusBadge variant="primary">Confirmed · Active</StatusBadge>
+                  </div>
+                  <h2 className="text-base font-semibold text-[#24332B] mt-0.5 truncate">
+                    {activeBusinessLoading ? 'Loading confirmed business...' : business.name}
+                  </h2>
+                  <p className="text-sm text-[#5B6B62] mt-1 leading-relaxed line-clamp-2">
+                    {business.description || ti('founderHub.defineConceptDesc')}
+                  </p>
+                  {(business.targetMarket || business.businessModel) && (
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#5B6B62]">
+                      {business.targetMarket && (
+                        <span>
+                          <strong className="text-[#24332B]">Target Market:</strong> {business.targetMarket}
+                        </span>
+                      )}
+                      {business.businessModel && (
+                        <span>
+                          <strong className="text-[#24332B]">Model:</strong> {business.businessModel}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <Link
+                to="/founder-hub/business"
+                className="text-xs font-semibold text-[#315C49] hover:underline whitespace-nowrap shrink-0"
+              >
+                {ti('founderHub.editDetails')}
+              </Link>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EDF1EE]">
+              <Link
+                to="/ai-guidance/idea-analysis"
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-[#E8EFE9] text-[#315C49] hover:bg-[#DCE7DE] transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {ti('founderHub.aiIdeaAnalysis')}
+              </Link>
+              <Link
+                to="/ai-guidance/business-plan"
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-[#DCE4DD] text-[#24332B] hover:bg-[#F7F8F5] transition-colors"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 text-[#315C49]" />
+                {ti('founderHub.businessPlan')}
+              </Link>
+              <span className="ml-auto text-xs text-[#6B7A71]">
+                {business.category || ti('founderHub.categoryNotSet')}
               </span>
             </div>
-            <div className="h-2 w-full rounded-full bg-[#E8EFE9] overflow-hidden">
-              <div
-                className="h-full rounded-full bg-[#315C49] transition-all duration-300"
-                style={{ width: `${profileProgress}%` }}
-              />
+          </div>
+
+          <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#315C49]">
+                {ti('founderHub.progressStatus')}
+              </p>
+              <StatusBadge variant="primary">
+                {activeBusiness ? 'Confirmed' : 'Pending'}
+              </StatusBadge>
+            </div>
+            <div>
+              <div className="flex items-baseline justify-between mb-1.5">
+                <span className="text-2xl font-semibold text-[#24332B]">{profileProgress}%</span>
+                <span className="text-xs text-[#6B7A71]">
+                  {ti('founderHub.profileFields', { done: completedCount, total: profileFields.length })}
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-[#E8EFE9] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#315C49] transition-all duration-300"
+                  style={{ width: `${profileProgress}%` }}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-xs text-[#5B6B62] pt-1 border-t border-[#EDF1EE]">
+              <span>{ti('founderHub.salesRecorded', { count: sales.length })}</span>
+              <span>{business.location || ti('founderHub.locationPending')}</span>
             </div>
           </div>
-          <div className="flex items-center justify-between text-xs text-[#5B6B62] pt-1 border-t border-[#EDF1EE]">
-            <span>{ti('founderHub.salesRecorded', { count: sales.length })}</span>
-            <span>{business.location || currentUser?.city || ti('founderHub.locationPending')}</span>
-          </div>
         </div>
-      </div>
+      )}
 
       {/* Connected Hubs Quick Access */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
@@ -1959,7 +2206,7 @@ export function FounderOverview() {
 }
 
 export function BusinessProfile() {
-  const { business, updateBusiness, t } = useFounder();
+  const { business, activeBusiness, activeBusinessLoading, updateBusiness, t } = useFounder();
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState(business);
   const [errors, setErrors] = useState({});
@@ -1970,33 +2217,24 @@ export function BusinessProfile() {
     setIsEditing(true);
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     if (!form.name.trim()) nextErrors.name = 'Business name is required.';
     if (!form.category.trim()) nextErrors.category = 'Select a business category.';
-    if (!form.stage.trim()) nextErrors.stage = 'Select your current stage.';
-    if (!form.location.trim()) nextErrors.location = 'Location is required.';
 
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
       return;
     }
 
-    updateBusiness({
+    await updateBusiness({
       ...business,
       name: form.name.trim(),
       category: form.category.trim(),
-      domain: form.domain || getDomainMeta(form.category).id,
-      subdomain: form.subdomain || getDomainMeta(form.domain || form.category).subdomains[0] || '',
-      secondaryDomains: Array.isArray(form.secondaryDomains) ? form.secondaryDomains : [],
-      legalStructure: form.legalStructure || 'Sole Proprietorship',
-      turnoverBand: form.turnoverBand || 'Under ₹12L',
-      employeeCount: Number(form.employeeCount) || 0,
       description: form.description.trim(),
-      stage: form.stage.trim(),
-      productsAndServices: form.productsAndServices.trim(),
-      location: form.location.trim()
+      targetMarket: (form.targetMarket || '').trim(),
+      businessModel: (form.businessModel || '').trim(),
     });
     setIsEditing(false);
   };
@@ -2007,49 +2245,47 @@ export function BusinessProfile() {
         title={t('biz.title')}
         subtitle={t('biz.subtitle')}
         action={
+          activeBusiness &&
           !isEditing && (
             <button type="button" onClick={startEdit} className={primaryBtnClass}>
               <Pencil className="w-4 h-4" />
-              {business.name ? t('common.editProfile') : t('common.setupProfile')}
+              {t('common.editProfile')}
             </button>
           )
         }
       />
 
       <div className="bg-white border border-[#DCE4DD] rounded-xl p-6 max-w-4xl">
-        {!isEditing ? (
-          !business.name ? (
-            <EmptyState
-              icon={Building2}
-              title={t('biz.emptyTitle')}
-              description={t('biz.emptyDesc')}
-              action={
-                <button type="button" onClick={startEdit} className={primaryBtnClass}>
-                  <Pencil className="w-4 h-4" />
-                  {t('biz.setupBtn')}
-                </button>
-              }
-            />
-          ) : (
-            <div className="space-y-6">
+        {!activeBusinessLoading && !activeBusiness ? (
+          <EmptyState
+            icon={Sparkles}
+            title="No business confirmed yet."
+            description="No business confirmed yet. Visit AI Guidance to validate and confirm your business."
+            action={
+              <Link to="/ai-guidance/idea-analysis" className={primaryBtnClass}>
+                <Sparkles className="w-4 h-4" />
+                Go to AI Guidance
+              </Link>
+            }
+          />
+        ) : !isEditing ? (
+          <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b border-[#E5ECE6]">
               <div>
                 <h2 className="text-xl font-semibold text-[#24332B]">{business.name}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-2">
-                  <StatusBadge variant="primary">{business.category}</StatusBadge>
-                  {business.subdomain && (
-                    <StatusBadge variant="neutral">{business.subdomain}</StatusBadge>
-                  )}
-                  <StatusBadge variant="secondary">{business.stage}</StatusBadge>
-                  {business.legalStructure && (
-                    <StatusBadge variant="neutral">{business.legalStructure}</StatusBadge>
+                  <StatusBadge variant="primary">Confirmed · Active</StatusBadge>
+                  {business.category && (
+                    <StatusBadge variant="secondary">{business.category}</StatusBadge>
                   )}
                 </div>
               </div>
-              <div className="inline-flex items-center gap-1.5 text-sm text-[#5B6B62]">
-                <MapPin className="w-4 h-4 text-[#315C49]" />
-                <span>{business.location}</span>
-              </div>
+              {business.location && (
+                <div className="inline-flex items-center gap-1.5 text-sm text-[#5B6B62]">
+                  <MapPin className="w-4 h-4 text-[#315C49]" />
+                  <span>{business.location}</span>
+                </div>
+              )}
             </div>
 
             <div>
@@ -2061,16 +2297,25 @@ export function BusinessProfile() {
               </p>
             </div>
 
-            <div>
-              <h3 className="text-xs font-medium uppercase tracking-wider text-[#5B6B62] mb-1.5">
-                {t('biz.offerings')}
-              </h3>
-              <p className="text-sm text-[#24332B] leading-relaxed">
-                {business.productsAndServices || 'No products or services listed yet.'}
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#5B6B62] mb-1.5">
+                  Target Market
+                </h3>
+                <p className="text-sm text-[#24332B] leading-relaxed">
+                  {business.targetMarket || 'Not specified yet.'}
+                </p>
+              </div>
+              <div>
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#5B6B62] mb-1.5">
+                  Business Model
+                </h3>
+                <p className="text-sm text-[#24332B] leading-relaxed">
+                  {business.businessModel || 'Not specified yet.'}
+                </p>
+              </div>
             </div>
-            </div>
-          )
+          </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -2084,101 +2329,33 @@ export function BusinessProfile() {
                 />
               </FormField>
 
-              <FormField label={t('biz.location')} required error={errors.location}>
+              <FormField label={t('biz.category')} required error={errors.category}>
                 <input
                   type="text"
-                  value={form.location}
-                  onChange={(e) => setForm({ ...form, location: e.target.value })}
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
                   className={inputClass}
-                  placeholder="City, State"
+                  placeholder="e.g. Food & Beverages"
                 />
               </FormField>
 
-              <FormField label={t('biz.category')} required error={errors.category}>
-                <select
-                  value={getDomainMeta(form.domain || form.category).id}
-                  onChange={(e) => {
-                    const meta = getDomainMeta(e.target.value);
-                    setForm({
-                      ...form,
-                      domain: meta.id,
-                      category: meta.label,
-                      subdomain: meta.subdomains[0] || '',
-                    });
-                  }}
-                  className={inputClass}
-                >
-                  {BUSINESS_DOMAINS.map((dom) => (
-                    <option key={dom.id} value={dom.id}>
-                      {dom.label}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField label="Business Subdomain" required>
-                <select
-                  value={form.subdomain || getDomainMeta(form.domain || form.category).subdomains[0] || ''}
-                  onChange={(e) => setForm({ ...form, subdomain: e.target.value })}
-                  className={inputClass}
-                >
-                  {getDomainMeta(form.domain || form.category).subdomains.map((sub) => (
-                    <option key={sub} value={sub}>
-                      {sub}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField label="Legal Structure">
-                <select
-                  value={form.legalStructure || 'Sole Proprietorship'}
-                  onChange={(e) => setForm({ ...form, legalStructure: e.target.value })}
-                  className={inputClass}
-                >
-                  {LEGAL_STRUCTURES.map((ls) => (
-                    <option key={ls} value={ls}>
-                      {ls}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField label={t('biz.stage')} required error={errors.stage}>
-                <select
-                  value={form.stage}
-                  onChange={(e) => setForm({ ...form, stage: e.target.value })}
-                  className={inputClass}
-                >
-                  {BUSINESS_STAGES.map((stage) => (
-                    <option key={stage} value={stage}>
-                      {stage}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField label="Annual Turnover Band">
-                <select
-                  value={form.turnoverBand || 'Under ₹12L'}
-                  onChange={(e) => setForm({ ...form, turnoverBand: e.target.value })}
-                  className={inputClass}
-                >
-                  {TURNOVER_BANDS.map((tb) => (
-                    <option key={tb} value={tb}>
-                      {tb}
-                    </option>
-                  ))}
-                </select>
-              </FormField>
-
-              <FormField label="Employees">
+              <FormField label="Target Market">
                 <input
-                  type="number"
-                  min="0"
-                  value={form.employeeCount ?? 0}
-                  onChange={(e) => setForm({ ...form, employeeCount: Number(e.target.value) || 0 })}
+                  type="text"
+                  value={form.targetMarket || ''}
+                  onChange={(e) => setForm({ ...form, targetMarket: e.target.value })}
                   className={inputClass}
+                  placeholder="e.g. Local families, small retail shops"
+                />
+              </FormField>
+
+              <FormField label="Business Model">
+                <input
+                  type="text"
+                  value={form.businessModel || ''}
+                  onChange={(e) => setForm({ ...form, businessModel: e.target.value })}
+                  className={inputClass}
+                  placeholder="e.g. B2C direct + distributor retail"
                 />
               </FormField>
             </div>
@@ -2190,16 +2367,6 @@ export function BusinessProfile() {
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 className={inputClass}
                 placeholder="Briefly describe what your business sells, builds, or offers."
-              />
-            </FormField>
-
-            <FormField label={t('biz.offerings')}>
-              <textarea
-                rows={3}
-                value={form.productsAndServices}
-                onChange={(e) => setForm({ ...form, productsAndServices: e.target.value })}
-                className={inputClass}
-                placeholder="List your primary products, services, or distribution channels."
               />
             </FormField>
 
@@ -2231,11 +2398,12 @@ const emptyProductForm = {
   sellingPrice: '',
   costPrice: '',
   quantity: '',
-  minStockLevel: '10'
+  minStockLevel: '5'
 };
 
 export function InventoryManagement() {
-  const { products, addProduct, updateProduct, deleteProduct, language, t } = useFounder();
+  const { activeBusiness, products, addProduct, updateProduct, deleteProduct, refreshProducts, showNotice, language, t } = useFounder();
+  const [invTab, setInvTab] = useState('inventory');
   const copy = getFounderWorkspaceCopy(language);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -2346,7 +2514,45 @@ export function InventoryManagement() {
         }
       />
 
-      {lowStockCount > 0 && (
+      {/* Daily Tracking Tabs inside Inventory (keeps sidebar unchanged) */}
+      <div className="mb-5 flex flex-wrap gap-1.5 rounded-xl border border-[#DCE4DD] bg-white p-1.5">
+        {[
+          { id: 'inventory', label: t('daily.tabProducts', 'Products & Stock') },
+          { id: 'opening', label: t('daily.openingTitle', 'Daily Morning Opening Stock') },
+          { id: 'recipes', label: t('daily.recipeTitle', 'Recipes & Production Cost') },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setInvTab(tab.id)}
+            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              invTab === tab.id
+                ? 'bg-[#315C49] text-white'
+                : 'text-[#3A4B41] hover:bg-[#E8EFE9]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {invTab === 'opening' && (
+        <DailyOpeningStockSection
+          activeBusiness={activeBusiness}
+          onStockUpdated={refreshProducts}
+          showNotice={showNotice}
+        />
+      )}
+
+      {invTab === 'recipes' && (
+        <RecipesAndProductionSection
+          activeBusiness={activeBusiness}
+          onBatchCreated={refreshProducts}
+          showNotice={showNotice}
+        />
+      )}
+
+      {invTab === 'inventory' && lowStockCount > 0 && (
         <div className="mb-5 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-sm text-amber-900">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
@@ -2860,7 +3066,18 @@ export function StockMovement() {
 // --- Sales & Expense Management ---
 
 export function SalesManagement() {
-  const { products, sales, customers, addProduct, addSale, deleteSale, t } = useFounder();
+  const {
+    activeBusiness,
+    activeBusinessLoading,
+    salesLoading,
+    products,
+    sales,
+    customers,
+    addProduct,
+    addSale,
+    deleteSale,
+    t,
+  } = useFounder();
   const [form, setForm] = useState({
     productId: products[0]?.id || '',
     quantity: '1',
@@ -2954,7 +3171,7 @@ export function SalesManagement() {
     setError('');
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -2967,7 +3184,7 @@ export function SalesManagement() {
       return;
     }
 
-    const res = addSale({
+    const res = await addSale({
       productId: form.productId,
       quantity: form.quantity,
       sellingPrice: form.sellingPrice,
@@ -3008,13 +3225,97 @@ export function SalesManagement() {
   const filteredTotal = filteredSales.reduce((sum, s) => sum + (Number(s.total) || 0), 0);
   const previewTotal = (Number(form.quantity) || 0) * (Number(form.sellingPrice) || 0);
 
+  if (!activeBusinessLoading && !activeBusiness) {
+    return (
+      <div>
+        <PageHeader
+          title={t('sales.title')}
+          subtitle="Manage revenue and sales records for your confirmed active business."
+        />
+        <div className="bg-white border border-dashed border-[#789783] rounded-xl p-8">
+          <EmptyState
+            icon={Sparkles}
+            title="No business confirmed yet."
+            description="Confirm a business in AI Guidance first before recording or viewing sales."
+            action={
+              <Link to="/ai-guidance/idea-analysis" className={primaryBtnClass}>
+                <Sparkles className="w-4 h-4" />
+                Go to AI Guidance
+              </Link>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <PageHeader
         title={t('sales.title')}
-        subtitle={t('sales.subtitle')}
-        badge={`${formatCurrency(filteredTotal)}`}
+        subtitle={
+          activeBusiness
+            ? `Active business: ${activeBusiness.business_name}${activeBusiness.category ? ` • ${activeBusiness.category}` : ''}`
+            : t('sales.subtitle')
+        }
+        badge={salesLoading ? 'Loading...' : formatCurrency(filteredTotal)}
       />
+
+      {activeBusiness && (() => {
+        const td = todayISO();
+        const todaySales = sales.filter((s) => s.date === td);
+        const directToday = todaySales
+          .filter((s) => s.saleType === 'direct')
+          .reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+        const distToday = todaySales
+          .filter((s) => s.saleType === 'distributor')
+          .reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+        const otherToday = todaySales
+          .filter((s) => s.saleType === 'other')
+          .reduce((sum, s) => sum + (Number(s.total) || 0), 0);
+        const totalToday = directToday + distToday + otherToday;
+        return (
+          <div className="mb-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#DCE4DD] bg-white px-4 py-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E8EFE9] text-[#315C49]">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#5B6B62]">
+                    Active Confirmed Business
+                  </p>
+                  <p className="truncate text-sm font-semibold text-[#24332B]">
+                    {activeBusiness.business_name}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <StatusBadge variant="primary">Confirmed · Active</StatusBadge>
+                <StatusBadge variant="neutral">{todaySales.length} order(s) today</StatusBadge>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-[#DCE4DD] bg-white p-3">
+                <p className="text-[11px] text-[#5B6B62]">Today&apos;s Direct Sales</p>
+                <p className="mt-0.5 text-base font-semibold text-[#183D32]">{formatCurrency(directToday)}</p>
+              </div>
+              <div className="rounded-xl border border-[#DCE4DD] bg-white p-3">
+                <p className="text-[11px] text-[#5B6B62]">Today&apos;s Distributor</p>
+                <p className="mt-0.5 text-base font-semibold text-[#315C49]">{formatCurrency(distToday)}</p>
+              </div>
+              <div className="rounded-xl border border-[#DCE4DD] bg-white p-3">
+                <p className="text-[11px] text-[#5B6B62]">Today&apos;s Other Sales</p>
+                <p className="mt-0.5 text-base font-semibold text-[#8A7348]">{formatCurrency(otherToday)}</p>
+              </div>
+              <div className="rounded-xl border border-[#315C49]/30 bg-[#E8EFE9]/70 p-3">
+                <p className="text-[11px] font-medium text-[#315C49]">Today&apos;s Total Sales</p>
+                <p className="mt-0.5 text-base font-bold text-[#183D32]">{formatCurrency(totalToday)}</p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Record Sale Form */}
       <div className="bg-white border border-[#DCE4DD] rounded-xl p-5 mb-6">
@@ -3141,6 +3442,7 @@ export function SalesManagement() {
                 >
                   <option value="direct">{t('sales.directSale')}</option>
                   <option value="distributor">{t('sales.distributorOrder')}</option>
+                  <option value="other">{t('daily.otherSale', 'Other Sale')}</option>
                 </select>
               </FormField>
             </div>
@@ -3225,6 +3527,7 @@ export function SalesManagement() {
           <option value="all">{t('sales.allTypes')}</option>
           <option value="direct">{t('sales.directSales')}</option>
           <option value="distributor">{t('sales.distributorOrders')}</option>
+          <option value="other">{t('daily.otherSale', 'Other Sale')}</option>
         </select>
       </div>
 
@@ -4612,8 +4915,8 @@ function FounderShell() {
           <Route path="inventory" element={<InventoryManagement />} />
           <Route path="stock" element={<StockMovement />} />
           <Route path="sales" element={<SalesManagement />} />
-          <Route path="expenses" element={<ExpenseManagement />} />
-          <Route path="analytics" element={<ProfitAnalytics />} />
+          <Route path="expenses" element={<FounderSmartExpensesRoute />} />
+          <Route path="analytics" element={<FounderDailyProfitRoute />} />
           <Route path="customers" element={<CustomerRecords />} />
           <Route path="compliance" element={<ComplianceAndDocuments />} />
           <Route path="funding" element={<SchemesAndLoans />} />
@@ -4628,6 +4931,36 @@ function FounderShell() {
  * Single drop-in entry point for Udyora's Founder Business Management Module.
  * Mount at `/founder/*` inside the shared React Router configuration.
  */
+function FounderSmartExpensesRoute() {
+  const { activeBusiness, activeBusinessLoading, expenses, refreshExpenses, showNotice } = useFounder();
+  return (
+    <div className="space-y-4">
+      <QuickDailyExpenseSection
+        activeBusiness={activeBusiness}
+        expenses={expenses}
+        onExpenseAdded={refreshExpenses}
+        showNotice={showNotice}
+      />
+      <SmartExpenseManagement
+        activeBusiness={activeBusiness}
+        activeBusinessLoading={activeBusinessLoading}
+        onExpensesChanged={refreshExpenses}
+        showNotice={showNotice}
+      />
+    </div>
+  );
+}
+
+function FounderDailyProfitRoute() {
+  const { activeBusiness, activeBusinessLoading } = useFounder();
+  return (
+    <DailyProfitAnalytics
+      activeBusiness={activeBusiness}
+      activeBusinessLoading={activeBusinessLoading}
+    />
+  );
+}
+
 export default function FounderDashboard() {
   const { currentUser } = useApp();
 

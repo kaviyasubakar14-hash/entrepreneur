@@ -1,7 +1,12 @@
 import express from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../config/supabase.js';
-import { extractBearerToken, requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
+import { getActiveConfirmedBusiness } from './businessesRoutes.js';
 import {
   CLARIFY_LANGUAGE_MESSAGE,
   SUPPORTED_LANGUAGES,
@@ -9,6 +14,28 @@ import {
 } from '../services/languageService.js';
 
 const router = express.Router();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const SCHEMES_PATH = path.resolve(__dirname, '../../server/data/schemes.json');
+function loadVerifiedSchemes() {
+  try {
+    const raw = fs.readFileSync(SCHEMES_PATH, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function parseJsonResponse(text) {
+  const cleaned = String(text || '')
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```$/, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
@@ -31,16 +58,112 @@ router.get('/status', (_req, res) => {
   });
 });
 
-// POST /api/ai/chat
-// Automatically detects the language of EVERY incoming customer message —
-// decoupled from the website UI language dropdown!
-router.post('/chat', async (req, res) => {
+function isUuid(val) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(val || ''));
+}
+
+function buildThreadTitle(text = '') {
+  const clean = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return 'New conversation';
+  return clean.length > 44 ? `${clean.slice(0, 44)}...` : clean;
+}
+
+function groupRowsIntoConversations(rows = []) {
+  const map = new Map();
+  // Sort ascending so messages inside each conversation are chronological
+  const sorted = [...rows].sort(
+    (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+  );
+
+  for (const row of sorted) {
+    const convId = row.conversation_id || row.id;
+    if (!map.has(convId)) {
+      map.set(convId, {
+        id: convId,
+        conversation_id: convId,
+        user_id: row.user_id,
+        business_id: row.business_id || null,
+        title: row.conversation_title || buildThreadTitle(row.message),
+        language: row.response_language || row.language || 'en',
+        createdAt: row.created_at,
+        updatedAt: row.created_at,
+        messages: [],
+      });
+    }
+    const conv = map.get(convId);
+    conv.updatedAt = row.created_at;
+    conv.messages.push(
+      {
+        id: `${row.id}-u`,
+        messageId: row.id,
+        role: 'user',
+        text: row.message,
+        detectedLanguage: row.detected_language || row.language || 'en',
+        timestamp: row.created_at,
+      },
+      {
+        id: `${row.id}-a`,
+        messageId: row.id,
+        role: 'assistant',
+        text: row.response,
+        detectedLanguage: row.response_language || row.language || 'en',
+        providerUsed: row.provider || GEMINI_MODEL,
+        modelUsed: row.provider || GEMINI_MODEL,
+        timestamp: row.created_at,
+      }
+    );
+  }
+
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+  );
+}
+
+// POST /api/ai/chat — STRICTLY AUTHENTICATED & USER-ISOLATED
+// Never trusts user_id from frontend; always uses req.user.id from verified Supabase JWT.
+router.post('/chat', requireAuth, async (req, res) => {
   try {
-    const { message, businessContext = '' } = req.body || {};
+    const userId = req.user.id;
+    const { message, businessContext = '', conversationId: requestedConvId = '' } = req.body || {};
     const cleanMessage = String(message || '').trim();
 
     if (!cleanMessage) {
       return res.status(400).json({ error: 'Message is required.' });
+    }
+
+    // Ownership guard: if caller supplied a conversationId, verify it isn't owned by another user!
+    let activeConversationId = isUuid(requestedConvId) ? String(requestedConvId) : crypto.randomUUID();
+    let existingTitle = '';
+
+    if (isUuid(requestedConvId) && supabaseAdmin) {
+      const { data: existingConv, error: convErr } = await supabaseAdmin
+        .from('ai_chat_history')
+        .select('user_id, conversation_title')
+        .eq('conversation_id', activeConversationId)
+        .limit(1)
+        .maybeSingle();
+
+      if (convErr && (convErr.code === '42703' || convErr.code === 'PGRST204')) {
+        const { data: legacyConv } = await supabaseAdmin
+          .from('ai_chat_history')
+          .select('user_id')
+          .eq('id', activeConversationId)
+          .maybeSingle();
+        if (legacyConv && legacyConv.user_id !== userId) {
+          return res.status(403).json({
+            error: 'Access denied. You do not own this conversation.',
+            errorCode: 'forbiddenConversation',
+          });
+        }
+      } else if (!convErr && existingConv) {
+        if (existingConv.user_id !== userId) {
+          return res.status(403).json({
+            error: 'Access denied. You do not own this conversation.',
+            errorCode: 'forbiddenConversation',
+          });
+        }
+        existingTitle = existingConv.conversation_title || '';
+      }
     }
 
     // 1. Detect language strictly from the customer's latest message
@@ -51,6 +174,7 @@ router.post('/chat', async (req, res) => {
     if (detectedLanguage === 'unknown' || detection.confidence === 'low') {
       return res.json({
         answer: CLARIFY_LANGUAGE_MESSAGE,
+        conversationId: activeConversationId,
         detectedLanguage: 'unknown',
         responseLanguage: 'en',
         language: 'en',
@@ -69,6 +193,17 @@ router.post('/chat', async (req, res) => {
 
     const langMeta = SUPPORTED_LANGUAGES[detectedLanguage] || SUPPORTED_LANGUAGES.en;
     const responseLanguage = langMeta.code;
+
+    // Optionally attach ONLY this authenticated user's confirmed active business
+    let activeBiz = null;
+    if (supabaseAdmin) {
+      activeBiz = await getActiveConfirmedBusiness(userId).catch(() => null);
+    }
+    const safeBizContext =
+      businessContext ||
+      (activeBiz
+        ? `${activeBiz.business_name} (${activeBiz.category}): ${activeBiz.description || ''}`
+        : '');
 
     // 2. Enforce exact system instructions for same-language response
     const systemInstruction = [
@@ -97,7 +232,7 @@ router.post('/chat', async (req, res) => {
       ``,
       `Keep your business guidance accurate, practical and easy to understand.`,
       `Preserve only proper names (like Udyora, Udyam, MUDRA, FSSAI, GST, PMEGP) and official URLs.`,
-      businessContext ? `User business context: ${String(businessContext).slice(0, 600)}` : '',
+      safeBizContext ? `User business context: ${String(safeBizContext).slice(0, 600)}` : '',
     ]
       .filter((line) => line !== undefined)
       .join('\n');
@@ -115,38 +250,63 @@ router.post('/chat', async (req, res) => {
       return res.status(502).json({ error: 'AI returned an empty response.' });
     }
 
-    // 3. Persist chat history in Supabase when authenticated
-    const token = extractBearerToken(req);
-    if (token && supabaseAdmin) {
-      const { data: authData } = await supabaseAdmin.auth.getUser(token);
-      if (authData?.user?.id) {
-        const record = {
-          user_id: authData.user.id,
-          message: cleanMessage,
-          response: answer,
-          language: responseLanguage,
-          detected_language: detectedLanguage,
-          response_language: responseLanguage,
-          provider: GEMINI_MODEL,
-        };
-        const { error: insertErr } = await supabaseAdmin
+    // 3. Persist strictly under authenticated userId in Supabase
+    let savedRowId = null;
+    if (supabaseAdmin) {
+      const title = existingTitle || buildThreadTitle(cleanMessage);
+      const fullRecord = {
+        user_id: userId,
+        conversation_id: activeConversationId,
+        conversation_title: title,
+        business_id: activeBiz?.business_id || null,
+        message: cleanMessage,
+        response: answer,
+        language: responseLanguage,
+        detected_language: detectedLanguage,
+        response_language: responseLanguage,
+        provider: GEMINI_MODEL,
+      };
+
+      let insertRes = await supabaseAdmin
+        .from('ai_chat_history')
+        .insert(fullRecord)
+        .select('id, conversation_id, created_at')
+        .single();
+
+      // Graceful fallback if conversation_id / business_id migration hasn't been executed yet
+      if (insertRes.error && (insertRes.error.code === '42703' || insertRes.error.code === 'PGRST204')) {
+        insertRes = await supabaseAdmin
           .from('ai_chat_history')
-          .insert(record);
-        // Fallback insert if detected_language / response_language columns not migrated yet
-        if (insertErr && insertErr.code === '42703') {
-          await supabaseAdmin.from('ai_chat_history').insert({
-            user_id: authData.user.id,
+          .insert({
+            user_id: userId,
             message: cleanMessage,
             response: answer,
             language: responseLanguage,
+            detected_language: detectedLanguage,
+            response_language: responseLanguage,
             provider: GEMINI_MODEL,
-          });
+          })
+          .select('id, created_at')
+          .single();
+        if (insertRes.data?.id) {
+          activeConversationId = insertRes.data.id;
         }
+      }
+
+      if (insertRes.error) {
+        console.error('[ai/chat] Supabase insert failed:', insertRes.error.code, insertRes.error.message);
+      }
+
+      if (insertRes.data?.id) {
+        savedRowId = insertRes.data.id;
       }
     }
 
     return res.json({
       answer,
+      messageId: savedRowId,
+      conversationId: activeConversationId,
+      conversationTitle: existingTitle || buildThreadTitle(cleanMessage),
       detectedLanguage,
       responseLanguage,
       language: responseLanguage,
@@ -163,6 +323,141 @@ router.post('/chat', async (req, res) => {
   }
 });
 
+// GET /api/ai/conversations — strictly returns ONLY the authenticated user's conversations
+router.get('/conversations', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { data, error } = await supabaseAdmin
+      .from('ai_chat_history')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: true })
+      .limit(200);
+
+    if (error) return res.status(400).json({ error: error.message });
+    const conversations = groupRowsIntoConversations(data || []);
+    return res.json({ conversations });
+  } catch (err) {
+    console.error('[ai/conversations GET] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load conversations.' });
+  }
+});
+
+// GET /api/ai/conversations/:conversationId — strict ownership check
+router.get('/conversations/:conversationId', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const convId = req.params.conversationId;
+    if (!isUuid(convId)) {
+      return res.status(400).json({ error: 'Invalid conversation ID.' });
+    }
+
+    // Check if the conversation exists at all to return 403 when owned by another user
+    const { data: anyRow, error: checkErr } = await supabaseAdmin
+      .from('ai_chat_history')
+      .select('user_id')
+      .eq('conversation_id', convId)
+      .limit(1)
+      .maybeSingle();
+
+    if (checkErr && (checkErr.code === '42703' || checkErr.code === 'PGRST204')) {
+      const { data: legacyRow } = await supabaseAdmin
+        .from('ai_chat_history')
+        .select('*')
+        .eq('id', convId)
+        .maybeSingle();
+      if (!legacyRow) return res.status(404).json({ error: 'Conversation not found.' });
+      if (legacyRow.user_id !== userId) {
+        return res.status(403).json({ error: 'Access denied. You do not own this conversation.' });
+      }
+      return res.json({ conversation: groupRowsIntoConversations([legacyRow])[0] });
+    }
+
+    if (!anyRow) return res.status(404).json({ error: 'Conversation not found.' });
+    if (anyRow.user_id !== userId) {
+      return res.status(403).json({ error: 'Access denied. You do not own this conversation.' });
+    }
+
+    const { data, error } = await supabaseAdmin
+      .from('ai_chat_history')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('conversation_id', convId)
+      .order('created_at', { ascending: true });
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ conversation: groupRowsIntoConversations(data || [])[0] || null });
+  } catch (err) {
+    console.error('[ai/conversations/:id GET] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load conversation.' });
+  }
+});
+
+// DELETE /api/ai/conversations/:conversationId — strict ownership check
+router.delete('/conversations/:conversationId', requireAuth, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const convId = req.params.conversationId;
+    if (!isUuid(convId)) {
+      return res.status(400).json({ error: 'Invalid conversation ID.' });
+    }
+
+    const { data: anyRow, error: checkErr } = await supabaseAdmin
+      .from('ai_chat_history')
+      .select('user_id')
+      .eq('conversation_id', convId)
+      .limit(1)
+      .maybeSingle();
+
+    if (checkErr && (checkErr.code === '42703' || checkErr.code === 'PGRST204')) {
+      const { data: legacyRow } = await supabaseAdmin
+        .from('ai_chat_history')
+        .select('user_id')
+        .eq('id', convId)
+        .maybeSingle();
+      if (!legacyRow) return res.status(404).json({ error: 'Conversation not found.' });
+      if (legacyRow.user_id !== userId) {
+        return res.status(403).json({ error: 'Access denied. You do not own this conversation.' });
+      }
+      await supabaseAdmin.from('ai_chat_history').delete().eq('id', convId).eq('user_id', userId);
+      return res.json({ ok: true });
+    }
+
+    if (!anyRow) return res.status(404).json({ error: 'Conversation not found.' });
+    if (anyRow.user_id !== userId) {
+      return res.status(403).json({ error: 'Access denied. You do not own this conversation.' });
+    }
+
+    const { error } = await supabaseAdmin
+      .from('ai_chat_history')
+      .delete()
+      .eq('user_id', userId)
+      .eq('conversation_id', convId);
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[ai/conversations/:id DELETE] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to delete conversation.' });
+  }
+});
+
+// DELETE /api/ai/conversations — clears ONLY the authenticated user's conversations
+router.delete('/conversations', requireAuth, async (req, res) => {
+  try {
+    const { error } = await supabaseAdmin
+      .from('ai_chat_history')
+      .delete()
+      .eq('user_id', req.user.id);
+
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[ai/conversations DELETE ALL] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to clear conversations.' });
+  }
+});
+
 // GET /api/ai/history
 router.get('/history', requireAuth, async (req, res) => {
   const { data, error } = await supabaseAdmin
@@ -174,6 +469,435 @@ router.get('/history', requireAuth, async (req, res) => {
 
   if (error) return res.status(400).json({ error: error.message });
   return res.json({ history: data || [] });
+});
+
+// POST /api/ai/business/analyze
+// Validates and evaluates a founder's business idea using Gemini without activating/saving it.
+router.post('/business/analyze', async (req, res) => {
+  try {
+    const { language = 'en', payload = {} } = req.body || {};
+    const {
+      idea = '',
+      category = '',
+      targetCustomers = '',
+      location = '',
+      budget = '',
+      stage = 'Idea Only',
+    } = payload || {};
+
+    if (!String(idea || '').trim() || !String(location || '').trim()) {
+      return res.status(400).json({
+        error: 'Please enter at least your business idea and location.',
+      });
+    }
+
+    if (!ai) {
+      return res.status(503).json({
+        error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.',
+      });
+    }
+
+    const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
+    const prompt = [
+      `You are Udyora's senior small-business analyst helping a first-time Indian entrepreneur validate a business idea.`,
+      `Respond ONLY with valid JSON (no markdown fences) written in ${langMeta.name} (${langMeta.nativeName}) while keeping numeric fields as plain numbers.`,
+      ``,
+      `Founder input:`,
+      `- Idea: ${String(idea).trim()}`,
+      `- Category: ${String(category).trim()}`,
+      `- Target customers: ${String(targetCustomers || 'Local households & small shops').trim()}`,
+      `- Location: ${String(location).trim()}`,
+      `- Budget: ${String(budget || 'Not specified').trim()}`,
+      `- Stage: ${String(stage || 'Idea Only').trim()}`,
+      ``,
+      `Return JSON with EXACTLY these keys:`,
+      `{`,
+      `  "business_name": "concise memorable brand name",`,
+      `  "idea_summary": "2-3 sentence clear summary of the business and value proposition",`,
+      `  "category": "clean business category string",`,
+      `  "target_market": "concise target market statement",`,
+      `  "business_model": "how the business generates revenue (e.g., B2C direct + local retail supply)",`,
+      `  "estimated_investment": 50000,`,
+      `  "cost_per_product": 45,`,
+      `  "selling_price": 80,`,
+      `  "profit_per_product": 35,`,
+      `  "profit_margin": 44,`,
+      `  "break_even_estimate": "practical monthly break-even estimate sentence",`,
+      `  "target_customers": ["segment 1", "segment 2", "segment 3"],`,
+      `  "potential_demand": "local demand assessment",`,
+      `  "competitor_research": "key competitors and differentiation",`,
+      `  "risks": ["risk 1", "risk 2", "risk 3"],`,
+      `  "recommendations": ["improvement 1", "improvement 2", "improvement 3"],`,
+      `  "assumptions_note": "short note clarifying estimates vs verified local quotes",`,
+      `  "tomorrow_actions": ["step 1", "step 2", "step 3"]`,
+      `}`,
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: {
+        temperature: 0.3,
+        responseMimeType: 'application/json',
+      },
+    });
+
+    const rawText = String(response?.text || '')
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/```$/, '')
+      .trim();
+
+    let parsed;
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      return res.status(502).json({
+        error: 'AI returned malformed analysis output. Please try again.',
+      });
+    }
+
+    const estInv = Math.max(0, Number(parsed.estimated_investment) || 0);
+    const costPerUnit = Math.max(0, Number(parsed.cost_per_product) || 0);
+    const sellingPrice = Math.max(0, Number(parsed.selling_price) || 0);
+    const profitPerUnit = Number.isFinite(Number(parsed.profit_per_product))
+      ? Number(parsed.profit_per_product)
+      : sellingPrice - costPerUnit;
+    const profitMargin = Number.isFinite(Number(parsed.profit_margin))
+      ? Math.round(Number(parsed.profit_margin))
+      : sellingPrice > 0
+      ? Math.round((profitPerUnit / sellingPrice) * 100)
+      : 0;
+
+    return res.json({
+      providerUsed: 'gemini',
+      modelUsed: GEMINI_MODEL,
+      fallbackUsed: false,
+      data: {
+        ...parsed,
+        business_name: String(parsed.business_name || String(idea).trim().slice(0, 60)).trim(),
+        idea_summary: String(parsed.idea_summary || String(idea).trim()).trim(),
+        category: String(parsed.category || category || 'Other').trim(),
+        target_market: String(parsed.target_market || targetCustomers || '').trim(),
+        business_model: String(parsed.business_model || '').trim(),
+        estimated_investment: estInv,
+        cost_per_product: costPerUnit,
+        selling_price: sellingPrice,
+        profit_per_product: profitPerUnit,
+        profit_margin: profitMargin,
+        target_customers: Array.isArray(parsed.target_customers) ? parsed.target_customers : [],
+        risks: Array.isArray(parsed.risks) ? parsed.risks : [],
+        recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
+        tomorrow_actions: Array.isArray(parsed.tomorrow_actions) ? parsed.tomorrow_actions : [],
+      },
+    });
+  } catch (err) {
+    console.error('[ai/business/analyze] error:', err?.message || err);
+    return res.status(502).json({
+      error: 'Unable to analyze business idea right now. Please try again.',
+    });
+  }
+});
+
+// POST /api/ai/config (kept for compatibility with AI provider toggle)
+router.post('/config', (_req, res) => {
+  res.json({
+    ok: Boolean(ai),
+    anyLlmConfigured: Boolean(ai),
+    primaryProvider: GEMINI_MODEL,
+    secondaryProvider: 'gemini',
+    autoLanguageDetection: true,
+    providers: {
+      gemini: { configured: Boolean(ai), model: GEMINI_MODEL },
+      qwen: { configured: Boolean(ai), isLocalOllama: false, model: GEMINI_MODEL },
+      sarvam: { configured: false },
+    },
+    voice: { sttConfigured: false, ttsConfigured: false },
+  });
+});
+
+// POST /api/ai/business/plan
+router.post('/business/plan', async (req, res) => {
+  try {
+    const { language = 'en', payload = {} } = req.body || {};
+    const {
+      businessName = '',
+      idea = '',
+      category = '',
+      location = '',
+      targetCustomers = '',
+      budget = '',
+      offerings = '',
+      pricingModel = '',
+    } = payload || {};
+
+    if (!String(idea || '').trim()) {
+      return res.status(400).json({ error: 'Please describe your business idea to generate a plan.' });
+    }
+    if (!ai) {
+      return res.status(503).json({ error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.' });
+    }
+
+    const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
+    const prompt = [
+      `You are Udyora's small-business advisor helping a first-time Indian entrepreneur prepare a one-page business plan and bank loan application draft (MUDRA / PMEGP / NEEDS / UYEGP).`,
+      `Respond ONLY with valid JSON (no markdown fences) written in natural ${langMeta.name} (${langMeta.nativeName}).`,
+      ``,
+      `Inputs:`,
+      `- Business / Brand Name: ${String(businessName || 'New Venture').trim()}`,
+      `- Core Idea: ${String(idea).trim()}`,
+      `- Category: ${String(category || 'Small Business').trim()}`,
+      `- Location: ${String(location || 'India').trim()}`,
+      `- Target Market: ${String(targetCustomers || 'Local customers').trim()}`,
+      `- Starting Budget: ${String(budget || 'Not specified').trim()}`,
+      `- Products & Pricing Notes: ${String(pricingModel || offerings || 'Not specified').trim()}`,
+      ``,
+      `Return JSON with EXACTLY these keys:`,
+      `{`,
+      `  "title": "concise title including business name",`,
+      `  "business_overview": "clear overview paragraph",`,
+      `  "products_and_services": "offerings, packs, and pricing summary",`,
+      `  "target_market": "target segments and demand note",`,
+      `  "marketing_approach": "practical local & digital customer acquisition plan",`,
+      `  "investment_plan": "estimated startup project cost breakdown in INR",`,
+      `  "estimated_expenses": "estimated monthly operating expenses in INR",`,
+      `  "revenue_assumptions": "realistic monthly sales & margin assumptions in INR",`,
+      `  "growth_strategy": "6 to 12 month growth roadmap",`,
+      `  "loan_application_draft": "ready-to-use bank loan application summary paragraph with purpose, project cost, own contribution, and suitable scheme note",`,
+      `  "assumptions_note": "brief note clarifying estimates vs verified local quotes",`,
+      `  "tomorrow_actions": ["action 1", "action 2", "action 3"]`,
+      `}`,
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: { temperature: 0.3, responseMimeType: 'application/json' },
+    });
+
+    const parsed = parseJsonResponse(response?.text);
+    return res.json({
+      providerUsed: 'gemini',
+      modelUsed: GEMINI_MODEL,
+      fallbackUsed: false,
+      data: {
+        ...parsed,
+        tomorrow_actions: Array.isArray(parsed.tomorrow_actions) ? parsed.tomorrow_actions : [],
+      },
+    });
+  } catch (err) {
+    console.error('[ai/business/plan] error:', err?.message || err);
+    return res.status(502).json({ error: 'Unable to generate business plan right now. Please try again.' });
+  }
+});
+
+// POST /api/ai/business/checklist
+router.post('/business/checklist', async (req, res) => {
+  try {
+    const { language = 'en', payload = {} } = req.body || {};
+    const { businessName = '', idea = '', category = '', location = '' } = payload || {};
+    if (!String(idea || '').trim() && !String(category || '').trim()) {
+      return res.status(400).json({ error: 'Enter your business idea first to generate an action checklist.' });
+    }
+    if (!ai) {
+      return res.status(503).json({ error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.' });
+    }
+
+    const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
+    const prompt = [
+      `You are Udyora's startup execution advisor in India.`,
+      `Generate a practical 6-step startup action checklist for the business below. Respond ONLY with valid JSON in ${langMeta.name} (${langMeta.nativeName}).`,
+      `Only use official government portal URLs when certain (e.g. https://udyamregistration.gov.in/, https://foscos.fssai.gov.in/, https://www.gst.gov.in/, https://www.jansamarth.in/), otherwise use "".`,
+      ``,
+      `Business: ${String(businessName || '').trim()}`,
+      `Idea: ${String(idea).trim()}`,
+      `Category: ${String(category).trim()}`,
+      `Location: ${String(location || 'Tamil Nadu, India').trim()}`,
+      ``,
+      `Return JSON:`,
+      `{`,
+      `  "tasks": [`,
+      `    {`,
+      `      "task": "short step title",`,
+      `      "description": "exact practical instruction",`,
+      `      "where_to_do": "office or portal name",`,
+      `      "documents_required": ["doc 1", "doc 2"],`,
+      `      "official_link": "",`,
+      `      "status": "pending"`,
+      `    }`,
+      `  ]`,
+      `}`,
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: { temperature: 0.25, responseMimeType: 'application/json' },
+    });
+
+    const parsed = parseJsonResponse(response?.text);
+    const tasks = Array.isArray(parsed.tasks)
+      ? parsed.tasks.map((t) => ({
+          task: String(t.task || '').trim(),
+          description: String(t.description || '').trim(),
+          where_to_do: String(t.where_to_do || '').trim(),
+          documents_required: Array.isArray(t.documents_required) ? t.documents_required : [],
+          official_link: String(t.official_link || '').trim(),
+          status: 'pending',
+        }))
+      : [];
+
+    return res.json({
+      providerUsed: 'gemini',
+      modelUsed: GEMINI_MODEL,
+      fallbackUsed: false,
+      data: { tasks },
+    });
+  } catch (err) {
+    console.error('[ai/business/checklist] error:', err?.message || err);
+    return res.status(502).json({ error: 'Unable to generate action checklist right now. Please try again.' });
+  }
+});
+
+// GET /api/ai/schemes
+router.get('/schemes', (_req, res) => {
+  res.json({ schemes: loadVerifiedSchemes() });
+});
+
+// GET /api/ai/schemes/search
+router.get('/schemes/search', (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const schemes = loadVerifiedSchemes();
+  if (!q) {
+    return res.json({ results: schemes, retrievalMethod: 'All Verified Schemes' });
+  }
+  const terms = q.split(/\s+/).filter(Boolean);
+  const scored = schemes
+    .map((s) => {
+      const hay = [
+        s.scheme_name,
+        s.scheme_name_ta,
+        s.jurisdiction,
+        s.description,
+        s.eligibility,
+        s.benefits,
+        s.tamil_keywords,
+        s.tanglish_keywords,
+        (s.category || []).join(' '),
+      ]
+        .join(' ')
+        .toLowerCase();
+      const score = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0);
+      return { scheme: s, score };
+    })
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((item) => item.scheme);
+
+  return res.json({ results: scored, retrievalMethod: 'Keyword + Regional Match' });
+});
+
+// POST /api/ai/schemes/recommend
+router.post('/schemes/recommend', async (req, res) => {
+  try {
+    const { language = 'en', payload = {} } = req.body || {};
+    const {
+      businessType = '',
+      location = 'Tamil Nadu',
+      investment = '',
+      stage = '',
+      registrationStatus = '',
+      genderOrCategory = '',
+    } = payload || {};
+
+    if (!String(businessType || '').trim()) {
+      return res.status(400).json({ error: 'Please enter your business type.' });
+    }
+
+    const schemes = loadVerifiedSchemes();
+    if (!ai || schemes.length === 0) {
+      return res.json({
+        providerUsed: 'rag',
+        modelUsed: 'verified-schemes-kb',
+        retrievalMethod: 'Verified Schemes Knowledge Base',
+        data: {
+          schemes: schemes.slice(0, 3),
+          tomorrow_actions: [
+            'Check eligibility on jansamarth.in with your KYC and project estimate.',
+            'Complete Udyam Registration on udyamregistration.gov.in if not registered yet.',
+          ],
+        },
+      });
+    }
+
+    const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
+    const compactKb = schemes.map((s) => ({
+      id: s.id,
+      scheme_name: s.scheme_name,
+      jurisdiction: s.jurisdiction,
+      eligibility: s.eligibility,
+      benefits: s.benefits,
+      required_documents: s.required_documents,
+      application_steps: s.application_steps,
+      official_source: s.official_source,
+      verification_note: s.verification_note,
+    }));
+
+    const prompt = [
+      `You are Udyora's scheme matching assistant.`,
+      `Pick the 2 to 4 MOST suitable schemes strictly from the VERIFIED KNOWLEDGE BASE below (never invent schemes, limits, or URLs).`,
+      `Respond ONLY with valid JSON written in ${langMeta.name} (${langMeta.nativeName}), preserving official URLs exactly.`,
+      ``,
+      `Applicant profile:`,
+      `- Business Type: ${businessType}`,
+      `- Location: ${location}`,
+      `- Est. Investment: ${investment || 'Not specified'}`,
+      `- Stage: ${stage}`,
+      `- Registration Status: ${registrationStatus}`,
+      `- Category: ${genderOrCategory}`,
+      ``,
+      `VERIFIED KNOWLEDGE BASE:`,
+      JSON.stringify(compactKb),
+      ``,
+      `Return JSON:`,
+      `{`,
+      `  "schemes": [`,
+      `    {`,
+      `      "scheme_name": "exact scheme name",`,
+      `      "why_suitable": "1 concise sentence tailored to this business",`,
+      `      "eligibility": "grounded eligibility",`,
+      `      "benefits": "grounded benefits",`,
+      `      "required_documents": ["doc 1"],`,
+      `      "application_steps": ["step 1"],`,
+      `      "verification_note": "from knowledge base",`,
+      `      "official_source": "exact official URL from knowledge base"`,
+      `    }`,
+      `  ],`,
+      `  "tomorrow_actions": ["step 1", "step 2", "step 3"]`,
+      `}`,
+    ].join('\n');
+
+    const response = await ai.models.generateContent({
+      model: GEMINI_MODEL,
+      contents: prompt,
+      config: { temperature: 0.2, responseMimeType: 'application/json' },
+    });
+
+    const parsed = parseJsonResponse(response?.text);
+    return res.json({
+      providerUsed: 'gemini',
+      modelUsed: GEMINI_MODEL,
+      fallbackUsed: false,
+      retrievalMethod: 'Verified Schemes RAG + Gemini',
+      data: {
+        schemes: Array.isArray(parsed.schemes) ? parsed.schemes : [],
+        tomorrow_actions: Array.isArray(parsed.tomorrow_actions) ? parsed.tomorrow_actions : [],
+      },
+    });
+  } catch (err) {
+    console.error('[ai/schemes/recommend] error:', err?.message || err);
+    return res.status(502).json({ error: 'Unable to match schemes right now. Please try again.' });
+  }
 });
 
 export default router;
