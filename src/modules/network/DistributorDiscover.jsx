@@ -291,23 +291,25 @@ function DistributorDiscoveryView({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-4 relative">
-            <Search
-              className="w-4 h-4 text-[#789783] absolute left-3 top-1/2 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={
-                tab === 'distributors'
-                  ? 'Search company name, product, or specialty...'
-                  : 'Search product name, SKU, or category...'
-              }
-              aria-label="Search distributors or products"
-              className="w-full pl-9 pr-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B] placeholder:text-[#24332B]/45 focus:outline-none focus:ring-1 focus:ring-[#315C49] focus:bg-white"
-            />
+          <div className="md:col-span-4">
+            <div className="relative">
+              <Search
+                className="w-4 h-4 text-[#789783] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={
+                  tab === 'distributors'
+                    ? 'Search company name, product, or specialty...'
+                    : 'Search product name, SKU, or category...'
+                }
+                aria-label="Search distributors or products"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B] placeholder:text-[#24332B]/45 focus:outline-none focus:ring-1 focus:ring-[#315C49] focus:bg-white"
+              />
+            </div>
           </div>
           <div className="md:col-span-2">
             <select
