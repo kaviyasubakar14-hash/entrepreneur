@@ -2011,8 +2011,9 @@ export function FounderOverview() {
                 <Tooltip
                   formatter={(value, name) => [formatCurrency(value), name === 'sales' ? 'Sales' : 'Expenses']}
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#DCE4DD',
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
                     borderRadius: '10px',
                     fontSize: '12px'
                   }}
@@ -4117,8 +4118,9 @@ export function ProfitAnalytics() {
                 <Tooltip
                   formatter={(value) => formatCurrency(value)}
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#DCE4DD',
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
                     borderRadius: '10px',
                     fontSize: '12px'
                   }}
@@ -4158,7 +4160,16 @@ export function ProfitAnalytics() {
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(value) => formatCurrency(value)} />
+                    <Tooltip
+                      formatter={(value) => formatCurrency(value)}
+                      contentStyle={{
+                        backgroundColor: 'var(--surface)',
+                        borderColor: 'var(--border)',
+                        color: 'var(--text)',
+                        borderRadius: '10px',
+                        fontSize: '12px'
+                      }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>

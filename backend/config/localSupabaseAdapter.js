@@ -14,6 +14,7 @@ const ALL_TABLES = [
   'businesses',
   'business_plans',
   'mentors',
+  'mentor_domains',
   'mentor_requests',
   'payments',
   'distributors',
@@ -507,6 +508,8 @@ function createSeedDatabase() {
     if (u.mentor) {
       base.mentors.push({
         user_id: u.id,
+        display_name: u.full_name,
+        verification_status: u.verification_status || 'pending',
         ...u.mentor,
         created_at: now,
         updated_at: now,
@@ -544,7 +547,68 @@ function createSeedDatabase() {
     }
   }
 
+  syncMentorDomainsInDb(base);
   return base;
+}
+
+function syncMentorDomainsInDb(db) {
+  let mutated = false;
+  if (!Array.isArray(db.mentor_domains)) {
+    db.mentor_domains = [];
+    mutated = true;
+  }
+  const now = new Date().toISOString();
+  const profilesById = new Map((db.profiles || []).map((p) => [p.id, p]));
+  const existingKeys = new Set(
+    db.mentor_domains.map((md) => `${md.mentor_id}::${md.domain_id}`)
+  );
+
+  for (const m of db.mentors || []) {
+    const prof = profilesById.get(m.user_id);
+    if (!m.display_name && prof?.full_name) {
+      m.display_name = prof.full_name;
+      mutated = true;
+    }
+    if (!m.verification_status && prof?.verification_status) {
+      m.verification_status = prof.verification_status;
+      mutated = true;
+    }
+
+    const primaryId = String(m.business_domain || '').trim();
+    if (primaryId) {
+      const pKey = `${m.id}::${primaryId}`;
+      if (!existingKeys.has(pKey)) {
+        db.mentor_domains.push({
+          id: crypto.randomUUID(),
+          mentor_id: m.id,
+          domain_id: primaryId,
+          is_primary: true,
+          created_at: now,
+        });
+        existingKeys.add(pKey);
+        mutated = true;
+      }
+    }
+
+    const secList = Array.isArray(m.secondary_domains) ? m.secondary_domains : [];
+    for (const rawSec of secList) {
+      const secId = String(rawSec || '').trim();
+      if (!secId || secId === primaryId) continue;
+      const sKey = `${m.id}::${secId}`;
+      if (!existingKeys.has(sKey)) {
+        db.mentor_domains.push({
+          id: crypto.randomUUID(),
+          mentor_id: m.id,
+          domain_id: secId,
+          is_primary: false,
+          created_at: now,
+        });
+        existingKeys.add(sKey);
+        mutated = true;
+      }
+    }
+  }
+  return mutated;
 }
 
 let cachedDb = null;
@@ -565,10 +629,11 @@ function readDb() {
     for (const t of ALL_TABLES) {
       if (!Array.isArray(parsed[t])) parsed[t] = [];
     }
-    if (!parsed.meta?.jwtSecret) {
+    const synced = syncMentorDomainsInDb(parsed);
+    if (!parsed.meta?.jwtSecret || synced) {
       parsed.meta = {
         ...(parsed.meta || {}),
-        jwtSecret: process.env.LOCAL_JWT_SECRET || crypto.randomBytes(32).toString('hex'),
+        jwtSecret: parsed.meta?.jwtSecret || process.env.LOCAL_JWT_SECRET || crypto.randomBytes(32).toString('hex'),
       };
       writeDb(parsed);
     }
@@ -706,6 +771,11 @@ function attachRelations(db, tableName, row, selectStr) {
       base[rel.propName] = match
         ? attachRelations(db, 'distributors', match, rel.innerSelect)
         : null;
+    } else if (rel.targetTable === 'mentor_domains' && tableName === 'mentors') {
+      const list = targetRows.filter((r) => r.mentor_id === row.id);
+      base[rel.propName] = list.map((item) =>
+        attachRelations(db, 'mentor_domains', item, rel.innerSelect)
+      );
     } else if (rel.targetTable === 'distributor_products' && tableName === 'distributors') {
       const list = targetRows.filter((r) => r.distributor_id === row.id);
       base[rel.propName] = list.map((item) =>
@@ -920,6 +990,15 @@ class LocalQueryBuilder {
 
           if (this.tableName === 'profiles' && table.some((r) => r.email === row.email)) {
             return { data: null, error: { message: 'Duplicate email address.', code: '23505' } };
+          }
+          if (
+            this.tableName === 'mentor_domains' &&
+            table.some((r) => r.mentor_id === row.mentor_id && r.domain_id === row.domain_id)
+          ) {
+            return {
+              data: null,
+              error: { message: 'Duplicate mentor-domain relationship.', code: '23505' },
+            };
           }
           if (
             ['founder_profiles', 'mentors', 'distributors'].includes(this.tableName) &&

@@ -41,6 +41,44 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
+function formatAiErrorResponse(res, err, fallbackMessage) {
+  const msg = String(err?.message || err || '');
+  const status = Number(err?.status || err?.code) || 0;
+  if (status === 429 || /rate limit|quota|resource_exhausted|429/i.test(msg)) {
+    return res.status(429).json({
+      error: 'AI guidance service is temporarily busy (rate limit reached). Please wait a moment and try again.',
+      code: 'AI_RATE_LIMITED',
+    });
+  }
+  if (status === 401 || status === 403 || /api[_ ]key|unauthorized|permission_denied/i.test(msg)) {
+    return res.status(503).json({
+      error: 'AI service authentication failed on the server. Please verify GEMINI_API_KEY in backend/.env.',
+      code: 'AI_AUTH_FAILED',
+    });
+  }
+  return res.status(502).json({
+    error: fallbackMessage || 'AI service is temporarily unavailable. Please try again shortly.',
+    code: 'AI_UNAVAILABLE',
+  });
+}
+
+function editDistanceWithinTwo(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 2) return false;
+  const rows = a.length + 1;
+  const cols = b.length + 1;
+  const dp = Array.from({ length: rows }, () => new Array(cols).fill(0));
+  for (let i = 0; i < rows; i++) dp[i][0] = i;
+  for (let j = 0; j < cols; j++) dp[0][j] = j;
+  for (let i = 1; i < rows; i++) {
+    for (let j = 1; j < cols; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[rows - 1][cols - 1] <= 2;
+}
+
 // GET /api/ai/status
 router.get('/status', (_req, res) => {
   res.json({
@@ -187,7 +225,8 @@ router.post('/chat', requireAuth, async (req, res) => {
 
     if (!ai) {
       return res.status(503).json({
-        error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.',
+        error: 'AI guidance is currently unavailable because GEMINI_API_KEY is not configured on the backend server.',
+        code: 'AI_NOT_CONFIGURED',
       });
     }
 
@@ -205,7 +244,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         ? `${activeBiz.business_name} (${activeBiz.category}): ${activeBiz.description || ''}`
         : '');
 
-    // 2. Enforce exact system instructions for same-language response
+    // 2. Enforce exact system instructions for same-language response & natural language tolerance
     const systemInstruction = [
       `You are Udyora's multilingual business guidance assistant.`,
       ``,
@@ -216,6 +255,7 @@ router.post('/chat', requireAuth, async (req, res) => {
         detection.isRomanized ? ' (customer wrote romanized/transliterated text — respond in natural native script)' : ''
       }.`,
       ``,
+      `Understand natural language effortlessly, including spelling mistakes, phonetic typos, SMS shorthand, colloquial expressions, and regional dialect variations across Tamil/Tanglish, Telugu/Tenglish, Kannada/Kanglish, Hindi/Hinglish, and English without criticizing typos.`,
       `Respond in the same language as the customer's message (${langMeta.name} — ${langMeta.nativeName}).`,
       ``,
       `Support English, Tamil, Telugu, Kannada and Hindi.`,
@@ -317,9 +357,11 @@ router.post('/chat', requireAuth, async (req, res) => {
     });
   } catch (err) {
     console.error('[ai/chat] error:', err?.message || err);
-    return res.status(502).json({
-      error: 'Unable to generate AI guidance right now. Please try again.',
-    });
+    return formatAiErrorResponse(
+      res,
+      err,
+      'Unable to generate AI guidance right now. Please try again shortly.'
+    );
   }
 });
 
@@ -473,7 +515,7 @@ router.get('/history', requireAuth, async (req, res) => {
 
 // POST /api/ai/business/analyze
 // Validates and evaluates a founder's business idea using Gemini without activating/saving it.
-router.post('/business/analyze', async (req, res) => {
+router.post('/business/analyze', requireAuth, async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const {
@@ -493,13 +535,15 @@ router.post('/business/analyze', async (req, res) => {
 
     if (!ai) {
       return res.status(503).json({
-        error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.',
+        error: 'AI guidance is currently unavailable because GEMINI_API_KEY is not configured on the backend server.',
+        code: 'AI_NOT_CONFIGURED',
       });
     }
 
     const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
     const prompt = [
       `You are Udyora's senior small-business analyst helping a first-time Indian entrepreneur validate a business idea.`,
+      `Understand colloquial descriptions, spelling mistakes, phonetic regional terms (Tanglish/Hinglish/Tenglish/Kanglish), and informal wording accurately.`,
       `Respond ONLY with valid JSON (no markdown fences) written in ${langMeta.name} (${langMeta.nativeName}) while keeping numeric fields as plain numbers.`,
       ``,
       `Founder input:`,
@@ -593,14 +637,16 @@ router.post('/business/analyze', async (req, res) => {
     });
   } catch (err) {
     console.error('[ai/business/analyze] error:', err?.message || err);
-    return res.status(502).json({
-      error: 'Unable to analyze business idea right now. Please try again.',
-    });
+    return formatAiErrorResponse(
+      res,
+      err,
+      'Unable to analyze business idea right now. Please try again.'
+    );
   }
 });
 
 // POST /api/ai/config (kept for compatibility with AI provider toggle)
-router.post('/config', (_req, res) => {
+router.post('/config', requireAuth, (_req, res) => {
   res.json({
     ok: Boolean(ai),
     anyLlmConfigured: Boolean(ai),
@@ -617,7 +663,7 @@ router.post('/config', (_req, res) => {
 });
 
 // POST /api/ai/business/plan
-router.post('/business/plan', async (req, res) => {
+router.post('/business/plan', requireAuth, async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const {
@@ -635,12 +681,16 @@ router.post('/business/plan', async (req, res) => {
       return res.status(400).json({ error: 'Please describe your business idea to generate a plan.' });
     }
     if (!ai) {
-      return res.status(503).json({ error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.' });
+      return res.status(503).json({
+        error: 'AI guidance is currently unavailable because GEMINI_API_KEY is not configured on the backend server.',
+        code: 'AI_NOT_CONFIGURED',
+      });
     }
 
     const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
     const prompt = [
       `You are Udyora's small-business advisor helping a first-time Indian entrepreneur prepare a one-page business plan and bank loan application draft (MUDRA / PMEGP / NEEDS / UYEGP).`,
+      `Understand colloquial inputs, spelling mistakes, and regional transliterated phrasing accurately.`,
       `Respond ONLY with valid JSON (no markdown fences) written in natural ${langMeta.name} (${langMeta.nativeName}).`,
       ``,
       `Inputs:`,
@@ -687,12 +737,12 @@ router.post('/business/plan', async (req, res) => {
     });
   } catch (err) {
     console.error('[ai/business/plan] error:', err?.message || err);
-    return res.status(502).json({ error: 'Unable to generate business plan right now. Please try again.' });
+    return formatAiErrorResponse(res, err, 'Unable to generate business plan right now. Please try again.');
   }
 });
 
 // POST /api/ai/business/checklist
-router.post('/business/checklist', async (req, res) => {
+router.post('/business/checklist', requireAuth, async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const { businessName = '', idea = '', category = '', location = '' } = payload || {};
@@ -700,7 +750,10 @@ router.post('/business/checklist', async (req, res) => {
       return res.status(400).json({ error: 'Enter your business idea first to generate an action checklist.' });
     }
     if (!ai) {
-      return res.status(503).json({ error: 'AI provider is not configured. Check GEMINI_API_KEY in backend/.env.' });
+      return res.status(503).json({
+        error: 'AI guidance is currently unavailable because GEMINI_API_KEY is not configured on the backend server.',
+        code: 'AI_NOT_CONFIGURED',
+      });
     }
 
     const langMeta = SUPPORTED_LANGUAGES[language] || SUPPORTED_LANGUAGES.en;
@@ -755,23 +808,39 @@ router.post('/business/checklist', async (req, res) => {
     });
   } catch (err) {
     console.error('[ai/business/checklist] error:', err?.message || err);
-    return res.status(502).json({ error: 'Unable to generate action checklist right now. Please try again.' });
+    return formatAiErrorResponse(res, err, 'Unable to generate action checklist right now. Please try again.');
   }
 });
 
 // GET /api/ai/schemes
-router.get('/schemes', (_req, res) => {
+router.get('/schemes', requireAuth, (_req, res) => {
   res.json({ schemes: loadVerifiedSchemes() });
 });
 
 // GET /api/ai/schemes/search
-router.get('/schemes/search', (req, res) => {
+router.get('/schemes/search', requireAuth, (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   const schemes = loadVerifiedSchemes();
   if (!q) {
     return res.json({ results: schemes, retrievalMethod: 'All Verified Schemes' });
   }
-  const terms = q.split(/\s+/).filter(Boolean);
+  const aliasMap = {
+    fssi: 'fssai',
+    fasai: 'fssai',
+    udam: 'udyam',
+    udhyam: 'udyam',
+    mudraa: 'mudra',
+    pmgp: 'pmegp',
+    kadai: 'retail',
+    thozhil: 'msme',
+    loaan: 'loan',
+    vyapar: 'business',
+    dukan: 'shop',
+  };
+  const terms = q
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((t) => aliasMap[t] || t);
   const scored = schemes
     .map((s) => {
       const hay = [
@@ -787,18 +856,25 @@ router.get('/schemes/search', (req, res) => {
       ]
         .join(' ')
         .toLowerCase();
-      const score = terms.reduce((acc, term) => acc + (hay.includes(term) ? 1 : 0), 0);
+      const hayWords = hay.split(/[^a-z0-9\u0900-\u0CFF]+/).filter((w) => w.length >= 4);
+      const score = terms.reduce((acc, term) => {
+        if (hay.includes(term)) return acc + 2;
+        if (term.length >= 4 && hayWords.some((w) => editDistanceWithinTwo(term, w))) {
+          return acc + 1;
+        }
+        return acc;
+      }, 0);
       return { scheme: s, score };
     })
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((item) => item.scheme);
 
-  return res.json({ results: scored, retrievalMethod: 'Keyword + Regional Match' });
+  return res.json({ results: scored, retrievalMethod: 'Fuzzy + Regional Match' });
 });
 
 // POST /api/ai/schemes/recommend
-router.post('/schemes/recommend', async (req, res) => {
+router.post('/schemes/recommend', requireAuth, async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const {
@@ -896,7 +972,7 @@ router.post('/schemes/recommend', async (req, res) => {
     });
   } catch (err) {
     console.error('[ai/schemes/recommend] error:', err?.message || err);
-    return res.status(502).json({ error: 'Unable to match schemes right now. Please try again.' });
+    return formatAiErrorResponse(res, err, 'Unable to match schemes right now. Please try again.');
   }
 });
 

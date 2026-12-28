@@ -844,7 +844,16 @@ export default function SmartExpenseManagement({
                           <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(v) => formatINR(v)} />
+                      <Tooltip
+                        formatter={(v) => formatINR(v)}
+                        contentStyle={{
+                          backgroundColor: 'var(--surface)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                        }}
+                      />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -866,7 +875,16 @@ export default function SmartExpenseManagement({
                       <CartesianGrid stroke="#E8EFE9" strokeDasharray="3 3" vertical={false} />
                       <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#5B6B62' }} />
                       <YAxis tick={{ fontSize: 11, fill: '#5B6B62' }} />
-                      <Tooltip formatter={(v) => formatINR(v)} />
+                      <Tooltip
+                        formatter={(v) => formatINR(v)}
+                        contentStyle={{
+                          backgroundColor: 'var(--surface)',
+                          borderColor: 'var(--border)',
+                          color: 'var(--text)',
+                          borderRadius: '10px',
+                          fontSize: '12px',
+                        }}
+                      />
                       <Bar dataKey="amount" fill="#315C49" radius={[5, 5, 0, 0]} maxBarSize={40} />
                     </BarChart>
                   </ResponsiveContainer>

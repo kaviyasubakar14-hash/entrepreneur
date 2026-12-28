@@ -365,7 +365,16 @@ export default function DailyProfitAnalytics({ activeBusiness, activeBusinessLoa
                 <CartesianGrid stroke="#E8EFE9" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5B6B62' }} />
                 <YAxis tick={{ fontSize: 11, fill: '#5B6B62' }} />
-                <Tooltip formatter={(v) => formatINR(v)} />
+                <Tooltip
+                  formatter={(v) => formatINR(v)}
+                  contentStyle={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--text)',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                  }}
+                />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Bar dataKey="sales" name="Sales" fill="#183D32" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="productCosts" name="Product Costs" fill="#B6A078" radius={[4, 4, 0, 0]} />

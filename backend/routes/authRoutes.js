@@ -3,6 +3,11 @@ import { createAuthClient, isSupabaseConfigured, supabaseAdmin } from '../config
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
 import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
+import {
+  normalizeSecondaryDomains,
+  resolveExplicitDomainId,
+  syncMentorDomains,
+} from './mentorRoutes.js';
 
 const router = express.Router();
 const SUPPORTED_LANG_CODES = ['en', 'ta', 'te', 'kn', 'hi'];
@@ -237,9 +242,10 @@ router.post('/register', async (req, res) => {
         roleDetails = fpRow || null;
       }
     } else if (cleanRole === 'mentor') {
-      const domainMeta = findDomainByIdOrLabel(
-        details.businessDomain || details.domain || details.expertise || ''
-      );
+      const primaryDomainId =
+        resolveExplicitDomainId(details.businessDomain || details.domain) || 'other';
+      const domainMeta = findDomainByIdOrLabel(primaryDomainId);
+      const cleanSecondary = normalizeSecondaryDomains(details.secondaryDomains, primaryDomainId);
       const langNameMap = { en: 'English', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', hi: 'Hindi' };
       const primaryLang = langNameMap[langCode] || 'English';
       const languages = primaryLang === 'English' ? ['English'] : [primaryLang, 'English'];
@@ -252,8 +258,10 @@ router.post('/register', async (req, res) => {
 
       const mentorPayload = {
         user_id: userId,
-        business_domain: domainMeta?.id || details.businessDomain || 'other',
-        secondary_domains: Array.isArray(details.secondaryDomains) ? details.secondaryDomains : [],
+        display_name: cleanName,
+        verification_status: verificationStatus,
+        business_domain: primaryDomainId,
+        secondary_domains: cleanSecondary,
         role_title: orgText ? `${expertiseText} · ${orgText}` : `${expertiseText} Mentor`,
         expertise: expertiseText,
         experience: Math.max(0, Number(details.experienceYears ?? details.experience) || 0),
@@ -272,11 +280,23 @@ router.post('/register', async (req, res) => {
         available_slots: initialSlots,
       };
 
-      const { data: mRow, error: mErr } = await supabaseAdmin
+      let { data: mRow, error: mErr } = await supabaseAdmin
         .from('mentors')
         .insert(mentorPayload)
         .select()
         .single();
+      if (mErr && mErr.code === '42703') {
+        const legacyPayload = { ...mentorPayload };
+        delete legacyPayload.display_name;
+        delete legacyPayload.verification_status;
+        const fb = await supabaseAdmin
+          .from('mentors')
+          .insert(legacyPayload)
+          .select()
+          .single();
+        mRow = fb.data || null;
+        mErr = fb.error;
+      }
       if (mErr && mErr.code === '42703') {
         const fb = await supabaseAdmin
           .from('mentors')
@@ -293,6 +313,9 @@ router.post('/register', async (req, res) => {
         roleDetails = fb.data || null;
       } else {
         roleDetails = mRow || null;
+      }
+      if (roleDetails?.id) {
+        await syncMentorDomains(supabaseAdmin, roleDetails.id, primaryDomainId, cleanSecondary);
       }
     } else if (cleanRole === 'distributor') {
       const domainMeta = findDomainByIdOrLabel(

@@ -3,10 +3,58 @@ import crypto from 'node:crypto';
 import { supabaseAdmin } from '../config/supabase.js';
 import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
-import { findDomainByIdOrLabel, getDomainMeta } from '../../shared/complianceEngine.js';
+import { BUSINESS_DOMAINS, findDomainByIdOrLabel, getDomainMeta } from '../../shared/complianceEngine.js';
 import { processBookingRefund } from './paymentRoutes.js';
 
 const router = express.Router();
+
+export function resolveExplicitDomainId(input) {
+  const raw = String(input || '').trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  const exact = BUSINESS_DOMAINS.find(
+    (d) => d.id === lower || d.label.toLowerCase() === lower
+  );
+  if (exact) return exact.id;
+  const meta = findDomainByIdOrLabel(raw);
+  return meta?.id || null;
+}
+
+export function normalizeSecondaryDomains(rawList, primaryDomainId) {
+  const list = Array.isArray(rawList) ? rawList : [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const id = resolveExplicitDomainId(item);
+    if (id && id !== primaryDomainId && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+export async function syncMentorDomains(client, mentorId, primaryDomainId, secondaryDomainIds = []) {
+  if (!client || !mentorId || !primaryDomainId) return;
+  const cleanSecondary = normalizeSecondaryDomains(secondaryDomainIds, primaryDomainId);
+  const rows = [
+    { mentor_id: mentorId, domain_id: primaryDomainId, is_primary: true },
+    ...cleanSecondary.map((domId) => ({
+      mentor_id: mentorId,
+      domain_id: domId,
+      is_primary: false,
+    })),
+  ];
+
+  const delRes = await client.from('mentor_domains').delete().eq('mentor_id', mentorId);
+  if (delRes?.error && ['42P01', 'PGRST205'].includes(delRes.error.code)) {
+    return;
+  }
+  const insRes = await client.from('mentor_domains').insert(rows);
+  if (insRes?.error && !['42P01', 'PGRST205'].includes(insRes.error.code)) {
+    console.warn('[mentor_domains sync] warning:', insRes.error.message);
+  }
+}
 
 const ACTIVE_SLOT_STATUSES = [
   'pending',
@@ -134,11 +182,30 @@ function validateMeetingPayload(body = {}) {
   };
 }
 
-function mapMentorRow(row, activeBookings = []) {
+function mapMentorRow(row, activeBookings = [], { includePrivate = false } = {}) {
   const prof = row.profiles || {};
-  const domainMeta = getDomainMeta(row.business_domain || row.expertise || '');
-  const domainId = row.business_domain || domainMeta?.id || 'other';
-  const secondaryDomains = Array.isArray(row.secondary_domains) ? row.secondary_domains : [];
+  const relationDomains = Array.isArray(row.mentor_domains) ? row.mentor_domains : [];
+
+  const primaryRel = relationDomains.find((d) => d.is_primary);
+  const domainId =
+    resolveExplicitDomainId(primaryRel?.domain_id) ||
+    resolveExplicitDomainId(row.business_domain) ||
+    'other';
+
+  const secondaryFromRel = relationDomains
+    .filter((d) => !d.is_primary)
+    .map((d) => d.domain_id);
+  const secondaryDomains = normalizeSecondaryDomains(
+    secondaryFromRel.length > 0 ? secondaryFromRel : row.secondary_domains,
+    domainId
+  );
+  const domainIds = [domainId, ...secondaryDomains];
+  const domains = domainIds.map((id, idx) => ({
+    id,
+    label: getDomainMeta(id)?.label || 'Other',
+    isPrimary: idx === 0,
+  }));
+
   const rawSlots = Array.isArray(row.available_slots) ? row.available_slots : [];
 
   const reservedKeys = new Set(
@@ -152,17 +219,19 @@ function mapMentorRow(row, activeBookings = []) {
     isBooked: Boolean(s.isBooked) || reservedKeys.has(normalizeSlotKey(s.date, s.time)),
   }));
 
-  const fullName = prof.full_name || 'Mentor';
+  const fullName = String(row.display_name || prof.full_name || 'Mentor').trim() || 'Mentor';
+  const verificationStatus = mapVerification(row.verification_status || prof.verification_status);
+
   return {
     id: row.id,
-    ownerUserId: row.user_id,
+    ...(includePrivate ? { ownerUserId: row.user_id, email: prof.email || '', phone: prof.phone || '' } : {}),
     name: fullName,
     initials: getInitials(fullName),
-    email: prof.email || '',
-    phone: prof.phone || '',
     businessDomain: domainId,
     businessDomainLabel: getDomainMeta(domainId)?.label || 'Other',
     secondaryDomains,
+    domainIds,
+    domains,
     roleTitle:
       row.role_title ||
       (row.organization ? `${row.expertise || 'Mentor'} · ${row.organization}` : row.expertise || 'Business Mentor'),
@@ -174,7 +243,8 @@ function mapMentorRow(row, activeBookings = []) {
     sessionPrice: Number(row.session_price ?? 1200) || 1200,
     rating: Number(row.rating ?? 5.0) || 5.0,
     reviewCount: Number(row.review_count ?? 0) || 0,
-    verificationStatus: mapVerification(prof.verification_status),
+    verificationStatus,
+    isVerified: verificationStatus === 'approved',
     availabilityStatus: row.availability || 'Available this week',
     availableSlots: slotsWithStatus,
     background: row.description || prof.bio || '',
@@ -316,27 +386,89 @@ async function emitUpcomingSessionReminders(rows = []) {
   }
 }
 
-// GET /api/mentors (Discovery: all registered non-rejected mentors, optional domain & verification filter)
+// GET /api/mentors (Discovery: all registered non-rejected mentors via Supabase + mentor_domains RLS)
 router.get('/', requireAuth, async (req, res) => {
   try {
-    const { domain = '', includeAllDomains = 'false', verificationStatus = 'all' } = req.query || {};
+    const {
+      domain = '',
+      includeAllDomains = 'false',
+      verificationStatus = 'all',
+      search = '',
+      q = '',
+      expertise = '',
+      language = '',
+      location = '',
+    } = req.query || {};
 
-    const [mentorsRes, bookingsRes] = await Promise.all([
-      supabaseAdmin
+    const dbClient = req.db || supabaseAdmin;
+
+    let mentorsRes = await dbClient
+      .from('mentors')
+      .select('*, mentor_domains(id, domain_id, is_primary)')
+      .order('created_at', { ascending: false });
+
+    // Graceful fallback if mentor_domains migration hasn't been executed on remote Supabase yet
+    if (mentorsRes.error && ['42P01', 'PGRST200', 'PGRST205', '42703'].includes(mentorsRes.error.code)) {
+      mentorsRes = await dbClient
         .from('mentors')
-        .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
-        .order('created_at', { ascending: false }),
-      supabaseAdmin
-        .from('mentor_requests')
-        .select('id, mentor_id, session_date, session_time, request_status'),
-    ]);
+        .select('*')
+        .order('created_at', { ascending: false });
+    }
 
     if (mentorsRes.error) return res.status(400).json({ error: mentorsRes.error.message });
-    const activeBookings = bookingsRes.data || [];
 
-    let list = (mentorsRes.data || [])
-      .map((row) => mapMentorRow(row, activeBookings))
-      .filter((m) => m.verificationStatus !== 'rejected');
+    const { data: bookingsData } = await supabaseAdmin
+      .from('mentor_requests')
+      .select('id, mentor_id, session_date, session_time, request_status');
+
+    const activeBookings = bookingsData || [];
+    const rawMentors = mentorsRes.data || [];
+
+    // Backfill only non-private display_name & verification_status if any legacy row lacked migration backfill
+    const needsPublicMeta = rawMentors.some((m) => !m.display_name || !m.verification_status);
+    if (needsPublicMeta && rawMentors.length > 0) {
+      const uids = rawMentors.map((m) => m.user_id).filter(Boolean);
+      const { data: safeProfs } = await supabaseAdmin
+        .from('profiles')
+        .select('id, full_name, verification_status')
+        .in('id', uids);
+      const byUid = new Map((safeProfs || []).map((p) => [p.id, p]));
+      for (const m of rawMentors) {
+        const p = byUid.get(m.user_id);
+        if (p) {
+          if (!m.display_name) m.display_name = p.full_name;
+          if (!m.verification_status) m.verification_status = p.verification_status;
+        }
+      }
+    }
+
+    // Deduplicate mentors by id and exclude rejected mentors
+    const uniqueById = new Map();
+    for (const row of rawMentors) {
+      const mapped = mapMentorRow(row, activeBookings, { includePrivate: false });
+      if (mapped.verificationStatus !== 'rejected' && !uniqueById.has(mapped.id)) {
+        uniqueById.set(mapped.id, mapped);
+      }
+    }
+    const allEligible = Array.from(uniqueById.values());
+
+    // Domain counts computed strictly from eligible mentor_domains database relationships
+    const domainCounts = {};
+    for (const dom of BUSINESS_DOMAINS) {
+      domainCounts[dom.id] = 0;
+    }
+    for (const m of allEligible) {
+      const seenForMentor = new Set(m.domainIds || [m.businessDomain]);
+      for (const dId of seenForMentor) {
+        if (dId in domainCounts) {
+          domainCounts[dId] += 1;
+        } else if (dId) {
+          domainCounts[dId] = (domainCounts[dId] || 0) + 1;
+        }
+      }
+    }
+
+    let list = [...allEligible];
 
     if (verificationStatus === 'verified' || verificationStatus === 'approved') {
       list = list.filter((m) => m.verificationStatus === 'approved');
@@ -345,12 +477,43 @@ router.get('/', requireAuth, async (req, res) => {
     }
 
     const requestedDomain = String(domain || '').trim();
-    if (requestedDomain && requestedDomain !== 'all' && includeAllDomains !== 'true') {
-      const targetMeta = findDomainByIdOrLabel(requestedDomain);
-      const targetId = targetMeta?.id || requestedDomain;
-      list = list.filter(
-        (m) => m.businessDomain === targetId || (m.secondaryDomains || []).includes(targetId)
-      );
+    if (
+      requestedDomain &&
+      requestedDomain.toLowerCase() !== 'all' &&
+      includeAllDomains !== 'true'
+    ) {
+      const targetId = resolveExplicitDomainId(requestedDomain) || requestedDomain;
+      list = list.filter((m) => (m.domainIds || [m.businessDomain]).includes(targetId));
+    }
+
+    const searchNeedle = String(search || q || '').trim().toLowerCase();
+    if (searchNeedle) {
+      list = list.filter((m) => {
+        const domainText = (m.domains || []).map((d) => d.label).join(' ');
+        return (
+          m.name.toLowerCase().includes(searchNeedle) ||
+          m.expertise.toLowerCase().includes(searchNeedle) ||
+          (m.roleTitle || '').toLowerCase().includes(searchNeedle) ||
+          (m.background || '').toLowerCase().includes(searchNeedle) ||
+          (m.organization || '').toLowerCase().includes(searchNeedle) ||
+          domainText.toLowerCase().includes(searchNeedle)
+        );
+      });
+    }
+
+    const expFilter = String(expertise || '').trim();
+    if (expFilter && expFilter.toLowerCase() !== 'all') {
+      list = list.filter((m) => m.expertise === expFilter);
+    }
+
+    const langFilter = String(language || '').trim();
+    if (langFilter && langFilter.toLowerCase() !== 'all') {
+      list = list.filter((m) => (m.languages || []).includes(langFilter));
+    }
+
+    const locFilter = String(location || '').trim();
+    if (locFilter && locFilter.toLowerCase() !== 'all') {
+      list = list.filter((m) => m.location === locFilter);
     }
 
     list.sort((a, b) => {
@@ -360,7 +523,11 @@ router.get('/', requireAuth, async (req, res) => {
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     });
 
-    return res.json({ mentors: list });
+    return res.json({
+      mentors: list,
+      domainCounts,
+      totalEligible: allEligible.length,
+    });
   } catch (err) {
     console.error('[mentors GET /] error:', err?.message || err);
     return res.status(500).json({ error: 'Unable to load mentors.' });
@@ -371,7 +538,7 @@ router.get('/', requireAuth, async (req, res) => {
 router.get('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) => {
   const { data, error } = await supabaseAdmin
     .from('mentors')
-    .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+    .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
     .eq('user_id', req.user.id)
     .maybeSingle();
 
@@ -381,30 +548,44 @@ router.get('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) 
     .from('mentor_requests')
     .select('id, mentor_id, session_date, session_time, request_status')
     .eq('mentor_id', data.id);
-  return res.json({ mentor: mapMentorRow(data, reqs || []) });
+  return res.json({ mentor: mapMentorRow(data, reqs || [], { includePrivate: true }) });
 });
 
 // PUT /api/mentors/me (mentor updates their own profile & expertise)
 router.put('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) => {
   try {
     const b = req.body || {};
-    const domainMeta = b.businessDomain
-      ? findDomainByIdOrLabel(b.businessDomain)
-      : b.expertise
-      ? findDomainByIdOrLabel(b.expertise)
-      : null;
+    const { data: existingMentor } = await supabaseAdmin
+      .from('mentors')
+      .select('id, business_domain, secondary_domains')
+      .eq('user_id', req.user.id)
+      .maybeSingle();
 
+    const resolvedPrimaryId = b.businessDomain !== undefined
+      ? resolveExplicitDomainId(b.businessDomain) || 'other'
+      : resolveExplicitDomainId(existingMentor?.business_domain) || 'other';
+
+    const cleanSecondary =
+      b.secondaryDomains !== undefined
+        ? normalizeSecondaryDomains(b.secondaryDomains, resolvedPrimaryId)
+        : normalizeSecondaryDomains(existingMentor?.secondary_domains, resolvedPrimaryId);
+
+    let updatedDisplayName;
     if (b.name) {
+      updatedDisplayName = String(b.name).trim();
       await supabaseAdmin
         .from('profiles')
-        .update({ full_name: String(b.name).trim() })
+        .update({ full_name: updatedDisplayName })
         .eq('id', req.user.id);
     }
 
     const payload = {
       user_id: req.user.id,
-      ...(domainMeta ? { business_domain: domainMeta.id } : {}),
-      ...(b.secondaryDomains !== undefined ? { secondary_domains: Array.isArray(b.secondaryDomains) ? b.secondaryDomains : [] } : {}),
+      ...(updatedDisplayName ? { display_name: updatedDisplayName } : {}),
+      ...(b.businessDomain !== undefined ? { business_domain: resolvedPrimaryId } : {}),
+      ...(b.secondaryDomains !== undefined || b.businessDomain !== undefined
+        ? { secondary_domains: cleanSecondary }
+        : {}),
       ...(b.roleTitle !== undefined ? { role_title: String(b.roleTitle).trim() } : {}),
       ...(b.expertise !== undefined ? { expertise: String(b.expertise).trim() } : {}),
       ...(b.experience !== undefined || b.experienceYears !== undefined
@@ -427,11 +608,19 @@ router.put('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) 
     const { data, error } = await supabaseAdmin
       .from('mentors')
       .upsert(payload, { onConflict: 'user_id' })
-      .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
-    return res.json({ mentor: mapMentorRow(data) });
+
+    await syncMentorDomains(supabaseAdmin, data.id, resolvedPrimaryId, cleanSecondary);
+    const { data: refreshed } = await supabaseAdmin
+      .from('mentors')
+      .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .eq('id', data.id)
+      .single();
+
+    return res.json({ mentor: mapMentorRow(refreshed || data, [], { includePrivate: true }) });
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Unable to update mentor profile.' });
   }
@@ -478,7 +667,7 @@ router.post('/me/slots', requireAuth, requireRole('mentor', 'admin'), async (req
       .single();
 
     if (updErr) return res.status(400).json({ error: updErr.message });
-    return res.status(201).json({ mentor: mapMentorRow(updated) });
+    return res.status(201).json({ mentor: mapMentorRow(updated, [], { includePrivate: true }) });
   } catch {
     return res.status(500).json({ error: 'Unable to add availability slot.' });
   }
@@ -523,7 +712,7 @@ router.delete('/me/slots/:slotId', requireAuth, requireRole('mentor', 'admin'), 
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
-    return res.json({ mentor: mapMentorRow(updated) });
+    return res.json({ mentor: mapMentorRow(updated, [], { includePrivate: true }) });
   } catch {
     return res.status(500).json({ error: 'Unable to remove slot.' });
   }

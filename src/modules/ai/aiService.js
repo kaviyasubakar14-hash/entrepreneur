@@ -222,12 +222,10 @@ export async function fetchAiBackendStatus() {
 }
 
 export async function updateAiProviderConfig({ primaryProvider, secondaryProvider }) {
-  const res = await fetch('/api/ai/config', {
+  return apiRequest('/ai/config', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ primaryProvider, secondaryProvider }),
   });
-  return parseApiJson(res);
 }
 
 export async function fetchAiConversationsApi() {
@@ -312,58 +310,46 @@ export async function sendChatMessageStream({ message, language, history = [], o
 }
 
 export async function analyzeBusinessIdeaApi({ payload, language }) {
-  const res = await fetch('/api/ai/business/analyze', {
+  return apiRequest('/ai/business/analyze', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language, payload }),
   });
-  return parseApiJson(res);
 }
 
 export async function generateBusinessPlanApi({ payload, language }) {
-  const res = await fetch('/api/ai/business/plan', {
+  return apiRequest('/ai/business/plan', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language, payload }),
   });
-  return parseApiJson(res);
 }
 
 export async function generateActionChecklistApi({ payload, language }) {
-  const res = await fetch('/api/ai/business/checklist', {
+  return apiRequest('/ai/business/checklist', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language, payload }),
   });
-  return parseApiJson(res);
 }
 
 export async function recommendSchemesApi({ payload, language }) {
-  const res = await fetch('/api/ai/schemes/recommend', {
+  return apiRequest('/ai/schemes/recommend', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ language, payload }),
   });
-  return parseApiJson(res);
 }
 
 export async function searchSchemesApi(query = '') {
-  const res = await fetch(`/api/ai/schemes/search?q=${encodeURIComponent(query)}`);
-  return parseApiJson(res);
+  return apiRequest(`/ai/schemes/search?q=${encodeURIComponent(query)}`);
 }
 
 export async function fetchAllSchemesApi() {
-  const res = await fetch('/api/ai/schemes');
-  return parseApiJson(res);
+  return apiRequest('/ai/schemes');
 }
 
 export async function requestAiGeneration({ task, language, payload, history = [] }) {
-  const res = await fetch('/api/ai/generate', {
+  return apiRequest('/ai/generate', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ task, language, payload, history }),
   });
-  return parseApiJson(res);
 }
 
 // --- Sarvam Saaras v4 STT (MediaRecorder -> Backend) & Bulbul v4 Flash TTS ---

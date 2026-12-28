@@ -970,8 +970,8 @@ function saveCache(cache) {
 }
 
 /**
- * Optional Google Cloud Translation API helper for dynamic/user-entered text.
- * Reads API key from Vite env (VITE_GOOGLE_TRANSLATE_API_KEY) so secrets are never hardcoded in source.
+ * Translates dynamic text via the secure backend /api/translate proxy.
+ * Keeps all translation/AI API keys strictly server-side (never in Vite frontend env).
  */
 export async function translateWithGoogleAPI(text, targetLang) {
   if (!text || !targetLang || targetLang === 'en') return text;
@@ -980,26 +980,18 @@ export async function translateWithGoogleAPI(text, targetLang) {
   const cache = getCache();
   if (cache[cacheKey]) return cache[cacheKey];
 
-  const apiKey = import.meta.env?.VITE_GOOGLE_TRANSLATE_API_KEY;
-  if (!apiKey) return text;
-
   try {
-    const res = await fetch(
-      `https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          q: text,
-          source: 'en',
-          target: targetLang,
-          format: 'text'
-        })
-      }
-    );
+    const res = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        texts: [text],
+        targetLanguage: targetLang,
+      }),
+    });
     if (!res.ok) return text;
     const data = await res.json();
-    const translated = data?.data?.translations?.[0]?.translatedText;
+    const translated = data?.translations?.[0];
     if (translated) {
       cache[cacheKey] = translated;
       saveCache(cache);

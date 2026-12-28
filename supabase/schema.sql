@@ -94,6 +94,8 @@ create index if not exists idx_business_plans_user_id on public.business_plans (
 create table if not exists public.mentors (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null unique references public.profiles (id) on delete cascade,
+  display_name text not null default '',
+  verification_status text not null default 'pending' check (verification_status in ('verified', 'pending', 'rejected')),
   business_domain text default '',
   secondary_domains jsonb not null default '[]'::jsonb,
   role_title text default '',
@@ -115,6 +117,8 @@ create table if not exists public.mentors (
 );
 
 alter table public.mentors
+  add column if not exists display_name text not null default '',
+  add column if not exists verification_status text not null default 'pending',
   add column if not exists business_domain text default '',
   add column if not exists secondary_domains jsonb not null default '[]'::jsonb,
   add column if not exists role_title text default '',
@@ -129,6 +133,24 @@ alter table public.mentors
 
 create index if not exists idx_mentors_user_id on public.mentors (user_id);
 create index if not exists idx_mentors_domain on public.mentors (business_domain);
+
+-- -----------------------------------------------------------------------------
+-- 4b. mentor_domains (normalized multi-domain mapping for mentors with RLS)
+-- -----------------------------------------------------------------------------
+create table if not exists public.mentor_domains (
+  id uuid primary key default gen_random_uuid(),
+  mentor_id uuid not null references public.mentors (id) on delete cascade,
+  domain_id text not null check (btrim(domain_id) <> ''),
+  is_primary boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (mentor_id, domain_id)
+);
+
+create index if not exists idx_mentor_domains_mentor_id on public.mentor_domains (mentor_id);
+create index if not exists idx_mentor_domains_domain_id on public.mentor_domains (domain_id);
+create unique index if not exists idx_mentor_domains_one_primary
+  on public.mentor_domains (mentor_id)
+  where is_primary = true;
 
 -- -----------------------------------------------------------------------------
 -- 5. mentor_requests (mentorship bookings, meeting details & session schedule)
@@ -644,6 +666,7 @@ alter table public.profiles enable row level security;
 alter table public.founder_profiles enable row level security;
 alter table public.business_plans enable row level security;
 alter table public.mentors enable row level security;
+alter table public.mentor_domains enable row level security;
 alter table public.mentor_requests enable row level security;
 alter table public.payments enable row level security;
 alter table public.distributors enable row level security;
@@ -698,6 +721,47 @@ create policy "mentors_update_own" on public.mentors
 drop policy if exists "mentors_delete_own" on public.mentors;
 create policy "mentors_delete_own" on public.mentors
   for delete to authenticated using ((select auth.uid()) = user_id);
+
+-- mentor_domains: authenticated discovery; only owning mentor can write
+drop policy if exists "mentor_domains_select_authenticated" on public.mentor_domains;
+create policy "mentor_domains_select_authenticated" on public.mentor_domains
+  for select to authenticated using (true);
+
+drop policy if exists "mentor_domains_insert_own" on public.mentor_domains;
+create policy "mentor_domains_insert_own" on public.mentor_domains
+  for insert to authenticated
+  with check (
+    exists (
+      select 1 from public.mentors m
+      where m.id = mentor_domains.mentor_id and m.user_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "mentor_domains_update_own" on public.mentor_domains;
+create policy "mentor_domains_update_own" on public.mentor_domains
+  for update to authenticated
+  using (
+    exists (
+      select 1 from public.mentors m
+      where m.id = mentor_domains.mentor_id and m.user_id = (select auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.mentors m
+      where m.id = mentor_domains.mentor_id and m.user_id = (select auth.uid())
+    )
+  );
+
+drop policy if exists "mentor_domains_delete_own" on public.mentor_domains;
+create policy "mentor_domains_delete_own" on public.mentor_domains
+  for delete to authenticated
+  using (
+    exists (
+      select 1 from public.mentors m
+      where m.id = mentor_domains.mentor_id and m.user_id = (select auth.uid())
+    )
+  );
 
 -- mentor_requests: founders see/create their own; target mentors see/update requests sent to them
 drop policy if exists "mentor_requests_select_participant" on public.mentor_requests;
@@ -859,6 +923,7 @@ grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.founder_profiles to authenticated;
 grant select, insert, update, delete on public.business_plans to authenticated;
 grant select, insert, update, delete on public.mentors to authenticated;
+grant select, insert, update, delete on public.mentor_domains to authenticated;
 grant select, insert, update on public.mentor_requests to authenticated;
 grant select on public.payments to authenticated;
 grant select, insert, update, delete on public.distributors to authenticated;
@@ -878,6 +943,7 @@ grant select, insert, update, delete on
   public.founder_profiles,
   public.business_plans,
   public.mentors,
+  public.mentor_domains,
   public.mentor_requests,
   public.payments,
   public.distributors,

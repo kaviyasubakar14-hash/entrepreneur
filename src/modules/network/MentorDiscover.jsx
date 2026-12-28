@@ -31,11 +31,14 @@ import {
 
 export default function MentorDiscover({
   mentors = [],
+  domainCounts: backendDomainCounts = {},
+  totalEligibleMentors = 0,
   bookings = [],
   activeRole,
   founderDomain = '',
   founderSecondaryDomains = [],
   demoMode,
+  onFetchMentors,
 }) {
   const defaultDomainId = useMemo(() => {
     if (!founderDomain) return 'All';
@@ -49,44 +52,108 @@ export default function MentorDiscover({
   const [expertise, setExpertise] = useState('All');
   const [language, setLanguage] = useState('All');
   const [location, setLocation] = useState('All');
+  const [remoteResult, setRemoteResult] = useState(null);
+  const [fetchingMentors, setFetchingMentors] = useState(false);
 
   useEffect(() => {
     setDomainFilter(defaultDomainId);
   }, [defaultDomainId]);
+
+  useEffect(() => {
+    if (demoMode || typeof onFetchMentors !== 'function') {
+      setRemoteResult(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setFetchingMentors(true);
+    const timer = window.setTimeout(() => {
+      onFetchMentors({
+        domain: domainFilter,
+        verificationStatus: verificationFilter,
+        expertise,
+        language,
+        location,
+        search: query,
+      })
+        .then((res) => {
+          if (!cancelled && res && Array.isArray(res.mentors)) {
+            setRemoteResult(res);
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setFetchingMentors(false);
+        });
+    }, query.trim() ? 180 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    demoMode,
+    onFetchMentors,
+    domainFilter,
+    verificationFilter,
+    expertise,
+    language,
+    location,
+    query,
+  ]);
 
   const eligibleMentors = useMemo(
     () => mentors.filter((m) => m.verificationStatus !== 'rejected'),
     [mentors]
   );
 
-  const domainStats = useMemo(() => {
+  const effectiveDomainCounts = useMemo(() => {
     const counts = new Map();
     BUSINESS_DOMAINS.forEach((d) => counts.set(d.id, 0));
-    eligibleMentors.forEach((m) => {
-      const primaryId =
-        m.businessDomain ||
-        findDomainByIdOrLabel(m.expertise || '')?.id ||
-        'other';
-      counts.set(primaryId, (counts.get(primaryId) || 0) + 1);
-      (m.secondaryDomains || []).forEach((secId) => {
-        if (secId && secId !== primaryId) {
-          counts.set(secId, (counts.get(secId) || 0) + 1);
-        }
-      });
-    });
 
+    const serverCounts = remoteResult?.domainCounts || backendDomainCounts;
+    const hasServerCounts =
+      !demoMode && serverCounts && Object.keys(serverCounts).length > 0;
+
+    if (hasServerCounts) {
+      Object.entries(serverCounts).forEach(([domId, count]) => {
+        counts.set(domId, Number(count) || 0);
+      });
+    } else {
+      eligibleMentors.forEach((m) => {
+        const assignedIds = Array.from(
+          new Set(
+            Array.isArray(m.domainIds) && m.domainIds.length
+              ? m.domainIds
+              : [m.businessDomain || 'other', ...(m.secondaryDomains || [])].filter(Boolean)
+          )
+        );
+        assignedIds.forEach((domId) => {
+          counts.set(domId, (counts.get(domId) || 0) + 1);
+        });
+      });
+    }
+    return counts;
+  }, [remoteResult?.domainCounts, backendDomainCounts, demoMode, eligibleMentors]);
+
+  const totalMentorCount = !demoMode && (remoteResult?.totalEligible || totalEligibleMentors)
+    ? (remoteResult?.totalEligible ?? totalEligibleMentors)
+    : eligibleMentors.length;
+
+  const domainStats = useMemo(() => {
     return [...BUSINESS_DOMAINS]
       .sort((a, b) => {
         if (a.id === defaultDomainId) return -1;
         if (b.id === defaultDomainId) return 1;
-        const diff = (counts.get(b.id) || 0) - (counts.get(a.id) || 0);
+        const diff =
+          (effectiveDomainCounts.get(b.id) || 0) -
+          (effectiveDomainCounts.get(a.id) || 0);
         return diff !== 0 ? diff : a.label.localeCompare(b.label);
       })
       .map((dom) => ({
         ...dom,
-        count: counts.get(dom.id) || 0,
+        count: effectiveDomainCounts.get(dom.id) || 0,
       }));
-  }, [eligibleMentors, defaultDomainId]);
+  }, [effectiveDomainCounts, defaultDomainId]);
 
   const [showAllDomainTabs, setShowAllDomainTabs] = useState(false);
 
@@ -125,16 +192,25 @@ export default function MentorDiscover({
     location !== 'All';
 
   const filtered = useMemo(() => {
+    if (!demoMode && remoteResult && Array.isArray(remoteResult.mentors)) {
+      const dedup = new Map();
+      remoteResult.mentors.forEach((m) => {
+        if (m && m.verificationStatus !== 'rejected' && !dedup.has(m.id)) {
+          dedup.set(m.id, m);
+        }
+      });
+      return Array.from(dedup.values());
+    }
+
     const q = query.trim().toLowerCase();
-    return eligibleMentors.filter((m) => {
-      const mDomain =
-        m.businessDomain ||
-        findDomainByIdOrLabel(m.expertise || '')?.id ||
-        'other';
+    const dedup = new Map();
+    eligibleMentors.forEach((m) => {
+      if (dedup.has(m.id)) return;
+      const assignedIds = Array.isArray(m.domainIds) && m.domainIds.length
+        ? m.domainIds
+        : [m.businessDomain || 'other', ...(m.secondaryDomains || [])].filter(Boolean);
       const matchesDomain =
-        domainFilter === 'All' ||
-        mDomain === domainFilter ||
-        (Array.isArray(m.secondaryDomains) && m.secondaryDomains.includes(domainFilter));
+        domainFilter === 'All' || assignedIds.includes(domainFilter);
 
       const matchesVerification =
         verificationFilter === 'all' ||
@@ -152,16 +228,21 @@ export default function MentorDiscover({
       const matchesLanguage =
         language === 'All' || (m.languages || []).includes(language);
       const matchesLocation = location === 'All' || m.location === location;
-      return (
+      if (
         matchesDomain &&
         matchesVerification &&
         matchesQuery &&
         matchesExpertise &&
         matchesLanguage &&
         matchesLocation
-      );
+      ) {
+        dedup.set(m.id, m);
+      }
     });
+    return Array.from(dedup.values());
   }, [
+    demoMode,
+    remoteResult,
     eligibleMentors,
     domainFilter,
     verificationFilter,
@@ -183,10 +264,7 @@ export default function MentorDiscover({
   const groupedByDomain = useMemo(() => {
     const groups = new Map();
     filtered.forEach((mentor) => {
-      const domId =
-        mentor.businessDomain ||
-        findDomainByIdOrLabel(mentor.expertise || '')?.id ||
-        'other';
+      const domId = mentor.businessDomain || 'other';
       if (!groups.has(domId)) {
         groups.set(domId, []);
       }
@@ -222,19 +300,16 @@ export default function MentorDiscover({
     const openSlots = (mentor.availableSlots || []).filter((s) =>
       isSlotAvailable(mentor, bookings, s.date, s.time)
     ).length;
-    const domId =
-      mentor.businessDomain ||
-      findDomainByIdOrLabel(mentor.expertise || '')?.id ||
-      'other';
+    const domId = mentor.businessDomain || 'other';
     const domLabel =
       mentor.businessDomainLabel || getDomainMeta(domId).label;
-    const secLabels = (mentor.secondaryDomains || [])
-      .filter((s) => s && s !== domId)
-      .map((s) => getDomainMeta(s).label);
     const isMatchedViaSecondary =
       domainFilter !== 'All' &&
       domId !== domainFilter &&
       (mentor.secondaryDomains || []).includes(domainFilter);
+    const secLabels = (mentor.secondaryDomains || [])
+      .filter((s) => s && s !== domId && (!isMatchedViaSecondary || s !== domainFilter))
+      .map((s) => getDomainMeta(s).label);
 
     return (
       <article
@@ -381,7 +456,7 @@ export default function MentorDiscover({
                   : 'bg-[#F7F8F5] border border-[#789783]/30 text-[#24332B] hover:bg-[#E8EFE9]'
               }`}
             >
-              All Domains ({eligibleMentors.length})
+              All Domains ({totalMentorCount})
             </button>
             {visibleDomainTabs.map((dom) => {
               const isSelected = domainFilter === dom.id;
@@ -523,8 +598,9 @@ export default function MentorDiscover({
 
           <div className="md:col-span-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[#24332B]/70 px-1">
             <span>
+              {fetchingMentors ? 'Updating results… · ' : ''}
               Showing <strong className="text-[#24332B]">{filtered.length}</strong> of{' '}
-              {eligibleMentors.length} registered mentor(s)
+              {totalMentorCount} registered mentor(s)
               {domainFilter !== 'All'
                 ? ` in ${getDomainMeta(domainFilter).label}`
                 : ' across all domains'}

@@ -60,6 +60,12 @@ router.put('/admin/:userId/verification', requireAuth, requireRole('admin'), asy
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
+    if (data?.role === 'mentor') {
+      await supabaseAdmin
+        .from('mentors')
+        .update({ verification_status: status })
+        .eq('user_id', req.params.userId);
+    }
     return res.json({ user: data });
   } catch {
     return res.status(500).json({ error: 'Unable to update verification status.' });
@@ -107,6 +113,12 @@ router.put('/profile', requireAuth, async (req, res) => {
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
+    if (data?.role === 'mentor' && updates.full_name) {
+      await supabaseAdmin
+        .from('mentors')
+        .update({ display_name: updates.full_name })
+        .eq('user_id', req.user.id);
+    }
     await createLocalizedNotification(supabaseAdmin, {
       userId: req.user.id,
       templateKey: 'profileUpdated',

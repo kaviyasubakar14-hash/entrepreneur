@@ -90,6 +90,7 @@ export default function MentorProfile({
       setForm({
         name: mentor.name,
         businessDomain: mentor.businessDomain || 'other',
+        secondaryDomains: Array.isArray(mentor.secondaryDomains) ? mentor.secondaryDomains : [],
         roleTitle: mentor.roleTitle,
         expertise: mentor.expertise,
         location: mentor.location,
@@ -165,6 +166,9 @@ export default function MentorProfile({
     const result = await onUpdateMentor(mentor.id, {
       name: form.name.trim(),
       businessDomain: form.businessDomain,
+      secondaryDomains: (form.secondaryDomains || []).filter(
+        (d) => d && d !== form.businessDomain
+      ),
       roleTitle: form.roleTitle.trim(),
       expertise: form.expertise,
       location: form.location.trim(),
@@ -322,10 +326,17 @@ export default function MentorProfile({
               />
             </label>
             <label className="block text-xs font-medium text-[#24332B]/80">
-              Business Domain
+              Primary Business Domain
               <select
                 value={form.businessDomain}
-                onChange={(e) => setForm({ ...form, businessDomain: e.target.value })}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setForm({
+                    ...form,
+                    businessDomain: nextId,
+                    secondaryDomains: (form.secondaryDomains || []).filter((d) => d !== nextId),
+                  });
+                }}
                 className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
               >
                 {BUSINESS_DOMAINS.map((dom) => (
@@ -335,6 +346,40 @@ export default function MentorProfile({
                 ))}
               </select>
             </label>
+            <div className="md:col-span-2 space-y-1.5">
+              <span className="block text-xs font-medium text-[#24332B]/80">
+                Additional Business Domains (optional multi-domain)
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {BUSINESS_DOMAINS.filter(
+                  (d) => d.id !== form.businessDomain && d.id !== 'other'
+                ).map((dom) => {
+                  const checked = (form.secondaryDomains || []).includes(dom.id);
+                  return (
+                    <button
+                      key={dom.id}
+                      type="button"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          secondaryDomains: checked
+                            ? (form.secondaryDomains || []).filter((x) => x !== dom.id)
+                            : [...(form.secondaryDomains || []), dom.id],
+                        })
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
+                        checked
+                          ? 'bg-[#E8EFE9] border-[#315C49] text-[#315C49]'
+                          : 'bg-[#F7F8F5] border-[#789783]/35 text-[#24332B]/75 hover:bg-[#E8EFE9]/60'
+                      }`}
+                    >
+                      {checked ? '✓ ' : '+ '}
+                      {dom.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <label className="block text-xs font-medium text-[#24332B]/80">
               Session Price (INR)
               <input
@@ -415,8 +460,18 @@ export default function MentorProfile({
                   </span>
                   <StatusBadge
                     status="confirmed"
-                    label={mentor.businessDomainLabel || getDomainMeta(mentor.businessDomain || mentor.expertise).label}
+                    label={mentor.businessDomainLabel || getDomainMeta(mentor.businessDomain || 'other').label}
                   />
+                  {(mentor.secondaryDomains || [])
+                    .filter((d) => d && d !== mentor.businessDomain)
+                    .map((secId) => (
+                      <span
+                        key={secId}
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#F7F8F5] text-[#24332B]/80 border border-[#789783]/30"
+                      >
+                        +{getDomainMeta(secId).label}
+                      </span>
+                    ))}
                   <VerificationBadge status={mentor.verificationStatus} />
                   <StatusBadge status="confirmed" label={mentor.availabilityStatus} />
                 </div>

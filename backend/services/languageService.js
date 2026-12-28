@@ -60,10 +60,10 @@ function detectByScript(text) {
  * Step 2: Fast heuristic hints for common romanized Tanglish / Hinglish / Tenglish / Kanglish words.
  */
 const ROMANIZED_HINTS = {
-  ta: /\b(enakku|ennaku|panna|pannanum|poren|epdi|eppadi|enna|veetla|thozhil|mudhal|venum|sollunga|irukku|romba|vanakkam|kidaikuma|aagum|mudiyuma|naladhu|theriyuma|vaanga|saapadu|kadai|panam|laabam|selavu|vilai)\b/i,
-  hi: /\b(main|mujhe|mera|meri|kya|kaise|karna|chahta|chahti|hoon|hun|hai|hain|shuru|karu|karoon|batao|bataye|chahiye|chhota|vyavasay|vyapar|paise|kitna|kitne|kaam|naam|namaste|dost|bechna|dukaan|munafa|kharcha|yojana)\b/i,
-  te: /\b(naku|naaku|nenu|ela|emiti|cheyali|cheyyali|pettu|pettali|kavali|cheppandi|vundi|undi|vyaparam|chinna|entha|dabbu|namaskaram|labham|karchu|ammu|ammakam|modhalu|modalu)\b/i,
-  kn: /\b(nanage|naanu|hege|enu|madabeku|maduvudu|madli|beku|heli|ide|vyapara|sanna|eshtu|hana|namaskara|labha|kharchu|maarata|praram|prarambha|shuru mad)\b/i,
+  ta: /\b(enakku|enaku|ennaku|panna|pannanum|pannanuma|pannalam|poren|epdi|eppadi|yeppadi|enna|veetla|veetula|thozhil|mudhal|mudal|venum|vendum|sollunga|solunga|irukku|iruku|romba|vanakkam|kidaikuma|kedaikuma|aagum|mudiyuma|naladhu|theriyuma|vaanga|saapadu|kadai|panam|kasu|laabam|selavu|vilai)\b/i,
+  hi: /\b(main|mai|mujhe|mjhe|mera|meri|kya|kaise|kese|karna|krna|chahta|chahti|hoon|hun|hai|hain|shuru|karu|karoon|kru|batao|btao|bataye|chahiye|chaiye|chhota|vyavasay|vyapar|dhandha|paise|paisa|kitna|kitne|kaam|naam|namaste|dost|bechna|dukaan|dukan|munafa|kharcha|yojana)\b/i,
+  te: /\b(naku|naaku|nenu|ela|yela|emiti|enti|cheyali|cheyyali|cheyochu|pettu|pettali|kavali|cheppandi|chepandi|vundi|undi|vyaparam|chinna|entha|dabbu|namaskaram|labham|karchu|ammu|ammakam|modhalu|modalu|konchem)\b/i,
+  kn: /\b(nanage|nange|naanu|nanu|hege|enu|yenu|madabeku|madbeku|maduvudu|madli|beku|heli|ide|vyapara|sanna|eshtu|hana|namaskara|labha|kharchu|maarata|praram|prarambha|shuru mad|angadi)\b/i,
 };
 
 function detectByHints(text) {
@@ -114,7 +114,7 @@ export async function detectMessageLanguage(message) {
       const prompt = [
         `Identify the primary language of the customer message below.`,
         `Valid codes: "en" (English), "ta" (Tamil OR Tanglish — Tamil written in English letters), "te" (Telugu OR Telugu written in English letters), "kn" (Kannada OR Kannada written in English letters), "hi" (Hindi OR Hinglish — Hindi written in English letters), or "unknown" (if genuinely unclear/gibberish).`,
-        `Important: Do NOT assume every message written in English letters is English! Look at the words and grammar.`,
+        `Important: Do NOT assume every message written in English letters is English! Tolerate spelling mistakes, phonetic typos, SMS shorthand (e.g., "enaku", "krna h", "cheyali", "madbeku"), and colloquial regional expressions.`,
         `Examples:`,
         `- "Enakku oru business start pannanum" -> {"code":"ta","isRomanized":true,"confidence":"high"}`,
         `- "Main ek business start karna chahta hoon" -> {"code":"hi","isRomanized":true,"confidence":"high"}`,

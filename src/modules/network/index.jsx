@@ -72,6 +72,8 @@ function createEmptyNetworkState() {
   return {
     schemaVersion: 2,
     mentors: [],
+    mentorDomainCounts: {},
+    totalEligibleMentors: 0,
     distributors: [],
     founderSellers: [],
     sellerProducts: [],
@@ -135,6 +137,8 @@ export function useNetworkState({
       setState((prev) => ({
         ...prev,
         mentors: mRes.mentors || [],
+        mentorDomainCounts: mRes.domainCounts || {},
+        totalEligibleMentors: mRes.totalEligible ?? (mRes.mentors || []).length,
         bookings: mrRes.bookings || [],
         payments: payRes.payments || [],
         paymentConfig: payCfgRes,
@@ -270,6 +274,46 @@ export function useNetworkState({
       apiRequest('/notifications/read-all', { method: 'PUT' }).catch(() => {});
     }
   };
+
+  const fetchMentorsByFilters = useCallback(
+    async ({
+      domain = 'All',
+      verificationStatus = 'all',
+      expertise = 'All',
+      language = 'All',
+      location = 'All',
+      search = '',
+    } = {}) => {
+      if (isDemoMode || !getAccessToken()) {
+        return {
+          mentors: state.mentors || [],
+          domainCounts: state.mentorDomainCounts || {},
+          totalEligible: (state.mentors || []).filter((m) => m.verificationStatus !== 'rejected').length,
+        };
+      }
+      const params = new URLSearchParams();
+      if (!domain || domain === 'All') {
+        params.set('includeAllDomains', 'true');
+      } else {
+        params.set('domain', domain);
+      }
+      if (verificationStatus && verificationStatus !== 'all') {
+        params.set('verificationStatus', verificationStatus);
+      }
+      if (expertise && expertise !== 'All') params.set('expertise', expertise);
+      if (language && language !== 'All') params.set('language', language);
+      if (location && location !== 'All') params.set('location', location);
+      if (search && search.trim()) params.set('search', search.trim());
+
+      const res = await apiRequest(`/mentors?${params.toString()}`);
+      return {
+        mentors: res.mentors || [],
+        domainCounts: res.domainCounts || {},
+        totalEligible: res.totalEligible ?? (res.mentors || []).length,
+      };
+    },
+    [isDemoMode, state.mentors, state.mentorDomainCounts]
+  );
 
   const updateMentor = async (mentorId, patch) => {
     if (effectiveRole !== 'mentor' || activeMentorId !== mentorId) {
@@ -710,6 +754,7 @@ export function useNetworkState({
     toast,
     dismissToast: () => setToast(null),
     refreshFromBackend,
+    fetchMentorsByFilters,
     setDemoAccount,
     resetDemoData,
     markNotificationRead,
@@ -868,11 +913,14 @@ export function NetworkModule({
         element={renderPage(
           <MentorDiscover
             mentors={state.mentors}
+            domainCounts={state.mentorDomainCounts}
+            totalEligibleMentors={state.totalEligibleMentors}
             bookings={state.bookings}
             activeRole={effectiveRole}
             founderDomain={currentIdentity?.businessDomain || ''}
             founderSecondaryDomains={currentIdentity?.secondaryDomains || []}
             demoMode={isDemoMode}
+            onFetchMentors={net.fetchMentorsByFilters}
           />,
           ['founder', 'admin']
         )}

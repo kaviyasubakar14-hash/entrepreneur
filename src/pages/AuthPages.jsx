@@ -191,6 +191,9 @@ export function RegisterPage() {
         : form.role === 'mentor'
         ? {
             businessDomain: selectedDomainMeta.id,
+            secondaryDomains: Array.isArray(form.secondaryDomains)
+              ? form.secondaryDomains.filter((d) => d !== selectedDomainMeta.id)
+              : [],
             expertise: form.expertise.trim(),
             experienceYears: String(form.experienceYears).trim(),
             organization: form.organization.trim(),
@@ -686,13 +689,32 @@ export function RegisterPage() {
               );
             })()}
 
-            {form.role === 'mentor' && (
+            {form.role === 'mentor' && (() => {
+              const primaryDomId = getDomainMeta(form.businessDomain).id;
+              const toggleMentorSecondary = (domId) => {
+                const curr = Array.isArray(form.secondaryDomains) ? form.secondaryDomains : [];
+                update(
+                  'secondaryDomains',
+                  curr.includes(domId) ? curr.filter((x) => x !== domId) : [...curr, domId]
+                );
+              };
+              return (
+              <div className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Business Domain" htmlFor="m-domain" required>
+                <Field label="Primary Business Domain" htmlFor="m-domain" required>
                   <Select
                     id="m-domain"
-                    value={getDomainMeta(form.businessDomain).id}
-                    onChange={(e) => update('businessDomain', e.target.value)}
+                    value={primaryDomId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      update('businessDomain', nextId);
+                      if (Array.isArray(form.secondaryDomains)) {
+                        update(
+                          'secondaryDomains',
+                          form.secondaryDomains.filter((d) => d !== nextId)
+                        );
+                      }
+                    }}
                   >
                     {BUSINESS_DOMAINS.map((dom) => (
                       <option key={dom.id} value={dom.id}>
@@ -768,7 +790,35 @@ export function RegisterPage() {
                   />
                 </Field>
               </div>
-            )}
+              <div className="space-y-2 rounded-xl border p-3.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface-subtle)' }}>
+                <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                  Additional Business Domains (optional multi-domain mentoring)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {BUSINESS_DOMAINS.filter((d) => d.id !== primaryDomId && d.id !== 'other').map((dom) => {
+                    const checked = (form.secondaryDomains || []).includes(dom.id);
+                    return (
+                      <button
+                        key={dom.id}
+                        type="button"
+                        onClick={() => toggleMentorSecondary(dom.id)}
+                        className="rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+                        style={{
+                          backgroundColor: checked ? 'var(--soft-green)' : 'var(--surface)',
+                          borderColor: checked ? 'var(--primary)' : 'var(--border)',
+                          color: checked ? 'var(--primary)' : 'var(--text-muted)',
+                        }}
+                      >
+                        {checked ? '✓ ' : '+ '}
+                        {dom.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              </div>
+              );
+            })()}
 
             {form.role === 'distributor' && (
               <div className="grid gap-4 sm:grid-cols-2">
