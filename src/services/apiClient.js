@@ -111,9 +111,13 @@ export async function apiRequest(path, options = {}, _retried = false) {
   }
 
   if (!response.ok) {
-    const error = new Error(data.error || `Request failed (${response.status})`);
+    const fallbackMsg =
+      !data?.error && [500, 502, 503, 504].includes(response.status)
+        ? 'Cannot reach the Udyora backend server right now. Please wait a moment and try again.'
+        : `Request failed (${response.status})`;
+    const error = new Error(data?.error || fallbackMsg);
     error.status = response.status;
-    error.code = data.errorCode || null;
+    error.code = data?.errorCode || null;
     error.payload = data;
     throw error;
   }

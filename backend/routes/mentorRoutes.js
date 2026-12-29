@@ -245,6 +245,8 @@ function mapMentorRow(row, activeBookings = [], { includePrivate = false } = {})
     reviewCount: Number(row.review_count ?? 0) || 0,
     verificationStatus,
     isVerified: verificationStatus === 'approved',
+    rejectionReason: row.rejection_reason || '',
+    reviewedAt: row.reviewed_at || null,
     availabilityStatus: row.availability || 'Available this week',
     availableSlots: slotsWithStatus,
     background: row.description || prof.bio || '',
@@ -442,11 +444,18 @@ router.get('/', requireAuth, async (req, res) => {
       }
     }
 
-    // Deduplicate mentors by id and exclude rejected mentors
+    // Strictly show only approved mentors in discovery, while letting an owning mentor
+    // see their own pending/rejected profile & status (and admins see all).
+    const callerRole = req.profile?.role || req.user?.user_metadata?.role || '';
     const uniqueById = new Map();
     for (const row of rawMentors) {
-      const mapped = mapMentorRow(row, activeBookings, { includePrivate: false });
-      if (mapped.verificationStatus !== 'rejected' && !uniqueById.has(mapped.id)) {
+      const mapped = mapMentorRow(row, activeBookings, {
+        includePrivate: row.user_id === req.user.id || callerRole === 'admin',
+      });
+      const isOwner = row.user_id === req.user.id;
+      const isVisible =
+        callerRole === 'admin' || isOwner || mapped.verificationStatus === 'approved';
+      if (isVisible && !uniqueById.has(mapped.id)) {
         uniqueById.set(mapped.id, mapped);
       }
     }

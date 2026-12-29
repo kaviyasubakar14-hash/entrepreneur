@@ -250,10 +250,28 @@ export default function MentorProfile({
         )}
       </div>
 
-      {isOwnProfile && mentor.verificationStatus !== 'approved' && (
+      {isOwnProfile && mentor.verificationStatus === 'pending' && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-xs text-amber-900">
-          Your mentor profile status is{' '}
-          <strong className="capitalize">{mentor.verificationStatus}</strong>. Founders in your domain can discover you and send requests; Admin verification adds a Verified Partner badge.
+          <strong>Application Status: Pending Admin Approval.</strong> Your mentor profile is linked to your account and awaiting review by Udyora Admin. It will appear in Mentor Discovery once approved.
+        </div>
+      )}
+
+      {isOwnProfile && mentor.verificationStatus === 'rejected' && (
+        <div className="bg-rose-50 border border-rose-200 rounded-lg px-4 py-3 text-xs text-rose-900 space-y-1">
+          <p>
+            <strong>Application Status: Rejected.</strong> Your profile is currently hidden from Mentor Discovery.
+          </p>
+          {mentor.rejectionReason && (
+            <p>
+              <strong>Reason:</strong> {mentor.rejectionReason}
+            </p>
+          )}
+        </div>
+      )}
+
+      {isOwnProfile && mentor.verificationStatus === 'approved' && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-3 text-xs text-emerald-900">
+          <strong>Application Status: Approved.</strong> Your mentor profile is active and visible to founders in Mentor Discovery.
         </div>
       )}
 

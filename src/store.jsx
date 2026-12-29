@@ -56,7 +56,7 @@ export const ROLE_HOME_ROUTE = {
   founder: '/founder-hub',
   mentor: '/mentor-hub',
   distributor: '/distributor-hub',
-  admin: '/admin',
+  admin: '/admin/dashboard',
 };
 
 export function isRouteAllowedForRole(pathname, role) {
@@ -70,7 +70,7 @@ export function isRouteAllowedForRole(pathname, role) {
     return role === 'founder';
   }
 
-  if (clean === '/admin') {
+  if (clean === '/admin' || clean.startsWith('/admin/')) {
     return false;
   }
 
@@ -496,16 +496,51 @@ export function AppProvider({ children }) {
     }
   }, []);
 
+  // Persist user-scoped settings & apply theme/font-size immediately
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.settings, settings);
+    const scopedKey = currentUserId
+      ? `${STORAGE_KEYS.settings}__u_${encodeURIComponent(currentUserId)}`
+      : STORAGE_KEYS.settings;
+    writeStorage(scopedKey, settings);
     const root = document.documentElement;
     if (settings.theme === 'dark') {
       root.classList.add('dark');
+      root.setAttribute('data-theme', 'dark');
     } else {
       root.classList.remove('dark');
+      root.setAttribute('data-theme', 'light');
     }
     root.setAttribute('data-font-size', settings.fontSize || 'md');
-  }, [settings]);
+  }, [settings, currentUserId]);
+
+  // Load saved per-user theme/settings when switching authenticated accounts & sync from Supabase
+  useEffect(() => {
+    if (!currentUserId) return;
+    const scopedKey = `${STORAGE_KEYS.settings}__u_${encodeURIComponent(currentUserId)}`;
+    const savedLocal = readStorage(scopedKey, null);
+    if (savedLocal && (savedLocal.theme === 'light' || savedLocal.theme === 'dark')) {
+      setSettings((prev) => ({
+        ...prev,
+        ...savedLocal,
+        notifications: { ...DEFAULT_SETTINGS.notifications, ...(savedLocal.notifications || {}) },
+        privacy: { ...DEFAULT_SETTINGS.privacy, ...(savedLocal.privacy || {}) },
+      }));
+    } else {
+      setSettings((prev) => ({ ...prev, theme: 'light' }));
+    }
+
+    if (getAccessToken()) {
+      apiRequest('/users/preferences')
+        .then((prefs) => {
+          if (prefs?.preferredTheme === 'dark' || prefs?.preferredTheme === 'light') {
+            setSettings((prev) =>
+              prev.theme === prefs.preferredTheme ? prev : { ...prev, theme: prefs.preferredTheme }
+            );
+          }
+        })
+        .catch(() => {});
+    }
+  }, [currentUserId]);
 
   useEffect(() => {
     writeStorage(STORAGE_KEYS.inquiries, inquiries);
@@ -852,6 +887,7 @@ export function AppProvider({ children }) {
     setUsers([]);
     setNotifications([]);
     setServerUnreadCount(0);
+    setSettings((prev) => ({ ...prev, theme: 'light' }));
   };
 
   // Wipe legacy unscoped AI localStorage keys once on app mount
@@ -999,6 +1035,13 @@ export function AppProvider({ children }) {
         : prev.notifications,
       privacy: patch.privacy ? { ...prev.privacy, ...patch.privacy } : prev.privacy,
     }));
+
+    if (patch?.theme && (patch.theme === 'light' || patch.theme === 'dark') && getAccessToken()) {
+      apiRequest('/users/preferences', {
+        method: 'PUT',
+        body: JSON.stringify({ preferredTheme: patch.theme }),
+      }).catch(() => {});
+    }
   };
 
   const resetDemoData = () => {

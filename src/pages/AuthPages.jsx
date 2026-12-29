@@ -5,6 +5,7 @@ import { Briefcase, KeyRound, Truck, Users } from 'lucide-react';
 import registerBgFounder from '../assets/registerbg.jpg';
 import registerBgMentor from '../assets/registerbgm.jpg';
 import registerBgDistributor from '../assets/registerbgd.jpg';
+import loginEntrepreneursBg from '../assets/login-entrepreneurs-bg.jpg';
 import {
   Alert,
   Button,
@@ -1029,23 +1030,19 @@ export function LoginPage() {
 
   return (
     <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-hidden">
-      {/* Crossfading role-specific background photos */}
+      {/* Entrepreneur-themed login background with protective contrast scrim */}
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        {ROLE_OPTIONS.map((option) => (
-          <img
-            key={option.id}
-            src={option.bgImage}
-            alt=""
-            style={{ filter: option.bgFilter }}
-            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ease-in-out ${option.bgPosition} ${
-              selectedRole === option.id ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        ))}
-        {/* Role-tuned protective scrim keeps each photo vibrant while maintaining contrast */}
+        <img
+          src={loginEntrepreneursBg}
+          alt=""
+          className="h-full w-full object-cover object-center"
+        />
         <div
-          className={`absolute inset-0 transition-all duration-500 ${activeRole.blur}`}
-          style={{ background: activeRole.scrim }}
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(135deg, rgba(14, 30, 22, 0.72) 0%, rgba(18, 36, 27, 0.52) 50%, rgba(12, 26, 19, 0.64) 100%)',
+          }}
         />
       </div>
 
@@ -1209,6 +1206,16 @@ export function LoginPage() {
             <Button type="submit" size="lg" className="w-full sm:w-auto">
               {t('login.submit')}
             </Button>
+          </div>
+
+          <div className="text-center pt-1">
+            <Link
+              to="/admin/login"
+              className="text-xs font-medium underline underline-offset-2 opacity-80 hover:opacity-100"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Administrator Login →
+            </Link>
           </div>
         </form>
       </div>

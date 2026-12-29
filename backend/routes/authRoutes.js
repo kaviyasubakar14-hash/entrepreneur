@@ -2,6 +2,7 @@ import express from 'express';
 import { createAuthClient, isSupabaseConfigured, supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
+import { ensureMentorProfile } from '../services/mentorProfileService.js';
 import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
 import {
   normalizeSecondaryDomains,
@@ -69,7 +70,8 @@ async function fetchRoleDetails(role, userId) {
       .select('*')
       .eq('user_id', userId)
       .maybeSingle();
-    return data || null;
+    if (data) return data;
+    return ensureMentorProfile(userId);
   }
   if (role === 'distributor') {
     const { data } = await supabaseAdmin
@@ -285,7 +287,8 @@ router.post('/register', async (req, res) => {
         .insert(mentorPayload)
         .select()
         .single();
-      if (mErr && mErr.code === '42703') {
+      const isMissingCol = (e) => e && (e.code === '42703' || e.code === 'PGRST204');
+      if (isMissingCol(mErr)) {
         const legacyPayload = { ...mentorPayload };
         delete legacyPayload.display_name;
         delete legacyPayload.verification_status;
@@ -297,7 +300,7 @@ router.post('/register', async (req, res) => {
         mRow = fb.data || null;
         mErr = fb.error;
       }
-      if (mErr && mErr.code === '42703') {
+      if (isMissingCol(mErr)) {
         const fb = await supabaseAdmin
           .from('mentors')
           .insert({
@@ -312,7 +315,7 @@ router.post('/register', async (req, res) => {
           .single();
         roleDetails = fb.data || null;
       } else {
-        roleDetails = mRow || null;
+        roleDetails = mRow || (await ensureMentorProfile(userId, profile, details));
       }
       if (roleDetails?.id) {
         await syncMentorDomains(supabaseAdmin, roleDetails.id, primaryDomainId, cleanSecondary);
