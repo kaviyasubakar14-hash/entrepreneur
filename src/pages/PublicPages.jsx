@@ -377,8 +377,20 @@ export function ContactPage() {
 
             <div className="register-form-surface divide-y rounded-2xl backdrop-blur-md">
               {[
-                { icon: Mail, label: 'Support email', value: 'support.udyoura@gmail.com' },
-                { icon: Phone, label: 'Helpline', value: '+91 9363519659' },
+                {
+                  icon: Mail,
+                  label: 'Support email',
+                  value: 'support.udyora@gmail.com',
+                  href: 'https://mail.google.com/mail/?view=cm&fs=1&to=support.udyora@gmail.com',
+                  external: true,
+                },
+                {
+                  icon: Phone,
+                  label: 'Helpline',
+                  value: '1234567890',
+                  href: 'tel:1234567890',
+                  external: false,
+                },
                 { icon: MapPin, label: 'Regional office', value: 'Bengaluru & Chennai, India' },
               ].map((item) => {
                 const Icon = item.icon;
@@ -394,9 +406,21 @@ export function ContactPage() {
                       <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
                         {item.label}
                       </p>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                        {item.value}
-                      </p>
+                      {item.href ? (
+                        <a
+                          href={item.href}
+                          target={item.external ? '_blank' : undefined}
+                          rel={item.external ? 'noopener noreferrer' : undefined}
+                          className="text-sm font-medium hover:underline"
+                          style={{ color: 'var(--text)' }}
+                        >
+                          {item.value}
+                        </a>
+                      ) : (
+                        <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                          {item.value}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
