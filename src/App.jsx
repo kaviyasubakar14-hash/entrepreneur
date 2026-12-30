@@ -12,10 +12,9 @@ import ProfilePage from './pages/ProfilePage';
 import SettingsPage from './pages/SettingsPage';
 import AiRoutes from './modules/ai/AiRoutes';
 import FounderDashboard from './modules/founder/FounderDashboard.jsx';
-import {
-  AdminPage,
-  NotFoundPage,
-} from './pages/AdminAndModules';
+import AdminLoginPage from './pages/admin/AdminLoginPage.jsx';
+import AdminPortal from './pages/admin/AdminPortal.jsx';
+import { NotFoundPage } from './pages/AdminAndModules';
 
 function NetworkRouteWrapper() {
   const { currentUser } = useApp();
@@ -60,12 +59,43 @@ function AiRouteWrapper() {
   return <AiRoutes key={currentUser?.id || 'guest'} />;
 }
 
+function AdminProtectedRoute({ children }) {
+  const { currentUser } = useApp();
+  if (!currentUser || currentUser.role !== 'admin') {
+    return <Navigate to="/admin/login" replace />;
+  }
+  return children;
+}
+
 export default function App() {
   return (
     <LanguageProvider>
       <AppProvider>
         <BrowserRouter>
           <Routes>
+            {/* Dedicated Secure Admin Portal Routes */}
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <AdminProtectedRoute>
+                  <AdminPortal />
+                </AdminProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={<Navigate to="/admin/dashboard" replace />}
+            />
+            <Route
+              path="/admin/*"
+              element={
+                <AdminProtectedRoute>
+                  <AdminPortal />
+                </AdminProtectedRoute>
+              }
+            />
+
             <Route element={<PublicLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/about" element={<AboutPage />} />
@@ -85,19 +115,6 @@ export default function App() {
               <Route path="/profile" element={<ProfilePage />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/dashboard" element={<RoleHomeRedirect />} />
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="/founder-hub/*" element={<FounderDashboard />} />
-              <Route path="/founder/*" element={<FounderDashboard />} />
-              <Route path="/ai-guidance/*" element={<AiRouteWrapper />} />
-              <Route path="/ai/*" element={<AiRouteWrapper />} />
-              <Route
-                path="/admin"
-                element={
-                  <ProtectedRoute allowedRoles={['admin']}>
-                    <AdminPage />
-                  </ProtectedRoute>
-                }
-              />
               <Route
                 path="/founder-hub/*"
                 element={
@@ -118,7 +135,7 @@ export default function App() {
                 path="/ai-guidance/*"
                 element={
                   <ProtectedRoute allowedRoles={['founder', 'admin']}>
-                    <AiRoutes />
+                    <AiRouteWrapper />
                   </ProtectedRoute>
                 }
               />
@@ -126,7 +143,7 @@ export default function App() {
                 path="/ai/*"
                 element={
                   <ProtectedRoute allowedRoles={['founder', 'admin']}>
-                    <AiRoutes />
+                    <AiRouteWrapper />
                   </ProtectedRoute>
                 }
               />

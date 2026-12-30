@@ -159,26 +159,6 @@ export function AboutPage() {
             );
           })}
         </div>
-
-        <div className="register-form-surface rounded-2xl p-5 backdrop-blur-md space-y-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:space-y-0">
-          <Alert tone="info" title="About this prototype" className="flex-1">
-            This version of Udyora is a working frontend foundation built with React, Vite,
-            Tailwind CSS, and React Router. Registration, login, profile updates, settings, admin
-            verification, and contact inquiries are persisted locally in your browser via
-            localStorage — no live backend server is connected.
-          </Alert>
-          <div className="flex flex-wrap gap-3 shrink-0">
-            <Link to="/register">
-              <Button>
-                Create an account
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
-            <Link to="/features">
-              <Button variant="secondary">View features</Button>
-            </Link>
-          </div>
-        </div>
       </div>
     </PageBackdrop>
   );
@@ -295,15 +275,6 @@ export function FeaturesPage() {
                 <p className="flex-1 text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                   {item.description}
                 </p>
-                <div className="border-t pt-3 text-xs" style={{ color: 'var(--text-subtle)' }}>
-                  Route:{' '}
-                  <code
-                    className="rounded px-1.5 py-0.5 font-medium"
-                    style={{ backgroundColor: 'var(--surface-subtle)', color: 'var(--primary)' }}
-                  >
-                    {item.route}
-                  </code>
-                </div>
               </div>
             );
           })}
@@ -406,8 +377,14 @@ export function ContactPage() {
 
             <div className="register-form-surface divide-y rounded-2xl backdrop-blur-md">
               {[
-                { icon: Mail, label: 'Support email', value: 'support@udyora.example' },
-                { icon: Phone, label: 'Helpline (prototype)', value: '+91 90000 00000' },
+                {
+                  icon: Mail,
+                  label: 'Support email',
+                  value: 'support.udyora@gmail.com',
+                  href: 'https://mail.google.com/mail/?view=cm&fs=1&to=support.udyora@gmail.com&su=Udyora%20Support%20Inquiry',
+                  external: true,
+                },
+                { icon: Phone, label: 'Helpline', value: '1234567890', href: 'tel:1234567890' },
                 { icon: MapPin, label: 'Regional office', value: 'Bengaluru & Chennai, India' },
               ].map((item) => {
                 const Icon = item.icon;
@@ -423,20 +400,25 @@ export function ContactPage() {
                       <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
                         {item.label}
                       </p>
-                      <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-                        {item.value}
-                      </p>
+                      {item.href ? (
+                        <a
+                          href={item.href}
+                          target={item.external ? '_blank' : undefined}
+                          rel={item.external ? 'noreferrer' : undefined}
+                          className="text-sm font-medium underline underline-offset-2 hover:opacity-80"
+                          style={{ color: 'var(--primary)' }}
+                        >
+                          {item.value}
+                        </a>
+                      ) : (
+                        <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>
+                          {item.value}
+                        </p>
+                      )}
                     </div>
                   </div>
                 );
               })}
-            </div>
-
-            <div className="register-form-surface rounded-2xl p-2 backdrop-blur-md">
-              <Alert tone="info" title="Prototype storage notice">
-                Submissions are saved locally in your browser via localStorage so you can verify
-                the complete form flow without a backend server.
-              </Alert>
             </div>
           </div>
 

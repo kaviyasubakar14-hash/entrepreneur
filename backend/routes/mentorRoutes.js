@@ -245,6 +245,8 @@ function mapMentorRow(row, activeBookings = [], { includePrivate = false } = {})
     reviewCount: Number(row.review_count ?? 0) || 0,
     verificationStatus,
     isVerified: verificationStatus === 'approved',
+    rejectionReason: row.rejection_reason || '',
+    reviewedAt: row.reviewed_at || null,
     availabilityStatus: row.availability || 'Available this week',
     availableSlots: slotsWithStatus,
     background: row.description || prof.bio || '',
@@ -442,11 +444,18 @@ router.get('/', requireAuth, async (req, res) => {
       }
     }
 
-    // Deduplicate mentors by id and exclude rejected mentors
+    // Strictly show only approved mentors in discovery, while letting an owning mentor
+    // see their own pending/rejected profile & status (and admins see all).
+    const callerRole = req.profile?.role || req.user?.user_metadata?.role || '';
     const uniqueById = new Map();
     for (const row of rawMentors) {
-      const mapped = mapMentorRow(row, activeBookings, { includePrivate: false });
-      if (mapped.verificationStatus !== 'rejected' && !uniqueById.has(mapped.id)) {
+      const mapped = mapMentorRow(row, activeBookings, {
+        includePrivate: row.user_id === req.user.id || callerRole === 'admin',
+      });
+      const isOwner = row.user_id === req.user.id;
+      const isVisible =
+        callerRole === 'admin' || isOwner || mapped.verificationStatus === 'approved';
+      if (isVisible && !uniqueById.has(mapped.id)) {
         uniqueById.set(mapped.id, mapped);
       }
     }
@@ -538,7 +547,7 @@ router.get('/', requireAuth, async (req, res) => {
 router.get('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) => {
   const { data, error } = await supabaseAdmin
     .from('mentors')
-    .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+    .select('*, mentor_domains(id, domain_id, is_primary), profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
     .eq('user_id', req.user.id)
     .maybeSingle();
 
@@ -608,7 +617,7 @@ router.put('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) 
     const { data, error } = await supabaseAdmin
       .from('mentors')
       .upsert(payload, { onConflict: 'user_id' })
-      .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, mentor_domains(id, domain_id, is_primary), profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
@@ -616,7 +625,7 @@ router.put('/me', requireAuth, requireRole('mentor', 'admin'), async (req, res) 
     await syncMentorDomains(supabaseAdmin, data.id, resolvedPrimaryId, cleanSecondary);
     const { data: refreshed } = await supabaseAdmin
       .from('mentors')
-      .select('*, mentor_domains(id, domain_id, is_primary), profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, mentor_domains(id, domain_id, is_primary), profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .eq('id', data.id)
       .single();
 
@@ -635,7 +644,7 @@ router.post('/me/slots', requireAuth, requireRole('mentor', 'admin'), async (req
     }
     const { data: myMentor, error: fetchErr } = await supabaseAdmin
       .from('mentors')
-      .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .eq('user_id', req.user.id)
       .maybeSingle();
 
@@ -663,7 +672,7 @@ router.post('/me/slots', requireAuth, requireRole('mentor', 'admin'), async (req
       .from('mentors')
       .update({ available_slots: nextSlots })
       .eq('id', myMentor.id)
-      .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
 
     if (updErr) return res.status(400).json({ error: updErr.message });
@@ -708,7 +717,7 @@ router.delete('/me/slots/:slotId', requireAuth, requireRole('mentor', 'admin'), 
       .from('mentors')
       .update({ available_slots: nextSlots })
       .eq('id', myMentor.id)
-      .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, profiles!mentors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
@@ -747,7 +756,7 @@ router.get('/requests', requireAuth, async (req, res) => {
 
     const { data, error } = await supabaseAdmin
       .from('mentor_requests')
-      .select('*, mentor:mentors(id, user_id, business_domain, role_title, organization, expertise, experience, availability, location, session_price, profiles(id, full_name, email, city, state))')
+      .select('*, mentor:mentors(id, user_id, business_domain, role_title, organization, expertise, experience, availability, location, session_price, profiles!mentors_user_id_fkey(id, full_name, email, city, state))')
       .eq('founder_id', userId)
       .order('created_at', { ascending: false });
 
@@ -787,7 +796,7 @@ router.post('/requests', requireAuth, requireRole('founder', 'admin'), async (re
 
     const { data: mentorRow, error: mErr } = await supabaseAdmin
       .from('mentors')
-      .select('*, profiles(id, full_name, verification_status)')
+      .select('*, profiles!mentors_user_id_fkey(id, full_name, verification_status)')
       .eq('id', mentorId)
       .maybeSingle();
 

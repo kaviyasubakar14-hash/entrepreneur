@@ -148,6 +148,18 @@
         "preferred_language": "en"
       },
       "created_at": "2026-12-28T08:15:15.648Z"
+    },
+    {
+      "id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
+      "email": "kaviyasubakar14@gmail.com",
+      "password_hash": "e1c2450233017a1e3695981c6327b82c:39740b51768e9ab497a3bdcfe3766778364595f9afabd36bc1a09ef2b646ce32b2b269ec850a587e5352964b4cee16f01de44498bdcaae5d25d8a62e42b52780",
+      "user_metadata": {
+        "full_name": "kaviya",
+        "role": "mentor",
+        "phone": "9363519659",
+        "preferred_language": "en"
+      },
+      "created_at": "2026-12-30T09:38:50.395Z"
     }
   ],
   "profiles": [
@@ -327,8 +339,9 @@
       "bio": "",
       "verification_status": "verified",
       "created_at": "2026-12-28T08:02:21.180Z",
-      "updated_at": "2026-12-28T08:02:21.180Z",
-      "account_status": "active"
+      "updated_at": "2026-12-30T09:20:11.894Z",
+      "account_status": "active",
+      "preferred_theme": "light"
     },
     {
       "id": "3bcfc185-eb7e-417b-b70b-eeba9ac23663",
@@ -346,6 +359,21 @@
       "updated_at": "2026-12-29T13:26:37.806Z",
       "account_status": "active",
       "suspension_reason": ""
+    },
+    {
+      "id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
+      "full_name": "kaviya",
+      "email": "kaviyasubakar14@gmail.com",
+      "phone": "9363519659",
+      "role": "mentor",
+      "preferred_language": "en",
+      "state": "Tamil Nadu",
+      "district": "krishnagiri",
+      "city": "shoolagiri",
+      "bio": "",
+      "verification_status": "pending",
+      "created_at": "2026-12-30T09:38:50.402Z",
+      "updated_at": "2026-12-30T09:39:55.164Z"
     }
   ],
   "founder_profiles": [
@@ -623,6 +651,62 @@
       "review_reason": "valid user",
       "requested_info_notes": "",
       "suspension_reason": ""
+    },
+    {
+      "id": "53fc5f99-4166-44ac-92c9-8fa2f8806b72",
+      "user_id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
+      "display_name": "kaviya",
+      "verification_status": "pending",
+      "business_domain": "other",
+      "secondary_domains": [],
+      "role_title": "null Mentor",
+      "expertise": "education",
+      "experience": 13,
+      "description": "Supports education founders with null.",
+      "organization": "",
+      "availability": "Weekends (2–4 hrs/week)",
+      "location": "shoolagiri, Tamil Nadu",
+      "languages": [
+        "English"
+      ],
+      "session_price": 100,
+      "rating": 5,
+      "review_count": 0,
+      "qualifications": [
+        "education Domain Mentor"
+      ],
+      "areas_of_guidance": [
+        "null",
+        "education"
+      ],
+      "available_slots": [
+        {
+          "id": "s-1798623530408-1",
+          "date": "2026-12-31",
+          "time": "10:30 AM",
+          "isBooked": false
+        },
+        {
+          "id": "s-1798623530408-2",
+          "date": "2027-01-01",
+          "time": "03:00 PM",
+          "isBooked": false
+        },
+        {
+          "id": "s-1798623530408-3",
+          "date": "2027-01-03",
+          "time": "11:00 AM",
+          "isBooked": false
+        },
+        {
+          "id": "s-1798623530408-4",
+          "date": "2027-01-05",
+          "time": "04:30 PM",
+          "isBooked": false
+        }
+      ],
+      "created_at": "2026-12-30T09:38:50.408Z",
+      "updated_at": "2026-12-30T09:39:55.183Z"
     }
   ],
   "mentor_requests": [
@@ -1256,6 +1340,24 @@
       "read": false,
       "created_at": "2026-12-29T13:27:01.402Z",
       "updated_at": "2026-12-29T13:27:01.446Z"
+    },
+    {
+      "id": "d2d9810f-64c8-4540-8496-76312056cb96",
+      "user_id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
+      "title": "Welcome to Udyora",
+      "message": "Your mentor account has been created successfully.",
+      "is_read": false,
+      "created_at": "2026-12-30T09:38:50.444Z",
+      "updated_at": "2026-12-30T09:38:50.444Z"
+    },
+    {
+      "id": "ce5150b0-c2db-4e21-9985-c1e1e7df4fb4",
+      "user_id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
+      "title": "Profile Updated",
+      "message": "Your profile details were updated successfully.",
+      "is_read": false,
+      "created_at": "2026-12-30T09:39:55.172Z",
+      "updated_at": "2026-12-30T09:39:55.172Z"
     }
   ],
   "compliance_records": [],
@@ -1307,6 +1409,14 @@
       "domain_id": "food_beverages",
       "is_primary": true,
       "created_at": "2026-12-28T15:25:58.668Z"
+    },
+    {
+      "id": "87373654-e946-4904-b905-df52b75769c5",
+      "mentor_id": "53fc5f99-4166-44ac-92c9-8fa2f8806b72",
+      "domain_id": "other",
+      "is_primary": true,
+      "created_at": "2026-12-30T09:39:55.193Z",
+      "updated_at": "2026-12-30T09:39:55.193Z"
     }
   ],
   "verification_applications": [],

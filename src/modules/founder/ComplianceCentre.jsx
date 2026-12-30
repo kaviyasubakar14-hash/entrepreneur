@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardCheck,
   Clock,
   Download,
   ExternalLink,
@@ -23,6 +24,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   BUSINESS_ACTIVITY_OPTIONS,
@@ -126,6 +128,7 @@ export default function ComplianceCentre({ business, updateBusiness }) {
 
   const [expandedIds, setExpandedIds] = useState({});
   const [editingDomainModal, setEditingDomainModal] = useState(false);
+  const [eligibilityModal, setEligibilityModal] = useState({ open: false, focusReqId: null });
 
   // Sync URL query params (e.g., ?status=pending from voice assistant)
   useEffect(() => {
@@ -246,6 +249,36 @@ export default function ComplianceCentre({ business, updateBusiness }) {
   );
 
   const { context, requirements, summary, renewalAlerts } = evaluation;
+
+  const missingProfileFields = useMemo(() => {
+    const missing = [];
+    const bizName = String(effectiveProfile.businessName || '').trim();
+    if (!bizName || /^not specified/i.test(bizName)) {
+      missing.push('Business name');
+    }
+    if (!effectiveProfile.businessDomain || effectiveProfile.businessDomain === 'other') {
+      missing.push('Primary business domain');
+    }
+    if (!effectiveProfile.legalStructure) {
+      missing.push('Legal structure');
+    }
+    if (!effectiveProfile.annualTurnoverBand) {
+      missing.push('Annual turnover band');
+    }
+    if (!effectiveProfile.businessLocation && !effectiveProfile.state) {
+      missing.push('State / business location');
+    }
+    return missing;
+  }, [effectiveProfile]);
+
+  const focusedEligibilityItem = useMemo(() => {
+    if (!eligibilityModal.focusReqId) return null;
+    return requirements.find((r) => r.id === eligibilityModal.focusReqId) || null;
+  }, [eligibilityModal.focusReqId, requirements]);
+
+  const openEligibilityModal = (reqId = null) => {
+    setEligibilityModal({ open: true, focusReqId: reqId });
+  };
 
   // Domain edit draft state
   const [profileDraft, setProfileDraft] = useState(null);
@@ -507,14 +540,24 @@ export default function ComplianceCentre({ business, updateBusiness }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openProfileEditor}
-          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[#315C49] bg-white px-3.5 py-2 text-xs font-semibold text-[#315C49] transition-colors hover:bg-[#E8EFE9] cursor-pointer"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          Edit Domain & Activities
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => openEligibilityModal(null)}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-[#315C49] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#264939] cursor-pointer"
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            View Eligibility
+          </button>
+          <button
+            type="button"
+            onClick={openProfileEditor}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-[#315C49] bg-white px-3.5 py-2 text-xs font-semibold text-[#315C49] transition-colors hover:bg-[#E8EFE9] cursor-pointer"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            Edit Domain & Activities
+          </button>
+        </div>
       </div>
 
       {/* Business Domain & Context Summary Card */}
@@ -916,7 +959,15 @@ export default function ComplianceCentre({ business, updateBusiness }) {
                     </div>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2 self-end sm:self-start">
+                  <div className="flex flex-wrap shrink-0 items-center gap-2 self-end sm:self-start">
+                    <button
+                      type="button"
+                      onClick={() => openEligibilityModal(item.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#315C49]/30 bg-[#E8EFE9] px-2.5 py-1.5 text-xs font-semibold text-[#315C49] hover:bg-[#E8EFE9]/70 cursor-pointer"
+                    >
+                      <ClipboardCheck className="h-3.5 w-3.5" />
+                      <span>View Eligibility</span>
+                    </button>
                     <a
                       href={item.officialUrl}
                       target="_blank"
@@ -1251,6 +1302,159 @@ export default function ComplianceCentre({ business, updateBusiness }) {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* View Eligibility Modal */}
+      {eligibilityModal.open && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#24332B]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Compliance & Eligibility Check"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setEligibilityModal({ open: false, focusReqId: null });
+            }
+          }}
+        >
+          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#DCE4DD] bg-white p-5 sm:p-6 shadow-xl space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5ECE6] pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-[#24332B]">
+                  {focusedEligibilityItem
+                    ? `Eligibility Check — ${focusedEligibilityItem.title}`
+                    : 'Compliance & Registration Eligibility Report'}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5B6B62]">
+                  Evaluated from your business domain, legal structure, turnover, activities, and uploaded compliance documents.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEligibilityModal({ open: false, focusReqId: null })}
+                aria-label="Close eligibility dialog"
+                className="rounded-lg p-1.5 text-[#5B6B62] hover:bg-[#E8EFE9] hover:text-[#24332B] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {missingProfileFields.length > 0 && (
+              <div
+                role="alert"
+                className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <p className="font-semibold">
+                    Complete missing business profile information for exact eligibility:
+                  </p>
+                  <p className="mt-0.5">Missing: {missingProfileFields.join(', ')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEligibilityModal({ open: false, focusReqId: null });
+                    openProfileEditor();
+                  }}
+                  className="shrink-0 rounded-lg bg-[#315C49] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#264939] cursor-pointer"
+                >
+                  Complete Details
+                </button>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-[#DCE4DD] bg-[#F7F8F5] p-3.5 text-xs text-[#24332B]">
+              <p className="font-semibold">
+                {context.businessName || 'Registered Business'} ({currentUser?.role || 'founder'}) · {context.primaryDomainLabel}
+              </p>
+              <p className="mt-1 text-[#5B6B62]">
+                {context.legalStructure} · Turnover: {context.turnoverBand} · Staff: {context.employeeCount} ·{' '}
+                {context.location || 'India'}
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {(focusedEligibilityItem ? [focusedEligibilityItem] : requirements).map((reqItem) => {
+                const statusBadge = reqItem.isCompleted
+                  ? 'Completed / Verified'
+                  : reqItem.category === 'mandatory'
+                  ? 'Mandatory — Eligible & Required'
+                  : reqItem.category === 'conditional'
+                  ? 'Conditional — Check Criteria'
+                  : 'Optional — Beneficial Registration';
+
+                return (
+                  <div
+                    key={reqItem.id}
+                    className="rounded-xl border border-[#DCE4DD] bg-white p-4 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#24332B]">{reqItem.title}</h3>
+                        <p className="text-[11px] text-[#5B6B62]">{reqItem.authority}</p>
+                      </div>
+                      <span
+                        className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                          reqItem.isCompleted
+                            ? 'border-[#C9D8CC] bg-[#E8EFE9] text-[#315C49]'
+                            : CATEGORY_STYLES[reqItem.category] || CATEGORY_STYLES.conditional
+                        }`}
+                      >
+                        {statusBadge}
+                      </span>
+                    </div>
+
+                    <p className="text-xs leading-relaxed text-[#24332B]">
+                      <strong>Why it applies / Eligibility criteria:</strong> {reqItem.applicabilityReason}
+                    </p>
+                    {reqItem.costAndThresholdNote && (
+                      <p className="text-xs text-[#5B6B62]">
+                        <strong>Thresholds & Fees:</strong> {reqItem.costAndThresholdNote}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-[#5B6B62]">
+                      <span>
+                        Documents: {reqItem.uploadedDocuments.length} uploaded ·{' '}
+                        {reqItem.missingDocuments.length === 0
+                          ? 'All required docs uploaded'
+                          : `${reqItem.missingDocuments.length} missing (${reqItem.missingDocuments.slice(0, 2).join(', ')})`}
+                      </span>
+                      <a
+                        href={reqItem.officialUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-semibold text-[#315C49] underline"
+                      >
+                        {reqItem.officialPortalLabel || 'Official Portal'}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-[#E5ECE6] pt-3">
+              {focusedEligibilityItem && (
+                <button
+                  type="button"
+                  onClick={() => setEligibilityModal({ open: true, focusReqId: null })}
+                  className="rounded-lg border border-[#CBD6CE] bg-white px-3.5 py-2 text-xs font-medium text-[#24332B] hover:bg-[#F7F8F5] cursor-pointer"
+                >
+                  View All Requirements ({requirements.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setEligibilityModal({ open: false, focusReqId: null })}
+                className="rounded-lg bg-[#315C49] px-4 py-2 text-xs font-semibold text-white hover:bg-[#264939] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

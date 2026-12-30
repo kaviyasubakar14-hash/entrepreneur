@@ -16,6 +16,7 @@ import distributorRoutes from './routes/distributorRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import complianceRoutes from './routes/complianceRoutes.js';
+import adminRoutes from './routes/adminRoutes.js';
 import navigationRoutes, { getNavigationSarvamStatus } from './routes/navigationRoutes.js';
 import paymentRoutes, { getPaymentGatewayStatus } from './routes/paymentRoutes.js';
 
@@ -111,6 +112,7 @@ app.use('/api/distributor-requests', (req, res, next) => {
 app.use('/api/ai', aiRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/compliance', complianceRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/navigation', navigationRoutes);
 app.use('/api/payments', paymentRoutes);
 

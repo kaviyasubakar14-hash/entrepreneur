@@ -1767,7 +1767,6 @@ export function FounderOverview() {
     { label: t('overview.qInv'), to: '/founder/inventory', icon: Package, desc: t('overview.qInvDesc') },
     { label: t('overview.qExp'), to: '/founder/expenses', icon: Receipt, desc: t('overview.qExpDesc') },
     { label: t('overview.qAna'), to: '/founder/analytics', icon: TrendingUp, desc: t('overview.qAnaDesc') },
-    { label: t('overview.qCust'), to: '/founder/customers', icon: Users, desc: t('overview.qCustDesc') },
     { label: t('overview.qBiz'), to: '/founder/business', icon: Building2, desc: t('overview.qBizDesc') }
   ];
 
@@ -4580,15 +4579,289 @@ export function ComplianceAndDocuments() {
   return <ComplianceCentre business={business} updateBusiness={updateBusiness} />;
 }
 
+const SCHEME_ELIGIBILITY_RULES = {
+  mudra: {
+    matchedDomains: [
+      'food_beverages',
+      'retail_ecommerce',
+      'apparel_textiles',
+      'beauty_wellness',
+      'digital_software',
+      'manufacturing',
+      'handicrafts_artisan',
+      'logistics_services',
+      'healthcare',
+      'other',
+    ],
+    documents: [
+      'Aadhaar Card, PAN Card, and residence/shop address proof',
+      'Udyam Registration Certificate (recommended for faster MSME processing)',
+      'Last 6–12 months bank account statements',
+      'Simple business cost summary & machinery/stock quotations',
+    ],
+    getCriteria: (ctx) => [
+      {
+        id: 'non_corporate',
+        label: 'Non-corporate micro/small business structure (Proprietorship, Partnership, LLP, etc.)',
+        autoMatched: true,
+        defaultMet: !['private limited', 'public limited'].some((s) => ctx.legal.includes(s)),
+      },
+      {
+        id: 'non_farm_income',
+        label: 'Income-generating trading, service, food/retail, or micro-manufacturing activity',
+        autoMatched: true,
+        defaultMet: ctx.domain !== 'agriculture_produce',
+      },
+      {
+        id: 'loan_slab',
+        label: 'Loan requirement fits PMMY slabs (Shishu ≤ ₹50K, Kishor ≤ ₹5L, Tarun ≤ ₹10L, Tarun Plus ≤ ₹20L)',
+        autoMatched: false,
+        defaultMet: true,
+      },
+      {
+        id: 'kyc_bank',
+        label: 'Applicant has valid PAN, Aadhaar, and an active bank account',
+        autoMatched: false,
+        defaultMet: true,
+      },
+    ],
+  },
+  pmegp: {
+    matchedDomains: [
+      'food_beverages',
+      'manufacturing',
+      'apparel_textiles',
+      'beauty_wellness',
+      'handicrafts_artisan',
+      'logistics_services',
+      'retail_ecommerce',
+      'digital_software',
+    ],
+    documents: [
+      'Aadhaar Card & PAN Card + passport-size photograph',
+      'Detailed Project Report / cost profile & vendor quotations',
+      'Educational qualification certificate (8th pass or higher for projects > ₹10L mfg / > ₹5L service)',
+      'Rural / Women / SC-ST / Special category certificate (if claiming higher 25%–35% subsidy)',
+    ],
+    getCriteria: (ctx) => [
+      {
+        id: 'new_unit',
+        label: 'Setting up a NEW micro-enterprise (existing operating units are not eligible under PMEGP)',
+        autoMatched: Boolean(ctx.stage),
+        defaultMet: !ctx.stage || ['idea', 'early', 'new', 'planning', 'launch'].some((s) => ctx.stage.includes(s)),
+      },
+      {
+        id: 'age_18',
+        label: 'Applicant is an Indian citizen aged 18 years or above',
+        autoMatched: false,
+        defaultMet: true,
+      },
+      {
+        id: 'education_pass',
+        label: 'Passed at least Class 8 (required if project exceeds ₹10L manufacturing or ₹5L service)',
+        autoMatched: false,
+        defaultMet: true,
+      },
+      {
+        id: 'no_prior_subsidy',
+        label: 'Have not previously availed subsidy under PMEGP / REGP / state margin schemes for this unit',
+        autoMatched: false,
+        defaultMet: true,
+      },
+    ],
+  },
+  cgtmse: {
+    matchedDomains: ['all'],
+    documents: [
+      'Valid Udyam Registration Certificate (mandatory)',
+      'PAN, Aadhaar & business entity proof',
+      'Project report, cash flow / financial projections & bank statements',
+      'Applicable sector registrations (FSSAI, Shop & Establishment, GST if applicable)',
+    ],
+    getCriteria: (ctx) => [
+      {
+        id: 'mse_entity',
+        label: 'Micro or Small Enterprise engaged in manufacturing, service, or eligible retail MSME trade',
+        autoMatched: true,
+        defaultMet: true,
+      },
+      {
+        id: 'udyam_registered',
+        label: 'Valid Udyam Registration Number obtained on udyamregistration.gov.in',
+        autoMatched: true,
+        defaultMet: ctx.hasUdyam,
+      },
+      {
+        id: 'member_bank',
+        label: 'Applying through a CGTMSE Member Lending Institution (Scheduled Commercial Bank / NBFC)',
+        autoMatched: false,
+        defaultMet: true,
+      },
+    ],
+  },
+  standup: {
+    matchedDomains: [
+      'food_beverages',
+      'manufacturing',
+      'apparel_textiles',
+      'agriculture_produce',
+      'beauty_wellness',
+      'retail_ecommerce',
+      'logistics_services',
+      'healthcare',
+    ],
+    documents: [
+      'Identity, age & address proof (Aadhaar, PAN)',
+      'Woman or SC/ST ownership proof (≥51% shareholding for non-individual enterprises)',
+      'Detailed Project Report (DPR) for ₹10 lakh – ₹1 crore composite loan',
+      'Udyam Registration & business premises / lease agreement',
+    ],
+    getCriteria: (ctx) => [
+      {
+        id: 'woman_or_scst',
+        label: 'Promoted by a Woman entrepreneur and/or SC/ST entrepreneur (≥51% stake if Partnership/Company)',
+        autoMatched: false,
+        defaultMet: false,
+      },
+      {
+        id: 'greenfield',
+        label: 'Greenfield (first-time) enterprise in manufacturing, services, trading, or agri-allied sector',
+        autoMatched: Boolean(ctx.stage),
+        defaultMet: !ctx.stage || ['idea', 'early', 'new', 'planning', 'launch'].some((s) => ctx.stage.includes(s)),
+      },
+      {
+        id: 'ticket_size',
+        label: 'Composite bank loan requirement is between ₹10 lakh and ₹1 crore',
+        autoMatched: false,
+        defaultMet: false,
+      },
+      {
+        id: 'clean_credit',
+        label: 'Applicant is 18+ years old with no default to any bank/financial institution',
+        autoMatched: false,
+        defaultMet: true,
+      },
+    ],
+  },
+  'pm-vishwakarma': {
+    matchedDomains: ['handicrafts_artisan', 'apparel_textiles'],
+    documents: [
+      'Aadhaar Card linked with active mobile number',
+      'Bank account & IFSC details',
+      'Ration Card / family details for household verification',
+      'Self-employment / traditional craft declaration',
+    ],
+    getCriteria: (ctx) => [
+      {
+        id: 'artisan_trade',
+        label: 'Working with hands & tools in a designated traditional craft/artisan trade (e.g., tailoring, pottery, coir, carpentry, blacksmith)',
+        autoMatched: true,
+        defaultMet:
+          ctx.domain === 'handicrafts_artisan' ||
+          ctx.domain === 'apparel_textiles' ||
+          /artisan|craft|handloom|potter|tailor|carpent|coir|bamboo|weaver/i.test(ctx.categoryText),
+      },
+      {
+        id: 'unorganised_self_employed',
+        label: 'Age 18+ operating on a self-employment basis in the unorganised sector',
+        autoMatched: true,
+        defaultMet: !['private limited', 'public limited', 'llp'].some((s) => ctx.legal.includes(s)),
+      },
+      {
+        id: 'no_family_govt_loan',
+        label: 'Neither applicant nor immediate family has availed PMEGP, PM SVANidhi, or MUDRA in past 5 years',
+        autoMatched: false,
+        defaultMet: false,
+      },
+    ],
+  },
+};
+
+function buildSchemeEvaluationContext(business = {}, complianceRecords = []) {
+  const domain = String(business.domain || '').toLowerCase();
+  const categoryText = `${business.category || ''} ${business.subdomain || ''} ${business.productsAndServices || ''}`.toLowerCase();
+  const stage = String(business.stage || '').toLowerCase();
+  const legal = String(business.legalStructure || '').toLowerCase();
+  const hasUdyam = Array.isArray(complianceRecords)
+    ? complianceRecords.some(
+        (rec) =>
+          String(rec.requirementId || rec.id || '').includes('udyam') &&
+          ['completed', 'verified', 'submitted'].includes(String(rec.status || '').toLowerCase())
+      )
+    : false;
+  return { domain, categoryText, stage, legal, hasUdyam };
+}
+
+function evaluateSchemeFit(scheme, ctx, overrides = null) {
+  const rule = SCHEME_ELIGIBILITY_RULES[scheme.id];
+  if (!rule) {
+    return {
+      domainMatched: true,
+      criteria: [],
+      metCount: 0,
+      totalCount: 0,
+      verdict: 'conditional',
+      documents: [],
+    };
+  }
+  const domainMatched =
+    rule.matchedDomains.includes('all') ||
+    rule.matchedDomains.includes(ctx.domain) ||
+    scheme.sector.toLowerCase().includes('all') ||
+    ctx.categoryText.split(/[\s&/,]+/).some((word) => word.length > 3 && scheme.sector.toLowerCase().includes(word));
+
+  const criteria = rule.getCriteria(ctx).map((item) => ({
+    ...item,
+    met: overrides && Object.prototype.hasOwnProperty.call(overrides, item.id) ? Boolean(overrides[item.id]) : item.defaultMet,
+  }));
+  const metCount = criteria.filter((c) => c.met).length;
+  const totalCount = criteria.length;
+  const verdict =
+    metCount === totalCount && domainMatched
+      ? 'eligible'
+      : metCount >= Math.max(1, totalCount - 1)
+      ? 'conditional'
+      : 'not_eligible';
+
+  return {
+    domainMatched,
+    criteria,
+    metCount,
+    totalCount,
+    verdict,
+    documents: rule.documents || [],
+  };
+}
+
 export function SchemesAndLoans() {
-  const { language, workspace, updateWorkspace, business } = useFounder();
+  const { language, workspace, updateWorkspace, business, activeBusiness, showNotice } = useFounder();
   const copy = getFounderWorkspaceCopy(language);
   const [schemeId, setSchemeId] = useState(GOVERNMENT_SCHEMES[0]?.id || '');
   const [amount, setAmount] = useState('');
   const [notes, setNotes] = useState('');
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [reviewingScheme, setReviewingScheme] = useState(null);
+  const [reviewChecks, setReviewChecks] = useState({});
+  const trackerSectionRef = useRef(null);
   const applications = workspace.loanApplications || [];
+  const savedReviews = workspace.schemeEligibilityReviews || {};
+
+  const evalCtx = useMemo(
+    () =>
+      buildSchemeEvaluationContext(
+        {
+          ...business,
+          domain: activeBusiness?.domain || business.domain,
+          subdomain: activeBusiness?.subdomain || business.subdomain,
+          category: activeBusiness?.category || business.category,
+          stage: activeBusiness?.stage || business.stage,
+          legalStructure: activeBusiness?.legal_structure || business.legalStructure,
+        },
+        workspace.complianceRecords || []
+      ),
+    [activeBusiness, business, workspace.complianceRecords]
+  );
 
   const schemes = useMemo(() => {
     const search = query.trim().toLowerCase();
@@ -4599,6 +4872,69 @@ export function SchemesAndLoans() {
         .includes(search);
     });
   }, [query]);
+
+  const openEligibilityReview = (scheme) => {
+    const saved = savedReviews[scheme.id]?.checks || null;
+    const evaluation = evaluateSchemeFit(scheme, evalCtx, saved);
+    const initialChecks = {};
+    evaluation.criteria.forEach((c) => {
+      initialChecks[c.id] = c.met;
+    });
+    setReviewChecks(initialChecks);
+    setReviewingScheme(scheme);
+  };
+
+  const missingSchemeProfileFields = useMemo(() => {
+    const missing = [];
+    const name = String(business.name || activeBusiness?.business_name || '').trim();
+    if (!name || /^not specified/i.test(name)) missing.push('Business Name');
+    if (!evalCtx.domain && !evalCtx.categoryText.trim()) missing.push('Business Domain / Category');
+    if (!business.legalStructure && !activeBusiness?.legal_structure) missing.push('Legal Structure');
+    if (!business.turnoverBand) missing.push('Turnover Band');
+    return missing;
+  }, [activeBusiness, business.legalStructure, business.name, business.turnoverBand, evalCtx.categoryText, evalCtx.domain]);
+
+  const activeReviewEvaluation = useMemo(() => {
+    if (!reviewingScheme) return null;
+    return evaluateSchemeFit(reviewingScheme, evalCtx, reviewChecks);
+  }, [evalCtx, reviewChecks, reviewingScheme]);
+
+  const saveEligibilityReview = (scheme, evaluation) => {
+    const verdictLabel =
+      evaluation.verdict === 'eligible'
+        ? copy.eligibleVerdict || 'Likely eligible'
+        : evaluation.verdict === 'conditional'
+        ? copy.conditionalVerdict || 'Check conditions'
+        : copy.notEligibleVerdict || 'Not likely eligible';
+
+    updateWorkspace({
+      schemeEligibilityReviews: {
+        ...savedReviews,
+        [scheme.id]: {
+          verdict: evaluation.verdict,
+          verdictLabel,
+          metCount: evaluation.metCount,
+          totalCount: evaluation.totalCount,
+          checks: { ...reviewChecks },
+          reviewedAt: new Date().toISOString(),
+        },
+      },
+    });
+    showNotice?.(`Saved eligibility review for ${scheme.name}: ${verdictLabel} (${evaluation.metCount}/${evaluation.totalCount}).`);
+  };
+
+  const handleTrackReviewedScheme = () => {
+    if (!reviewingScheme || !activeReviewEvaluation) return;
+    saveEligibilityReview(reviewingScheme, activeReviewEvaluation);
+    setSchemeId(reviewingScheme.id);
+    if (!notes.trim()) {
+      setNotes(`Eligibility check: ${activeReviewEvaluation.metCount}/${activeReviewEvaluation.totalCount} criteria confirmed`);
+    }
+    setReviewingScheme(null);
+    window.setTimeout(() => {
+      trackerSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+  };
 
   const handleAddApplication = (event) => {
     event.preventDefault();
@@ -4636,8 +4972,6 @@ export function SchemesAndLoans() {
     });
   };
 
-  const businessCategory = String(business.category || '').toLowerCase();
-
   return (
     <div className="space-y-5">
       <PageHeader title={copy.schemesTitle} subtitle={copy.schemesSubtitle} />
@@ -4658,36 +4992,200 @@ export function SchemesAndLoans() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         {schemes.map((scheme) => {
-          const sectorMatches =
-            scheme.sector.toLowerCase().includes('all') ||
-            businessCategory.split(/[\s&/]+/).some((word) => word.length > 3 && scheme.sector.toLowerCase().includes(word));
+          const saved = savedReviews[scheme.id];
+          const previewEval = evaluateSchemeFit(scheme, evalCtx, saved?.checks || null);
+          const badgeVariant = saved
+            ? saved.verdict === 'eligible'
+              ? 'primary'
+              : saved.verdict === 'conditional'
+              ? 'warning'
+              : 'danger'
+            : previewEval.domainMatched
+            ? 'primary'
+            : 'warning';
+          const badgeText = saved
+            ? `${saved.verdictLabel} (${saved.metCount}/${saved.totalCount})`
+            : previewEval.domainMatched
+            ? copy.schemeMatch
+            : copy.noMatch;
+
           return (
-            <article key={scheme.id} className="rounded-xl border border-[#DCE4DD] bg-white p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <h2 className="max-w-xl font-semibold text-[#24332B]">{scheme.name}</h2>
-                <StatusBadge variant={sectorMatches ? 'primary' : 'neutral'}>
-                  {sectorMatches ? copy.schemeMatch : copy.noMatch}
-                </StatusBadge>
+            <article key={scheme.id} className="flex flex-col justify-between rounded-xl border border-[#DCE4DD] bg-white p-5">
+              <div>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <h2 className="max-w-xl font-semibold text-[#24332B]">{scheme.name}</h2>
+                  <button
+                    type="button"
+                    onClick={() => openEligibilityReview(scheme)}
+                    className="cursor-pointer transition-opacity hover:opacity-85 focus:outline-none"
+                    title={copy.eligibilityChecklistTitle || 'Review eligibility'}
+                  >
+                    <StatusBadge variant={badgeVariant}>{badgeText}</StatusBadge>
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-[#5B6B62]">{scheme.sector} · {scheme.stage}</p>
+                <p className="mt-3 text-sm leading-relaxed text-[#24332B]">{scheme.support}</p>
+                <p className="mt-2 text-xs leading-relaxed text-[#5B6B62]">
+                  <strong>{copy.eligibility}:</strong> {scheme.eligibility}
+                </p>
               </div>
-              <p className="mt-2 text-xs text-[#5B6B62]">{scheme.sector} · {scheme.stage}</p>
-              <p className="mt-3 text-sm leading-relaxed text-[#24332B]">{scheme.support}</p>
-              <p className="mt-2 text-xs leading-relaxed text-[#5B6B62]">
-                <strong>{copy.eligibility}:</strong> {scheme.eligibility}
-              </p>
-              <a
-                href={scheme.portalUrl || scheme.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
-              >
-                {copy.officialPortal}<ExternalLink className="h-3 w-3" />
-              </a>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5ECE6] pt-3">
+                <button
+                  type="button"
+                  onClick={() => openEligibilityReview(scheme)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#315C49]/30 bg-[#E8EFE9] px-3 py-1.5 text-xs font-semibold text-[#315C49] transition hover:bg-[#E8EFE9]/70 cursor-pointer"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" />
+                  <span>{saved ? (copy.recheckEligibility || 'Re-check eligibility') : (copy.noMatch || 'Review eligibility')}</span>
+                </button>
+                <a
+                  href={scheme.portalUrl || scheme.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
+                >
+                  {copy.officialPortal}<ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
             </article>
           );
         })}
       </section>
 
-      <section className="rounded-xl border border-[#DCE4DD] bg-white p-5">
+      <Modal
+        open={Boolean(reviewingScheme)}
+        onClose={() => setReviewingScheme(null)}
+        title={reviewingScheme ? reviewingScheme.name : (copy.eligibilityChecklistTitle || 'Scheme Eligibility Review')}
+        subtitle={copy.eligibilityProfileNote}
+        maxWidth="max-w-2xl"
+      >
+        {reviewingScheme && activeReviewEvaluation && (
+          <div className="space-y-4">
+            {missingSchemeProfileFields.length > 0 && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+              >
+                <div>
+                  <p className="font-semibold">Some business profile fields are missing:</p>
+                  <p className="mt-0.5">{missingSchemeProfileFields.join(', ')}. Complete Business Profile for tighter scheme matching.</p>
+                </div>
+                <Link
+                  to="/founder/business"
+                  onClick={() => setReviewingScheme(null)}
+                  className="shrink-0 rounded-lg bg-[#315C49] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#264939]"
+                >
+                  Update Business Profile
+                </Link>
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DCE4DD] bg-[#F7F8F5] p-3.5">
+              <div className="text-xs text-[#5B6B62]">
+                <p className="font-semibold text-[#24332B]">
+                  {business.name || activeBusiness?.business_name || copy.business} · {business.category || activeBusiness?.category || 'General'}
+                </p>
+                <p className="mt-0.5">
+                  {business.legalStructure || 'Sole Proprietorship'} · {business.stage || 'Early'} · {business.turnoverBand || 'Under ₹12L'}
+                </p>
+              </div>
+              <StatusBadge
+                variant={
+                  activeReviewEvaluation.verdict === 'eligible'
+                    ? 'primary'
+                    : activeReviewEvaluation.verdict === 'conditional'
+                    ? 'warning'
+                    : 'danger'
+                }
+              >
+                {activeReviewEvaluation.verdict === 'eligible'
+                  ? (copy.eligibleVerdict || 'Likely eligible')
+                  : activeReviewEvaluation.verdict === 'conditional'
+                  ? (copy.conditionalVerdict || 'Check conditions')
+                  : (copy.notEligibleVerdict || 'Not likely eligible')}{' '}
+                ({activeReviewEvaluation.metCount}/{activeReviewEvaluation.totalCount})
+              </StatusBadge>
+            </div>
+
+            <div className="space-y-2">
+              {activeReviewEvaluation.criteria.map((criterion) => (
+                <label
+                  key={criterion.id}
+                  className={`flex items-start gap-2.5 rounded-lg border p-3 text-xs cursor-pointer transition-colors ${
+                    criterion.met
+                      ? 'border-[#315C49]/40 bg-[#F4FAF6]'
+                      : 'border-amber-300 bg-amber-50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(criterion.met)}
+                    onChange={() =>
+                      setReviewChecks((prev) => ({
+                        ...prev,
+                        [criterion.id]: !criterion.met,
+                      }))
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#315C49] cursor-pointer"
+                  />
+                  <div className="flex-1 space-y-1">
+                    <span className="font-medium text-[#24332B]">{criterion.label}</span>
+                    {criterion.autoMatched && (
+                      <span className="ml-2 inline-block rounded bg-[#E8EFE9] px-1.5 py-0.5 text-[10px] font-semibold text-[#315C49]">
+                        {copy.autoMatchedLabel || 'From profile'}
+                      </span>
+                    )}
+                  </div>
+                </label>
+              ))}
+            </div>
+
+            {activeReviewEvaluation.documents.length > 0 && (
+              <div className="rounded-xl border border-[#DCE4DD] bg-white p-3.5">
+                <p className="text-xs font-semibold text-[#24332B]">
+                  {copy.requiredDocuments || 'Typical documents required'}
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-[#5B6B62]">
+                  {activeReviewEvaluation.documents.map((doc) => (
+                    <li key={doc}>{doc}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5ECE6] pt-3">
+              <a
+                href={reviewingScheme.portalUrl || reviewingScheme.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
+              >
+                {copy.officialPortal}<ExternalLink className="h-3 w-3" />
+              </a>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    saveEligibilityReview(reviewingScheme, activeReviewEvaluation);
+                    setReviewingScheme(null);
+                  }}
+                  className={secondaryBtnClass}
+                >
+                  {copy.saveReview || 'Save review result'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTrackReviewedScheme}
+                  className={primaryBtnClass}
+                >
+                  <span>{copy.trackThisScheme || 'Use in Application Tracker'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <section ref={trackerSectionRef} className="rounded-xl border border-[#DCE4DD] bg-white p-5">
         <h2 className="mb-4 font-semibold text-[#24332B]">{copy.applicationTracker}</h2>
         <form onSubmit={handleAddApplication} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <FormField label={copy.chooseScheme} required>
@@ -4761,16 +5259,14 @@ const NAV_GROUPS = [
       { path: 'stock', fullPath: '/founder/stock', labelKey: 'nav.stock', icon: ArrowLeftRight },
       { path: 'sales', fullPath: '/founder/sales', labelKey: 'nav.sales', icon: ShoppingBag },
       { path: 'expenses', fullPath: '/founder/expenses', labelKey: 'nav.expenses', icon: Receipt },
-      { path: 'catalogue', fullPath: '/founder/catalogue', directLabel: 'Seller Catalogue', icon: Package },
       { path: 'orders', fullPath: '/founder/orders', directLabel: 'Incoming Orders', icon: Truck }
     ]
   },
   {
     id: 'growth',
-    label: 'Insights & Customers',
+    label: 'Insights',
     items: [
-      { path: 'analytics', fullPath: '/founder/analytics', labelKey: 'nav.analytics', icon: TrendingUp },
-      { path: 'customers', fullPath: '/founder/customers', labelKey: 'nav.customers', icon: Users }
+      { path: 'analytics', fullPath: '/founder/analytics', labelKey: 'nav.analytics', icon: TrendingUp }
     ]
   },
   {
@@ -4931,7 +5427,6 @@ function FounderShell() {
           <Route path="sales" element={<SalesManagement />} />
           <Route path="expenses" element={<FounderSmartExpensesRoute />} />
           <Route path="analytics" element={<FounderDailyProfitRoute />} />
-          <Route path="customers" element={<CustomerRecords />} />
           <Route path="compliance" element={<ComplianceAndDocuments />} />
           <Route path="funding" element={<SchemesAndLoans />} />
           <Route path="*" element={<FounderOverview />} />

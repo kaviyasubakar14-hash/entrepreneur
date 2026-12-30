@@ -145,9 +145,22 @@ function MentorBookingsView({
   const paramDate = searchParams.get('date') || '';
   const paramTime = searchParams.get('time') || '';
 
-  const defaultMentorId = approvedMentors.some((m) => m.id === paramMentorId)
-    ? paramMentorId
-    : approvedMentors[0]?.id || '';
+  const defaultMentorId = useMemo(() => {
+    if (paramMentorId && approvedMentors.some((m) => m.id === paramMentorId)) {
+      return paramMentorId;
+    }
+    const founderDomain = String(currentIdentity?.businessDomain || '').trim().toLowerCase();
+    if (founderDomain) {
+      const domainMatch = approvedMentors.find(
+        (m) =>
+          (m.domainIds || [m.businessDomain]).some(
+            (d) => String(d || '').toLowerCase() === founderDomain
+          )
+      );
+      if (domainMatch) return domainMatch.id;
+    }
+    return approvedMentors[0]?.id || '';
+  }, [paramMentorId, approvedMentors, currentIdentity?.businessDomain]);
 
   const [selectedMentorId, setSelectedMentorId] = useState(defaultMentorId);
   const [slotKey, setSlotKey] = useState('');
@@ -327,9 +340,12 @@ function MentorBookingsView({
                   onChange={(e) => setSelectedMentorId(e.target.value)}
                   className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
                 >
+                  {approvedMentors.length === 0 && (
+                    <option value="">No approved mentors available</option>
+                  )}
                   {approvedMentors.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} — {formatCurrency(m.sessionPrice)}
+                      {m.name} — {m.businessDomainLabel || m.expertise} ({formatCurrency(m.sessionPrice)})
                     </option>
                   ))}
                 </select>
@@ -342,7 +358,11 @@ function MentorBookingsView({
                   onChange={(e) => setSlotKey(e.target.value)}
                   className="mt-1 w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B]"
                 >
-                  <option value="">Select an upcoming slot</option>
+                  <option value="">
+                    {mentorFutureSlots.length === 0
+                      ? 'No upcoming slots available yet'
+                      : 'Select an upcoming slot'}
+                  </option>
                   {mentorFutureSlots.map((s) => {
                     const available = isSlotAvailable(
                       selectedMentor,

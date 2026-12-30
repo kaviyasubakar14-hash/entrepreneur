@@ -292,9 +292,6 @@ export function PublicLayout({ children }) {
               <p className="max-w-sm text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 {t('footer.description')}
               </p>
-              <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
-                {t('footer.prototypeNote')}
-              </p>
             </div>
 
             <div className="space-y-3">
@@ -344,6 +341,11 @@ export function PublicLayout({ children }) {
                 <li>
                   <Link to="/login" className="hover:underline">
                     {t('footer.signIn')}
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/admin/login" className="hover:underline">
+                    Admin Portal
                   </Link>
                 </li>
               </ul>
@@ -593,8 +595,8 @@ export function AppShell({ children }) {
     <div className="relative flex min-h-screen" style={{ backgroundColor: 'var(--bg)' }}>
       {/* Desktop Sidebar */}
       <aside
-        className="hidden w-64 shrink-0 border-r lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col"
-        style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+        className="udyora-sidebar hidden w-64 shrink-0 border-r lg:fixed lg:inset-y-0 lg:z-30 lg:flex lg:flex-col"
+        style={{ backgroundColor: 'var(--sidebar-bg)', borderColor: 'var(--border)' }}
       >
         {renderSidebarContent()}
       </aside>
@@ -607,8 +609,8 @@ export function AppShell({ children }) {
             onClick={() => setSidebarOpen(false)}
           />
           <aside
-            className="relative flex h-full w-72 max-w-[82vw] flex-col border-r popover-shadow"
-            style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
+            className="udyora-sidebar relative flex h-full w-72 max-w-[82vw] flex-col border-r popover-shadow"
+            style={{ backgroundColor: 'var(--sidebar-bg)', borderColor: 'var(--border)' }}
           >
             {renderSidebarContent()}
           </aside>
@@ -621,9 +623,9 @@ export function AppShell({ children }) {
       {/* Main Content Area */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col lg:pl-64">
         <header
-          className="sticky top-0 z-20 flex h-16 items-center justify-between border-b px-4 sm:px-6 lg:px-8"
+          className="udyora-header sticky top-0 z-20 flex h-16 items-center justify-between border-b px-4 sm:px-6 lg:px-8"
           style={{
-            backgroundColor: 'color-mix(in srgb, var(--surface) 94%, transparent)',
+            backgroundColor: 'color-mix(in srgb, var(--header-bg) 96%, transparent)',
             borderColor: 'var(--border)',
           }}
         >

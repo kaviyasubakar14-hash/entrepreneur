@@ -2,6 +2,7 @@ import express from 'express';
 import { createAuthClient, isSupabaseConfigured, supabaseAdmin } from '../config/supabase.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { createLocalizedNotification } from '../services/languageService.js';
+import { ensureMentorProfile } from '../services/mentorProfileService.js';
 import { findDomainByIdOrLabel } from '../../shared/complianceEngine.js';
 import {
   normalizeSecondaryDomains,
@@ -69,7 +70,8 @@ async function fetchRoleDetails(role, userId) {
       .select('*')
       .eq('user_id', userId)
       .maybeSingle();
-    return data || null;
+    if (data) return data;
+    return ensureMentorProfile(userId);
   }
   if (role === 'distributor') {
     const { data } = await supabaseAdmin
@@ -106,7 +108,18 @@ router.post('/register', async (req, res) => {
     } = req.body || {};
 
     const cleanEmail = String(email || '').trim().toLowerCase();
-    const cleanPhone = String(phone || mobile || '').replace(/\D/g, '').slice(-10);
+    const rawPhoneDigits = String(phone || mobile || '').replace(/\D/g, '');
+    if (
+      rawPhoneDigits &&
+      rawPhoneDigits.length !== 10 &&
+      !(rawPhoneDigits.length === 12 && rawPhoneDigits.startsWith('91'))
+    ) {
+      return res.status(400).json({
+        error: 'Enter a valid 10-digit mobile number.',
+        errorCode: 'mobileInvalid',
+      });
+    }
+    const cleanPhone = rawPhoneDigits.slice(-10);
     const cleanName = String(fullName || '').trim();
     const cleanRole = ALLOWED_ROLES.includes(role) ? role : 'founder';
     const langCode = normalizeLangCode(preferredLanguage || language);
@@ -198,12 +211,19 @@ router.post('/register', async (req, res) => {
       const domainMeta = findDomainByIdOrLabel(
         details.businessDomain || details.industry || details.businessCategory || ''
       );
+      const customDomainText = String(details.customDomain || '').trim();
+      const effectiveCategory =
+        (domainMeta?.id === 'other' && customDomainText) ||
+        domainMeta?.label ||
+        details.industry ||
+        details.businessCategory ||
+        '';
       const founderPayload = {
         user_id: userId,
         business_name: details.businessName || '',
-        business_category: domainMeta?.label || details.industry || details.businessCategory || '',
+        business_category: effectiveCategory,
         business_domain: domainMeta?.id || details.businessDomain || '',
-        business_subdomain: details.businessSubdomain || details.subdomain || '',
+        business_subdomain: details.businessSubdomain || details.subdomain || customDomainText || '',
         secondary_domains: Array.isArray(details.secondaryDomains) ? details.secondaryDomains : [],
         legal_structure: details.legalStructure || 'Sole Proprietorship',
         business_activities: Array.isArray(details.businessActivities) ? details.businessActivities : [],
@@ -245,6 +265,11 @@ router.post('/register', async (req, res) => {
       const primaryDomainId =
         resolveExplicitDomainId(details.businessDomain || details.domain) || 'other';
       const domainMeta = findDomainByIdOrLabel(primaryDomainId);
+      const customDomainText = String(details.customDomain || '').trim();
+      const effectiveDomainLabel =
+        primaryDomainId === 'other' && customDomainText
+          ? customDomainText
+          : domainMeta?.label || 'Business';
       const cleanSecondary = normalizeSecondaryDomains(details.secondaryDomains, primaryDomainId);
       const langNameMap = { en: 'English', ta: 'Tamil', te: 'Telugu', kn: 'Kannada', hi: 'Hindi' };
       const primaryLang = langNameMap[langCode] || 'English';
@@ -267,7 +292,7 @@ router.post('/register', async (req, res) => {
         experience: Math.max(0, Number(details.experienceYears ?? details.experience) || 0),
         description:
           String(details.description || bio || '').trim() ||
-          `Supports ${domainMeta?.label || 'emerging'} founders with ${expertiseText}.`,
+          `Supports ${effectiveDomainLabel} founders with ${expertiseText}.`,
         organization: orgText,
         availability: availabilityText,
         location: [city, state].filter(Boolean).join(', ') || 'India',
@@ -275,8 +300,8 @@ router.post('/register', async (req, res) => {
         session_price: Math.max(0, Number(details.sessionPrice) || 1200),
         rating: 5.0,
         review_count: 0,
-        qualifications: orgText ? [orgText] : [`${domainMeta?.label || 'Business'} Domain Mentor`],
-        areas_of_guidance: [expertiseText, domainMeta?.label || 'Venture Strategy'].filter(Boolean),
+        qualifications: orgText ? [orgText] : [`${effectiveDomainLabel} Domain Mentor`],
+        areas_of_guidance: [expertiseText, effectiveDomainLabel].filter(Boolean),
         available_slots: initialSlots,
       };
 
@@ -285,7 +310,8 @@ router.post('/register', async (req, res) => {
         .insert(mentorPayload)
         .select()
         .single();
-      if (mErr && mErr.code === '42703') {
+      const isMissingCol = (e) => e && (e.code === '42703' || e.code === 'PGRST204');
+      if (isMissingCol(mErr)) {
         const legacyPayload = { ...mentorPayload };
         delete legacyPayload.display_name;
         delete legacyPayload.verification_status;
@@ -297,7 +323,7 @@ router.post('/register', async (req, res) => {
         mRow = fb.data || null;
         mErr = fb.error;
       }
-      if (mErr && mErr.code === '42703') {
+      if (isMissingCol(mErr)) {
         const fb = await supabaseAdmin
           .from('mentors')
           .insert({
@@ -312,7 +338,7 @@ router.post('/register', async (req, res) => {
           .single();
         roleDetails = fb.data || null;
       } else {
-        roleDetails = mRow || null;
+        roleDetails = mRow || (await ensureMentorProfile(userId, profile, details));
       }
       if (roleDetails?.id) {
         await syncMentorDomains(supabaseAdmin, roleDetails.id, primaryDomainId, cleanSecondary);
@@ -321,6 +347,11 @@ router.post('/register', async (req, res) => {
       const domainMeta = findDomainByIdOrLabel(
         details.businessDomain || details.domain || details.categories || ''
       );
+      const customDomainText = String(details.customDomain || '').trim();
+      const effectiveDomainLabel =
+        domainMeta?.id === 'other' && customDomainText
+          ? customDomainText
+          : domainMeta?.label || 'General Trade';
       const companyName = String(details.companyName || details.businessName || cleanName).trim();
       const rawLocations = String(details.region || [city, district].filter(Boolean).join(', ')).trim();
       const serviceLocations = rawLocations
@@ -328,7 +359,7 @@ router.post('/register', async (req, res) => {
         .map((s) => s.trim())
         .filter(Boolean);
       const rawCategories = String(
-        details.categories || details.productCategory || domainMeta?.label || 'General Trade'
+        details.categories || details.productCategory || effectiveDomainLabel || 'General Trade'
       ).trim();
       const categories = rawCategories
         .split(',')
@@ -340,7 +371,7 @@ router.post('/register', async (req, res) => {
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean)
-        : [`${domainMeta?.label || categories[0] || 'Core'} Supply Line`];
+        : [`${effectiveDomainLabel || categories[0] || 'Core'} Supply Line`];
 
       const distPayload = {
         user_id: userId,
@@ -455,7 +486,8 @@ router.post('/login', async (req, res) => {
       return res.status(503).json({ error: 'Supabase is not configured on the backend.' });
     }
 
-    const { email, identifier, password } = req.body || {};
+    const { email, identifier, password, role } = req.body || {};
+    const expectedRole = String(role || '').trim().toLowerCase();
     const rawId = String(email || identifier || '').trim();
     if (!rawId || !password) {
       return res.status(400).json({
@@ -527,6 +559,25 @@ router.post('/login', async (req, res) => {
       role: data.user.user_metadata?.role || 'founder',
       preferred_language: data.user.user_metadata?.preferred_language || 'en',
     };
+
+    if (expectedRole && ALLOWED_ROLES.includes(expectedRole) && effectiveProfile.role !== expectedRole) {
+      const roleLabels = {
+        founder: 'Founder',
+        mentor: 'Mentor',
+        distributor: 'Distributor',
+        admin: 'Admin',
+      };
+      const registeredLabel = roleLabels[effectiveProfile.role] || effectiveProfile.role;
+      const selectedLabel = roleLabels[expectedRole] || expectedRole;
+      return res.status(403).json({
+        error:
+          effectiveProfile.role === 'admin'
+            ? 'This is an Admin account. Please use Administrator Login below.'
+            : `This account is registered as a ${registeredLabel}, not a ${selectedLabel}. Please select "${registeredLabel}" above to sign in.`,
+        errorCode: 'roleMismatch',
+        registeredRole: effectiveProfile.role,
+      });
+    }
 
     const roleDetails = await fetchRoleDetails(effectiveProfile.role, data.user.id);
 

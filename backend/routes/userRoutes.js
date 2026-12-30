@@ -61,10 +61,13 @@ router.put('/admin/:userId/verification', requireAuth, requireRole('admin'), asy
 
     if (error) return res.status(400).json({ error: error.message });
     if (data?.role === 'mentor') {
-      await supabaseAdmin
+      const mRes = await supabaseAdmin
         .from('mentors')
-        .update({ verification_status: status })
+        .update({ verification_status: status === 'verified' ? 'approved' : status })
         .eq('user_id', req.params.userId);
+      if (mRes.error && !['42703', 'PGRST204'].includes(mRes.error.code)) {
+        console.warn('[users/admin verification] mentor sync:', mRes.error.message);
+      }
     }
     return res.json({ user: data });
   } catch {
@@ -133,14 +136,27 @@ router.put('/profile', requireAuth, async (req, res) => {
 // GET /api/users/preferences
 router.get('/preferences', requireAuth, async (req, res) => {
   try {
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('profiles')
-      .select('preferred_language')
+      .select('preferred_language, preferred_theme')
       .eq('id', req.user.id)
       .maybeSingle();
 
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const fb = await supabaseAdmin
+        .from('profiles')
+        .select('preferred_language')
+        .eq('id', req.user.id)
+        .maybeSingle();
+      data = fb.data;
+      error = fb.error;
+    }
+
     if (error) return res.status(400).json({ error: error.message });
-    return res.json({ preferredLanguage: data?.preferred_language || 'en' });
+    return res.json({
+      preferredLanguage: data?.preferred_language || 'en',
+      preferredTheme: data?.preferred_theme === 'dark' ? 'dark' : 'light',
+    });
   } catch {
     return res.status(500).json({ error: 'Unable to fetch preferences.' });
   }
@@ -149,24 +165,64 @@ router.get('/preferences', requireAuth, async (req, res) => {
 // PUT /api/users/preferences
 router.put('/preferences', requireAuth, async (req, res) => {
   try {
-    const code = normalizeLang(req.body?.preferredLanguage || req.body?.language);
-    if (!code) {
-      return res.status(400).json({
-        error: 'Unsupported language. Allowed values: en, ta, te, kn, hi.',
-      });
+    const rawLang = req.body?.preferredLanguage || req.body?.language;
+    const rawTheme = req.body?.preferredTheme || req.body?.theme;
+    const updates = {};
+
+    if (rawLang !== undefined) {
+      const code = normalizeLang(rawLang);
+      if (!code) {
+        return res.status(400).json({
+          error: 'Unsupported language. Allowed values: en, ta, te, kn, hi.',
+        });
+      }
+      updates.preferred_language = code;
     }
 
-    const { data, error } = await supabaseAdmin
+    if (rawTheme !== undefined) {
+      if (rawTheme !== 'light' && rawTheme !== 'dark') {
+        return res.status(400).json({
+          error: 'Unsupported theme. Allowed values: light, dark.',
+        });
+      }
+      updates.preferred_theme = rawTheme;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ error: 'No preference updates provided.' });
+    }
+
+    let { data, error } = await supabaseAdmin
       .from('profiles')
-      .update({ preferred_language: code })
+      .update(updates)
       .eq('id', req.user.id)
-      .select('id, preferred_language')
+      .select('id, preferred_language, preferred_theme')
       .single();
 
+    // Graceful fallback if preferred_theme column isn't added to Supabase yet
+    if (error && (error.code === '42703' || error.code === 'PGRST204') && 'preferred_theme' in updates) {
+      const { preferred_theme, ...safeUpdates } = updates;
+      if (Object.keys(safeUpdates).length > 0) {
+        const fb = await supabaseAdmin
+          .from('profiles')
+          .update(safeUpdates)
+          .eq('id', req.user.id)
+          .select('id, preferred_language')
+          .single();
+        data = fb.data ? { ...fb.data, preferred_theme } : null;
+        error = fb.error;
+      } else {
+        return res.json({ preferredTheme: preferred_theme, themeSyncedToDb: false });
+      }
+    }
+
     if (error) return res.status(400).json({ error: error.message });
-    return res.json({ preferredLanguage: data.preferred_language });
+    return res.json({
+      preferredLanguage: data?.preferred_language,
+      preferredTheme: data?.preferred_theme,
+    });
   } catch {
-    return res.status(500).json({ error: 'Unable to update language preference.' });
+    return res.status(500).json({ error: 'Unable to update preferences.' });
   }
 });
 
