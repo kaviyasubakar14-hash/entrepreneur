@@ -292,9 +292,6 @@ export function PublicLayout({ children }) {
               <p className="max-w-sm text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 {t('footer.description')}
               </p>
-              <p className="text-xs" style={{ color: 'var(--text-subtle)' }}>
-                {t('footer.prototypeNote')}
-              </p>
             </div>
 
             <div className="space-y-3">

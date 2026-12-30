@@ -355,7 +355,7 @@ router.get('/', requireAuth, async (req, res) => {
     const [distRes, prodRes] = await Promise.all([
       supabaseAdmin
         .from('distributors')
-        .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+        .select('*, profiles!distributors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
         .order('created_at', { ascending: false }),
       supabaseAdmin
         .from('distributor_products')
@@ -420,7 +420,7 @@ router.get('/', requireAuth, async (req, res) => {
 router.get('/me', requireAuth, requireRole('distributor', 'admin'), async (req, res) => {
   const { data, error } = await supabaseAdmin
     .from('distributors')
-    .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+    .select('*, profiles!distributors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
     .eq('user_id', req.user.id)
     .maybeSingle();
 
@@ -485,7 +485,7 @@ router.put('/me', requireAuth, requireRole('distributor', 'admin'), async (req, 
     const { data, error } = await supabaseAdmin
       .from('distributors')
       .upsert(payload, { onConflict: 'user_id' })
-      .select('*, profiles(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+      .select('*, profiles!distributors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
 
     if (error) return res.status(400).json({ error: error.message });
@@ -744,7 +744,7 @@ router.post('/requests', requireAuth, async (req, res) => {
 
       const { data: distRow, error: dErr } = await supabaseAdmin
         .from('distributors')
-        .select('*, profiles(id, verification_status)')
+        .select('*, profiles!distributors_user_id_fkey(id, verification_status)')
         .eq('id', distributorId)
         .maybeSingle();
 

@@ -121,16 +121,28 @@ export function useNetworkState({
     setLoading(true);
     try {
       const [mRes, mrRes, payRes, payCfgRes, dRes, fRes, drRes, nRes] = await Promise.all([
-        apiRequest('/mentors?includeAllDomains=true'),
-        apiRequest('/mentor-requests'),
+        apiRequest('/mentors?includeAllDomains=true').catch((e) => {
+          console.error('[network] /mentors failed:', e?.message || e);
+          return { mentors: [], domainCounts: {}, totalEligible: 0 };
+        }),
+        apiRequest('/mentor-requests').catch((e) => {
+          console.error('[network] /mentor-requests failed:', e?.message || e);
+          return { bookings: [] };
+        }),
         apiRequest('/payments/history').catch(() => ({ payments: [] })),
         apiRequest('/payments/config').catch(() => null),
-        apiRequest('/distributors?includeAllDomains=true'),
+        apiRequest('/distributors?includeAllDomains=true').catch((e) => {
+          console.error('[network] /distributors failed:', e?.message || e);
+          return { distributors: [], products: [] };
+        }),
         apiRequest('/distributors/founders?includeAllDomains=true').catch(() => ({
           founders: [],
           products: [],
         })),
-        apiRequest('/distributor-requests'),
+        apiRequest('/distributor-requests').catch((e) => {
+          console.error('[network] /distributor-requests failed:', e?.message || e);
+          return { enquiries: [], orders: [] };
+        }),
         apiRequest('/notifications').catch(() => ({ notifications: [] })),
       ]);
 
