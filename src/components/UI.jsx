@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
@@ -399,18 +400,18 @@ export function Modal({ open, onClose, title, description, children, maxWidth = 
 
   if (!open) return null;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6"
       role="dialog"
       aria-modal="true"
     >
       <div
-        className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+        className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
         onClick={onClose}
       />
       <div
-        className={`relative w-full ${maxWidth} rounded-xl border p-6 popover-shadow max-h-[90vh] overflow-y-auto`}
+        className={`relative z-10 w-full ${maxWidth} rounded-xl border p-6 popover-shadow max-h-[85vh] overflow-y-auto`}
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="mb-4 flex items-start justify-between gap-4">
@@ -438,4 +439,9 @@ export function Modal({ open, onClose, title, description, children, maxWidth = 
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalNode, document.body);
+  }
+  return modalNode;
 }

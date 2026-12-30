@@ -199,6 +199,7 @@ export default function ProfilePage() {
           { key: 'companyName', label: 'Company / agency name' },
           { key: 'region', label: 'Distribution region' },
           { key: 'categories', label: 'Product categories' },
+          { key: 'products', label: 'Key products distributed' },
           { key: 'networkSize', label: 'Retail network size' },
         ]
       : [

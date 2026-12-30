@@ -13,7 +13,10 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
+  X,
 } from 'lucide-react';
+import { useApp } from '../../store';
+import { evaluateCompliance } from '../../../shared/complianceEngine';
 import {
   GST_GUIDANCE,
   LICENCES_DATA,
@@ -38,6 +41,8 @@ export default function ComplianceFundingPage({
   backendStatus,
   onProviderUsed,
 }) {
+  const { currentUser, activeBusiness } = useApp();
+  const [eligibilityLicence, setEligibilityLicence] = useState(null);
   const [checkedIds, setCheckedIds] = useState(() => loadJsonState('checklist', {}));
   const [schemeQuery, setSchemeQuery] = useState('');
   const [ragSchemes, setRagSchemes] = useState([]);
@@ -314,15 +319,25 @@ export default function ComplianceFundingPage({
                     <p className="mt-0.5 text-xs font-medium text-[#1E3529]/75">{lic.authority}</p>
                     <p className="mt-1.5 text-xs text-[#1E3529]">{lic.whenNeeded}</p>
                     <p className="mt-1 text-xs text-[#1E3529]/75">{lic.costNote}</p>
-                    <a
-                      href={lic.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
-                    >
-                      <span>Official Portal</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEligibilityLicence(lic)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#315C49]/30 bg-[#E8EFE9] px-2.5 py-1 text-xs font-semibold text-[#315C49] hover:bg-[#E8F3EC] cursor-pointer"
+                      >
+                        <ClipboardCheck className="h-3.5 w-3.5" />
+                        <span>View Eligibility</span>
+                      </button>
+                      <a
+                        href={lic.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
+                      >
+                        <span>Official Portal</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -776,6 +791,111 @@ export default function ComplianceFundingPage({
           </div>
         )}
       </section>
+
+      {eligibilityLicence && (() => {
+        const details = currentUser?.details || {};
+        const evalRes = evaluateCompliance({
+          profile: {
+            businessName: activeBusiness?.business_name || details.businessName || '',
+            businessDomain: activeBusiness?.domain || details.businessDomain || details.industry || '',
+            businessSubdomain: activeBusiness?.subdomain || details.businessSubdomain || '',
+            legalStructure: activeBusiness?.legal_structure || details.legalStructure || '',
+            annualTurnoverBand: details.annualTurnoverBand || 'Under ₹12L',
+            state: currentUser?.state || '',
+            city: currentUser?.city || '',
+            hasPhysicalPremises: details.hasPhysicalPremises,
+            sellsOnline: details.sellsOnline,
+            interstateSales: details.interstateSales,
+          },
+        });
+        const lower = eligibilityLicence.name.toLowerCase();
+        const matchingReq = evalRes.requirements.find((req) => {
+          if (lower.includes('udyam')) return req.id.includes('udyam');
+          if (lower.includes('fssai')) return req.id.includes('fssai');
+          if (lower.includes('shop')) return req.id.includes('shops');
+          if (lower.includes('gst')) return req.id.includes('gst');
+          return false;
+        });
+        const missingFields = [];
+        if (!evalRes.context.businessName || /^not specified/i.test(evalRes.context.businessName)) {
+          missingFields.push('Business name');
+        }
+        if (!evalRes.context.primaryDomainId || evalRes.context.primaryDomainId === 'other') {
+          missingFields.push('Business domain');
+        }
+        if (!evalRes.context.location) missingFields.push('State / city location');
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3529]/45 p-4 backdrop-blur-[1px]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Eligibility for ${eligibilityLicence.name}`}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEligibilityLicence(null);
+            }}
+          >
+            <div className="w-full max-w-lg rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xl space-y-4">
+              <div className="flex items-start justify-between gap-2 border-b border-[#315C49]/15 pb-3">
+                <div>
+                  <h3 className="text-base font-semibold text-[#1E3529]">
+                    View Eligibility — {eligibilityLicence.name}
+                  </h3>
+                  <p className="text-xs text-[#1E3529]/70">{eligibilityLicence.authority}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEligibilityLicence(null)}
+                  aria-label="Close eligibility dialog"
+                  className="rounded-lg p-1 text-[#1E3529]/70 hover:bg-[#E8F3EC] cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {missingFields.length > 0 && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                  <strong>Incomplete business details:</strong> {missingFields.join(', ')}. Update your Business Profile in Founder Hub for a tailored check.
+                </div>
+              )}
+
+              <div className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] p-3.5 text-xs space-y-1.5 text-[#1E3529]">
+                <p>
+                  <strong>Account / Domain:</strong> {evalRes.context.primaryDomainLabel} ({currentUser?.role || 'guest'})
+                </p>
+                <p>
+                  <strong>Verdict:</strong>{' '}
+                  {matchingReq
+                    ? `${matchingReq.category.toUpperCase()} — ${matchingReq.applicabilityReason}`
+                    : `Not automatically triggered for ${evalRes.context.primaryDomainLabel} (${eligibilityLicence.whenNeeded})`}
+                </p>
+                <p className="text-[#1E3529]/80">
+                  <strong>Cost / Fee Note:</strong> {eligibilityLicence.costNote}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <a
+                  href={eligibilityLicence.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#315C49] underline"
+                >
+                  <span>Official Portal</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setEligibilityLicence(null)}
+                  className="rounded-xl bg-[#315C49] px-4 py-2 text-xs font-semibold text-white hover:bg-[#254738] cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

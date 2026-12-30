@@ -250,6 +250,33 @@
       "networkSize": "Retail network size",
       "networkPlaceholder": "e.g., 250 retail outlets"
     },
+    "terms": {
+      "title": "4. Terms & Conditions Checklist",
+      "subtitle": "Please review and tick every item below to complete your registration.",
+      "progress": "{{checked}} of {{total}} accepted",
+      "acceptAll": "Accept all terms & conditions",
+      "viewFull": "Read Full Terms",
+      "modalTitle": "Udyora Platform Terms & Conditions",
+      "closeModal": "Close",
+      "items": {
+        "accuracy": {
+          "title": "Accurate Identity & Business Details",
+          "desc": "I confirm that my name, contact details, role, and business domain information are accurate and genuine."
+        },
+        "platformTerms": {
+          "title": "Platform Terms of Use & Role Boundaries",
+          "desc": "I agree to use Udyora strictly within my registered role (Founder, Mentor, or Distributor) without unauthorized access attempts."
+        },
+        "privacyCompliance": {
+          "title": "Privacy Policy & Statutory Compliance Notice",
+          "desc": "I consent to storing my profile and business records and understand that Udyora checklists assist preparation while official statutory filings remain my responsibility."
+        },
+        "marketplaceRules": {
+          "title": "Payments & Marketplace Conduct",
+          "desc": "I understand demo/sandbox payments are simulated in prototype mode and real mentorship/order settlements follow agreed payment terms."
+        }
+      }
+    },
     "haveAccount": "Already have an account?",
     "loginLink": "Login",
     "submit": "Register",
@@ -268,7 +295,8 @@
       "companyRequired": "Company or agency name is required.",
       "regionRequired": "Distribution region is required.",
       "duplicateMobile": "An account with this mobile number already exists.",
-      "duplicateEmail": "An account with this email address already exists."
+      "duplicateEmail": "An account with this email address already exists.",
+      "termsRequired": "Please check all Terms & Conditions checklist items before registering."
     }
   },
   "translation": {

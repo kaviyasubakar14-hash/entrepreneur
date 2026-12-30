@@ -457,10 +457,19 @@ router.get('/distributors', async (req, res) => {
           email: p.email || '',
           phone: p.phone || '',
           companyName: d.business_name || '',
+          businessDomain: d.business_domain || 'other',
           location: d.location || [p.city, p.district, p.state].filter(Boolean).join(', ') || 'India',
-          productCategories: d.product_category || '',
-          serviceAreas: Array.isArray(d.service_locations) && d.service_locations.length > 0 ? d.service_locations.join(', ') : d.location || '',
-          networkSize: d.network_size || '',
+          productCategories:
+            d.product_category ||
+            (Array.isArray(d.categories) ? d.categories.filter(Boolean).join(', ') : ''),
+          productsDistributed: Array.isArray(d.products_distributed)
+            ? d.products_distributed.filter(Boolean).join(', ')
+            : '',
+          serviceAreas:
+            Array.isArray(d.service_locations) && d.service_locations.length > 0
+              ? d.service_locations.filter(Boolean).join(', ')
+              : d.location || '',
+          networkSize: d.network_size || d.capacity || '',
           contactDetails: d.contact_details || p.phone || p.email || '',
           rejectionReason: d.rejection_reason || '',
           approvalStatus: normalizeStatus(d.verification_status || p.verification_status, 'distributor'),

@@ -3,10 +3,44 @@ import { apiRequest, getAccessToken, setAccessToken, setSessionTokens } from './
 import { clearAiUserCache, setActiveAiUserId, wipeLegacyGlobalAiStorage } from './modules/ai/aiService';
 
 
+const THEME_STORAGE_KEY = 'udyora_theme_v1';
+
 const STORAGE_KEYS = {
   settings: 'udyora_settings_v1',
   inquiries: 'udyora_inquiries_v1',
 };
+
+function readPersistedTheme() {
+  try {
+    const explicit = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (explicit === 'dark' || explicit === 'light') return explicit;
+    const raw = window.localStorage.getItem(STORAGE_KEYS.settings);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.theme === 'dark' || parsed?.theme === 'light') return parsed.theme;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'light';
+}
+
+function applyAndPersistTheme(theme) {
+  const clean = theme === 'dark' ? 'dark' : 'light';
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage access errors
+  }
+  const root = document.documentElement;
+  if (clean === 'dark') {
+    root.classList.add('dark');
+    root.setAttribute('data-theme', 'dark');
+  } else {
+    root.classList.remove('dark');
+    root.setAttribute('data-theme', 'light');
+  }
+}
 
 const LEGACY_KEYS_TO_CLEAR = [
   'udyora_users_v1',
@@ -288,13 +322,28 @@ export function mapBackendUser(p, roleDetails = {}) {
       sessionPrice: Number(rd.session_price ?? rd.sessionPrice ?? 1200) || 1200,
     };
   } else if (role === 'distributor') {
+    const catFromStr = String(rd.product_category || rd.productCategory || '').trim();
+    const catFromArr = Array.isArray(rd.categories)
+      ? rd.categories.map((c) => String(c || '').trim()).filter(Boolean).join(', ')
+      : String(rd.categories || '').trim();
+    const productsText = Array.isArray(rd.products_distributed)
+      ? rd.products_distributed.map((p) => String(p || '').trim()).filter(Boolean).join(', ')
+      : Array.isArray(rd.productsDistributed)
+        ? rd.productsDistributed.map((p) => String(p || '').trim()).filter(Boolean).join(', ')
+        : String(rd.products || '').trim();
     normalizedDetails = {
       ...rd,
       businessDomain: rd.business_domain || rd.businessDomain || '',
-      companyName: rd.business_name || rd.companyName || '',
-      region: rd.location || rd.region || '',
-      categories: rd.product_category || (Array.isArray(rd.categories) ? rd.categories.join(', ') : rd.categories) || '',
-      networkSize: rd.network_size || rd.networkSize || '',
+      companyName: rd.business_name || rd.businessName || rd.companyName || '',
+      region:
+        rd.location ||
+        rd.region ||
+        (Array.isArray(rd.service_locations) ? rd.service_locations.filter(Boolean).join(', ') : '') ||
+        (Array.isArray(rd.serviceLocations) ? rd.serviceLocations.filter(Boolean).join(', ') : '') ||
+        '',
+      categories: catFromStr || catFromArr || '',
+      products: productsText,
+      networkSize: rd.network_size || rd.networkSize || rd.capacity || '',
     };
   }
 
@@ -327,10 +376,12 @@ export function AppProvider({ children }) {
 
   const [settings, setSettings] = useState(() => {
     const stored = readStorage(STORAGE_KEYS.settings, null);
-    if (!stored) return DEFAULT_SETTINGS;
+    const activeTheme = readPersistedTheme();
+    if (!stored) return { ...DEFAULT_SETTINGS, theme: activeTheme };
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
+      theme: activeTheme,
       notifications: {
         ...DEFAULT_SETTINGS.notifications,
         ...(stored.notifications || {}),
@@ -496,49 +547,34 @@ export function AppProvider({ children }) {
     }
   }, []);
 
-  // Persist user-scoped settings & apply theme/font-size immediately
+  // Persist device-independent theme & user-scoped settings without overriding theme on login/logout
   useEffect(() => {
-    const scopedKey = currentUserId
-      ? `${STORAGE_KEYS.settings}__u_${encodeURIComponent(currentUserId)}`
-      : STORAGE_KEYS.settings;
-    writeStorage(scopedKey, settings);
-    const root = document.documentElement;
-    if (settings.theme === 'dark') {
-      root.classList.add('dark');
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.classList.remove('dark');
-      root.setAttribute('data-theme', 'light');
+    applyAndPersistTheme(settings.theme);
+    const globalStored = readStorage(STORAGE_KEYS.settings, {}) || {};
+    writeStorage(STORAGE_KEYS.settings, {
+      ...DEFAULT_SETTINGS,
+      ...globalStored,
+      ...settings,
+    });
+    if (currentUserId) {
+      const scopedKey = `${STORAGE_KEYS.settings}__u_${encodeURIComponent(currentUserId)}`;
+      writeStorage(scopedKey, settings);
     }
-    root.setAttribute('data-font-size', settings.fontSize || 'md');
+    document.documentElement.setAttribute('data-font-size', settings.fontSize || 'md');
   }, [settings, currentUserId]);
 
-  // Load saved per-user theme/settings when switching authenticated accounts & sync from Supabase
+  // Load saved per-user non-theme preferences when switching accounts (keep chosen UI theme independent of auth)
   useEffect(() => {
     if (!currentUserId) return;
     const scopedKey = `${STORAGE_KEYS.settings}__u_${encodeURIComponent(currentUserId)}`;
     const savedLocal = readStorage(scopedKey, null);
-    if (savedLocal && (savedLocal.theme === 'light' || savedLocal.theme === 'dark')) {
+    if (savedLocal) {
       setSettings((prev) => ({
         ...prev,
-        ...savedLocal,
+        fontSize: savedLocal.fontSize || prev.fontSize,
         notifications: { ...DEFAULT_SETTINGS.notifications, ...(savedLocal.notifications || {}) },
         privacy: { ...DEFAULT_SETTINGS.privacy, ...(savedLocal.privacy || {}) },
       }));
-    } else {
-      setSettings((prev) => ({ ...prev, theme: 'light' }));
-    }
-
-    if (getAccessToken()) {
-      apiRequest('/users/preferences')
-        .then((prefs) => {
-          if (prefs?.preferredTheme === 'dark' || prefs?.preferredTheme === 'light') {
-            setSettings((prev) =>
-              prev.theme === prefs.preferredTheme ? prev : { ...prev, theme: prefs.preferredTheme }
-            );
-          }
-        })
-        .catch(() => {});
     }
   }, [currentUserId]);
 
@@ -832,21 +868,34 @@ export function AppProvider({ children }) {
     }
   };
 
-  const login = async (identifierInput, password) => {
+  const login = async (identifierInput, password, expectedRole = '') => {
     const raw = String(identifierInput || '').trim();
+    const cleanExpectedRole = String(expectedRole || '').trim().toLowerCase();
     try {
       const res = await apiRequest('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
           identifier: raw,
           password,
+          ...(cleanExpectedRole ? { role: cleanExpectedRole } : {}),
         }),
       });
+
+      const mapped = mapBackendUser(res.user, res.roleDetails);
+      if (cleanExpectedRole && mapped?.role && mapped.role !== cleanExpectedRole) {
+        setSessionTokens(null);
+        const actualLabel = ROLE_LABELS[mapped.role] || mapped.role;
+        const expectedLabel = ROLE_LABELS[cleanExpectedRole] || cleanExpectedRole;
+        return {
+          ok: false,
+          errorCode: 'roleMismatch',
+          error: `This account is registered as a ${actualLabel}, not a ${expectedLabel}. Please select "${actualLabel}" above to sign in.`,
+        };
+      }
 
       if (res?.session?.access_token) {
         setSessionTokens(res.session);
       }
-      const mapped = mapBackendUser(res.user, res.roleDetails);
       if (mapped) {
         setUsers((prev) =>
           prev.some((u) => u.id === mapped.id)
@@ -887,7 +936,6 @@ export function AppProvider({ children }) {
     setUsers([]);
     setNotifications([]);
     setServerUnreadCount(0);
-    setSettings((prev) => ({ ...prev, theme: 'light' }));
   };
 
   // Wipe legacy unscoped AI localStorage keys once on app mount
@@ -1045,7 +1093,7 @@ export function AppProvider({ children }) {
   };
 
   const resetDemoData = () => {
-    setSettings(DEFAULT_SETTINGS);
+    setSettings((prev) => ({ ...DEFAULT_SETTINGS, theme: prev.theme || readPersistedTheme() }));
     setInquiries([]);
   };
 

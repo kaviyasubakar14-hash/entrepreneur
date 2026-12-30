@@ -449,12 +449,53 @@ router.put('/me', requireAuth, requireRole('distributor', 'admin'), async (req, 
         .eq('id', req.user.id);
     }
 
-    const serviceLocations = Array.isArray(b.serviceLocations)
-      ? b.serviceLocations.map((s) => String(s).trim()).filter(Boolean)
-      : undefined;
-    const categories = Array.isArray(b.categories)
-      ? b.categories.map((s) => String(s).trim()).filter(Boolean)
-      : undefined;
+    const rawRegionInput =
+      b.serviceLocations !== undefined
+        ? b.serviceLocations
+        : b.region !== undefined
+          ? b.region
+          : b.location;
+    const serviceLocations =
+      rawRegionInput === undefined
+        ? undefined
+        : Array.isArray(rawRegionInput)
+          ? rawRegionInput.map((s) => String(s).trim()).filter(Boolean)
+          : String(rawRegionInput || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+    const rawCategoriesInput =
+      b.categories !== undefined && b.categories !== ''
+        ? b.categories
+        : b.productCategory !== undefined
+          ? b.productCategory
+          : b.categories;
+    const categories =
+      rawCategoriesInput === undefined
+        ? undefined
+        : Array.isArray(rawCategoriesInput)
+          ? rawCategoriesInput.map((s) => String(s).trim()).filter(Boolean)
+          : String(rawCategoriesInput || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+
+    const rawProductsInput =
+      b.products !== undefined
+        ? b.products
+        : b.productsDistributed !== undefined
+          ? b.productsDistributed
+          : undefined;
+    const productsList =
+      rawProductsInput === undefined
+        ? undefined
+        : Array.isArray(rawProductsInput)
+          ? rawProductsInput.map((s) => String(s).trim()).filter(Boolean)
+          : String(rawProductsInput || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
 
     const payload = {
       user_id: req.user.id,
@@ -463,10 +504,23 @@ router.put('/me', requireAuth, requireRole('distributor', 'admin'), async (req, 
         : {}),
       ...(domainMeta ? { business_domain: domainMeta.id } : {}),
       ...(b.tagline !== undefined ? { tagline: String(b.tagline).trim() } : {}),
-      ...(b.location !== undefined ? { location: String(b.location).trim() } : {}),
-      ...(serviceLocations ? { service_locations: serviceLocations, location: serviceLocations.join(', ') } : {}),
-      ...(categories ? { categories, product_category: categories.join(', ') } : {}),
-      ...(b.productCategory !== undefined ? { product_category: String(b.productCategory).trim() } : {}),
+      ...(serviceLocations !== undefined
+        ? {
+            service_locations: serviceLocations,
+            location: serviceLocations.join(', '),
+          }
+        : b.location !== undefined
+          ? { location: String(b.location).trim() }
+          : {}),
+      ...(categories !== undefined
+        ? {
+            categories,
+            product_category: categories.join(', '),
+          }
+        : b.productCategory !== undefined
+          ? { product_category: String(b.productCategory).trim() }
+          : {}),
+      ...(productsList !== undefined ? { products_distributed: productsList } : {}),
       ...(b.networkSize !== undefined || b.capacity !== undefined
         ? {
             network_size: String(b.networkSize ?? b.capacity).trim(),
@@ -482,18 +536,52 @@ router.put('/me', requireAuth, requireRole('distributor', 'admin'), async (req, 
       ...(b.gstNumber !== undefined ? { gst_number: String(b.gstNumber).trim() } : {}),
     };
 
-    const { data, error } = await supabaseAdmin
+    let { data, error } = await supabaseAdmin
       .from('distributors')
       .upsert(payload, { onConflict: 'user_id' })
       .select('*, profiles!distributors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
       .single();
+
+    if (error && (error.code === '42703' || error.code === 'PGRST204')) {
+      const safePayload = {
+        user_id: req.user.id,
+        ...(payload.business_name !== undefined ? { business_name: payload.business_name } : {}),
+        ...(payload.location !== undefined ? { location: payload.location } : {}),
+        ...(payload.service_locations !== undefined ? { service_locations: payload.service_locations } : {}),
+        ...(payload.product_category !== undefined ? { product_category: payload.product_category } : {}),
+        ...(payload.categories !== undefined ? { categories: payload.categories } : {}),
+        ...(payload.network_size !== undefined ? { network_size: payload.network_size } : {}),
+        ...(payload.contact_details !== undefined ? { contact_details: payload.contact_details } : {}),
+      };
+      const fb = await supabaseAdmin
+        .from('distributors')
+        .upsert(safePayload, { onConflict: 'user_id' })
+        .select('*, profiles!distributors_user_id_fkey(id, full_name, email, phone, city, state, district, bio, preferred_language, verification_status)')
+        .single();
+      data = fb.data;
+      error = fb.error;
+    }
 
     if (error) return res.status(400).json({ error: error.message });
     const { data: prods } = await supabaseAdmin
       .from('distributor_products')
       .select('*')
       .eq('distributor_id', data.id);
-    return res.json({ distributor: mapDistributorRow(data, prods || []) });
+    const mapped = mapDistributorRow(data, prods || []);
+    return res.json({
+      distributor: {
+        ...mapped,
+        business_name: data.business_name || mapped.businessName || '',
+        location: data.location || (mapped.serviceLocations || []).join(', '),
+        service_locations: Array.isArray(data.service_locations) ? data.service_locations : [],
+        product_category: data.product_category || (Array.isArray(data.categories) ? data.categories.filter(Boolean).join(', ') : ''),
+        categories: Array.isArray(data.categories) ? data.categories : mapped.categories || [],
+        products_distributed: Array.isArray(data.products_distributed) ? data.products_distributed : [],
+        network_size: data.network_size || data.capacity || '',
+        capacity: data.capacity || data.network_size || '',
+        business_domain: data.business_domain || mapped.businessDomain || '',
+      },
+    });
   } catch (err) {
     return res.status(500).json({ error: err?.message || 'Unable to update distributor profile.' });
   }

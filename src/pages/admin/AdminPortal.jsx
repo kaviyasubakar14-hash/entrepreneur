@@ -978,10 +978,12 @@ export default function AdminPortal() {
                       }
                     : {
                         Company: detailModal.item.companyName || '—',
+                        'Business Domain': detailModal.item.businessDomain || '—',
                         Email: detailModal.item.email,
                         Phone: detailModal.item.phone || '—',
                         Location: detailModal.item.location,
                         Categories: detailModal.item.productCategories || '—',
+                        'Key Products': detailModal.item.productsDistributed || '—',
                         'Service Areas': detailModal.item.serviceAreas || '—',
                         'Network Size': detailModal.item.networkSize || '—',
                         Status: detailModal.item.approvalStatus,

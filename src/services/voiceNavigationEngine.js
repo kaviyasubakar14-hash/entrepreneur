@@ -306,20 +306,6 @@ export const NAVIGATION_ROUTES = [
     patterns: ['expense', 'spending', 'செலவு', 'ఖర్చు', 'ಖರ್ಚು', 'खर्च'],
   },
   {
-    id: 'customers',
-    path: '/founder-hub/customers',
-    requiresAuth: true,
-    allowedRoles: ['founder', 'admin'],
-    labels: {
-      en: 'Customer Records',
-      ta: 'வாடிக்கையாளர்கள்',
-      te: 'కస్టమర్లు',
-      kn: 'ಗ್ರಾಹಕರು',
-      hi: 'ग्राहक रिकॉर्ड',
-    },
-    patterns: ['customer', 'clients', 'வாடிக்கையாளர்', 'కస్టమర్', 'ಗ್ರಾಹಕ', 'ग्राहक'],
-  },
-  {
     id: 'business_profile',
     path: '/founder-hub/business',
     requiresAuth: true,

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Briefcase, KeyRound, Truck, Users } from 'lucide-react';
+import { Briefcase, CheckSquare, KeyRound, ShieldCheck, Truck, Users } from 'lucide-react';
 import registerBgFounder from '../assets/registerbg.jpg';
 import registerBgMentor from '../assets/registerbgm.jpg';
 import registerBgDistributor from '../assets/registerbgd.jpg';
@@ -31,6 +31,20 @@ import {
 } from '../../shared/complianceEngine';
 
 const REMEMBERED_ID_KEY = 'udyora_remembered_identifier';
+
+function isStrictTenDigitMobile(value) {
+  const raw = String(value || '').trim();
+  if (!raw || /[^\d\s+\-()]/.test(raw)) return false;
+  return raw.replace(/\D/g, '').length === 10;
+}
+
+const TERMS_CHECKLIST_KEYS = [
+  'accuracy',
+  'financialRisks',
+  'dataSecurity',
+  'thirdParty',
+  'acceptance',
+];
 
 const ROLE_OPTIONS = [
   {
@@ -88,6 +102,7 @@ export function RegisterPage() {
     industry: 'Food & Beverages',
     businessDomain: 'food_beverages',
     businessSubdomain: 'Packaged Foods & Snacks',
+    customDomain: '',
     secondaryDomains: [],
     legalStructure: 'Sole Proprietorship',
     businessActivities: [],
@@ -108,6 +123,39 @@ export function RegisterPage() {
   const [errorKeys, setErrorKeys] = useState({});
   const [formErrorKey, setFormErrorKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState({
+    accuracy: false,
+    financialRisks: false,
+    dataSecurity: false,
+    thirdParty: false,
+    acceptance: false,
+  });
+  const [termsModalOpen, setTermsModalOpen] = useState(false);
+
+  const acceptedTermsCount = TERMS_CHECKLIST_KEYS.filter((k) => Boolean(termsAccepted[k])).length;
+  const allTermsAccepted = acceptedTermsCount === TERMS_CHECKLIST_KEYS.length;
+
+  const toggleTerm = (termKey) => {
+    setTermsAccepted((prev) => {
+      const next = { ...prev, [termKey]: !prev[termKey] };
+      if (TERMS_CHECKLIST_KEYS.every((k) => Boolean(next[k])) && errorKeys.termsChecklist) {
+        setErrorKeys((errPrev) => ({ ...errPrev, termsChecklist: '' }));
+      }
+      return next;
+    });
+  };
+
+  const toggleAllTerms = () => {
+    const target = !allTermsAccepted;
+    const next = {};
+    TERMS_CHECKLIST_KEYS.forEach((k) => {
+      next[k] = target;
+    });
+    setTermsAccepted(next);
+    if (target && errorKeys.termsChecklist) {
+      setErrorKeys((prev) => ({ ...prev, termsChecklist: '' }));
+    }
+  };
 
   // Keep form language synced if user changes top-navbar LanguageSelector
   useEffect(() => {
@@ -118,7 +166,23 @@ export function RegisterPage() {
 
   const update = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-    if (errorKeys[key]) {
+    if (key === 'role' && value !== form.role) {
+      const reset = {};
+      TERMS_CHECKLIST_KEYS.forEach((k) => {
+        reset[k] = false;
+      });
+      setTermsAccepted(reset);
+      setErrorKeys((prev) => ({ ...prev, termsChecklist: '', customDomain: '' }));
+    }
+    if (key === 'mobile') {
+      const digits = String(value || '').replace(/\D/g, '');
+      const hasBadChars = /[^\d\s+\-()]/.test(String(value || ''));
+      if (digits.length > 10 || hasBadChars) {
+        setErrorKeys((prev) => ({ ...prev, mobile: 'register.errors.mobileInvalid' }));
+      } else if (errorKeys.mobile) {
+        setErrorKeys((prev) => ({ ...prev, mobile: '' }));
+      }
+    } else if (errorKeys[key]) {
       setErrorKeys((prev) => ({ ...prev, [key]: '' }));
     }
     if (key === 'language') {
@@ -130,7 +194,7 @@ export function RegisterPage() {
   const validate = () => {
     const next = {};
     if (!form.fullName.trim()) next.fullName = 'register.errors.fullNameRequired';
-    if (normalizeMobile(form.mobile).length !== 10) {
+    if (!isStrictTenDigitMobile(form.mobile)) {
       next.mobile = 'register.errors.mobileInvalid';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
@@ -150,14 +214,27 @@ export function RegisterPage() {
       if (!form.businessDomain && !form.industry.trim()) {
         next.industry = 'register.errors.industryRequired';
       }
+      if (getDomainMeta(form.businessDomain).id === 'other' && !form.customDomain.trim()) {
+        next.customDomain = 'register.errors.customDomainRequired';
+      }
     } else if (form.role === 'mentor') {
+      if (getDomainMeta(form.businessDomain).id === 'other' && !form.customDomain.trim()) {
+        next.customDomain = 'register.errors.customDomainRequired';
+      }
       if (!form.expertise.trim()) next.expertise = 'register.errors.expertiseRequired';
       if (!form.experienceYears || Number(form.experienceYears) < 1) {
         next.experienceYears = 'register.errors.experienceRequired';
       }
     } else if (form.role === 'distributor') {
+      if (getDomainMeta(form.businessDomain).id === 'other' && !form.customDomain.trim()) {
+        next.customDomain = 'register.errors.customDomainRequired';
+      }
       if (!form.companyName.trim()) next.companyName = 'register.errors.companyRequired';
       if (!form.region.trim()) next.region = 'register.errors.regionRequired';
+    }
+
+    if (!TERMS_CHECKLIST_KEYS.every((k) => Boolean(termsAccepted[k]))) {
+      next.termsChecklist = 'register.errors.termsRequired';
     }
 
     return next;
@@ -169,17 +246,26 @@ export function RegisterPage() {
     setFormErrorKey('');
     const nextErrors = validate();
     setErrorKeys(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0) {
+      const firstErr = Object.values(nextErrors)[0];
+      if (firstErr) setFormErrorKey(firstErr);
+      return;
+    }
 
     const selectedDomainMeta = getDomainMeta(form.businessDomain || form.industry);
+    const customDomainClean = selectedDomainMeta.id === 'other' ? form.customDomain.trim() : '';
     const details =
       form.role === 'founder'
         ? {
             businessName: form.businessName.trim() || 'Not specified yet',
             businessStage: form.businessStage,
-            industry: selectedDomainMeta.label,
+            industry: customDomainClean || selectedDomainMeta.label,
             businessDomain: selectedDomainMeta.id,
-            businessSubdomain: form.businessSubdomain || selectedDomainMeta.subdomains[0] || '',
+            customDomain: customDomainClean,
+            businessSubdomain:
+              customDomainClean && (!form.businessSubdomain || selectedDomainMeta.subdomains.includes(form.businessSubdomain))
+                ? customDomainClean
+                : form.businessSubdomain || selectedDomainMeta.subdomains[0] || '',
             secondaryDomains: Array.isArray(form.secondaryDomains) ? form.secondaryDomains : [],
             legalStructure: form.legalStructure || 'Sole Proprietorship',
             businessActivities: Array.isArray(form.businessActivities) ? form.businessActivities : [],
@@ -192,6 +278,7 @@ export function RegisterPage() {
         : form.role === 'mentor'
         ? {
             businessDomain: selectedDomainMeta.id,
+            customDomain: customDomainClean,
             secondaryDomains: Array.isArray(form.secondaryDomains)
               ? form.secondaryDomains.filter((d) => d !== selectedDomainMeta.id)
               : [],
@@ -203,9 +290,11 @@ export function RegisterPage() {
           }
         : {
             businessDomain: selectedDomainMeta.id,
+            customDomain: customDomainClean,
             companyName: form.companyName.trim(),
             region: form.region.trim(),
-            categories: form.categories.trim() || selectedDomainMeta.label || 'General Trade',
+            categories:
+              form.categories.trim() || customDomainClean || selectedDomainMeta.label || 'General Trade',
             products: form.products.trim(),
             networkSize: form.networkSize.trim() || 'Growing network',
           };
@@ -239,6 +328,11 @@ export function RegisterPage() {
   const activeRole =
     ROLE_OPTIONS.find((option) => option.id === form.role) || ROLE_OPTIONS[0];
   const activeRoleLabel = t(`roles.${form.role}.label`);
+  const roleTermsKey = form.role === 'mentor' || form.role === 'distributor' ? form.role : 'founder';
+  const roleTermsSections = t(`register.terms.byRole.${roleTermsKey}.sections`, {
+    returnObjects: true,
+    defaultValue: [],
+  });
 
   return (
     <div className="relative min-h-[calc(100vh-4rem)] w-full overflow-hidden">
@@ -386,6 +480,14 @@ export function RegisterPage() {
                   value={form.mobile}
                   error={errorKeys.mobile}
                   onChange={(e) => update('mobile', e.target.value)}
+                  onBlur={() => {
+                    if (form.mobile.trim() && !isStrictTenDigitMobile(form.mobile)) {
+                      setErrorKeys((prev) => ({
+                        ...prev,
+                        mobile: 'register.errors.mobileInvalid',
+                      }));
+                    }
+                  }}
                 />
               </Field>
             </div>
@@ -589,23 +691,48 @@ export function RegisterPage() {
                       >
                         {BUSINESS_DOMAINS.map((dom) => (
                           <option key={dom.id} value={dom.id}>
-                            {dom.label}
+                            {dom.id === 'other' ? 'Other (Type your own domain)' : dom.label}
                           </option>
                         ))}
                       </Select>
                     </Field>
-                    <Field label="Business subdomain" htmlFor="f-subdomain" required>
-                      <Select
-                        id="f-subdomain"
-                        value={form.businessSubdomain || currentDomainMeta.subdomains[0] || ''}
-                        onChange={(e) => update('businessSubdomain', e.target.value)}
+                    {currentDomainMeta.id === 'other' && (
+                      <Field
+                        label="Type your Primary Business Domain"
+                        htmlFor="f-custom-domain"
+                        required
+                        error={errorKeys.customDomain ? t(errorKeys.customDomain) : ''}
                       >
-                        {currentDomainMeta.subdomains.map((sub) => (
-                          <option key={sub} value={sub}>
-                            {sub}
-                          </option>
-                        ))}
-                      </Select>
+                        <Input
+                          id="f-custom-domain"
+                          placeholder="e.g., Renewable Energy, Jewellery, Pet Care, EdTech"
+                          value={form.customDomain}
+                          error={errorKeys.customDomain}
+                          onChange={(e) => update('customDomain', e.target.value)}
+                        />
+                      </Field>
+                    )}
+                    <Field label="Business subdomain" htmlFor="f-subdomain" required>
+                      {currentDomainMeta.id === 'other' ? (
+                        <Input
+                          id="f-subdomain"
+                          placeholder="e.g., Solar Rooftop Installations, Custom Silverware"
+                          value={form.businessSubdomain === 'Local Micro Enterprise' ? '' : form.businessSubdomain}
+                          onChange={(e) => update('businessSubdomain', e.target.value)}
+                        />
+                      ) : (
+                        <Select
+                          id="f-subdomain"
+                          value={form.businessSubdomain || currentDomainMeta.subdomains[0] || ''}
+                          onChange={(e) => update('businessSubdomain', e.target.value)}
+                        >
+                          {currentDomainMeta.subdomains.map((sub) => (
+                            <option key={sub} value={sub}>
+                              {sub}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                     </Field>
                     <Field label="Legal structure" htmlFor="f-legal">
                       <Select
@@ -719,11 +846,27 @@ export function RegisterPage() {
                   >
                     {BUSINESS_DOMAINS.map((dom) => (
                       <option key={dom.id} value={dom.id}>
-                        {dom.label}
+                        {dom.id === 'other' ? 'Other (Type your own domain)' : dom.label}
                       </option>
                     ))}
                   </Select>
                 </Field>
+                {primaryDomId === 'other' && (
+                  <Field
+                    label="Type your Primary Business Domain"
+                    htmlFor="m-custom-domain"
+                    required
+                    error={errorKeys.customDomain ? t(errorKeys.customDomain) : ''}
+                  >
+                    <Input
+                      id="m-custom-domain"
+                      placeholder="e.g., Renewable Energy, EdTech, Agritech, Jewellery"
+                      value={form.customDomain}
+                      error={errorKeys.customDomain}
+                      onChange={(e) => update('customDomain', e.target.value)}
+                    />
+                  </Field>
+                )}
                 <Field
                   label={t('register.mentor.expertise')}
                   htmlFor="m-expertise"
@@ -831,11 +974,27 @@ export function RegisterPage() {
                   >
                     {BUSINESS_DOMAINS.map((dom) => (
                       <option key={dom.id} value={dom.id}>
-                        {dom.label}
+                        {dom.id === 'other' ? 'Other (Type your own domain)' : dom.label}
                       </option>
                     ))}
                   </Select>
                 </Field>
+                {getDomainMeta(form.businessDomain).id === 'other' && (
+                  <Field
+                    label="Type your Primary Business Domain"
+                    htmlFor="d-custom-domain"
+                    required
+                    error={errorKeys.customDomain ? t(errorKeys.customDomain) : ''}
+                  >
+                    <Input
+                      id="d-custom-domain"
+                      placeholder="e.g., Automotive Parts, Agro Inputs, Medical Supplies"
+                      value={form.customDomain}
+                      error={errorKeys.customDomain}
+                      onChange={(e) => update('customDomain', e.target.value)}
+                    />
+                  </Field>
+                )}
                 <Field
                   label={t('register.distributor.companyName')}
                   htmlFor="d-company"
@@ -892,6 +1051,70 @@ export function RegisterPage() {
             )}
           </section>
 
+          {/* 4. Terms & Conditions Checklist */}
+          <section
+            aria-labelledby="register-terms-heading"
+            className="space-y-3 rounded-xl border p-4"
+            style={{
+              backgroundColor: 'var(--surface-subtle)',
+              borderColor: errorKeys.termsChecklist ? 'var(--danger)' : 'var(--border)',
+            }}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--primary)' }} />
+                <div>
+                  <h2
+                    id="register-terms-heading"
+                    className="text-sm font-semibold"
+                    style={{ color: 'var(--text)' }}
+                  >
+                    {t(`register.terms.byRole.${roleTermsKey}.title`, {
+                      defaultValue: t('register.terms.title'),
+                    })}{' '}
+                    <span style={{ color: 'var(--danger)' }}>*</span>
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTermsModalOpen(true)}
+                className="text-xs font-semibold underline underline-offset-2 hover:opacity-80 cursor-pointer"
+                style={{ color: 'var(--primary)' }}
+              >
+                {t('register.terms.viewFull')}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label
+                htmlFor="terms-accept-all"
+                className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer"
+                style={{ color: 'var(--primary)' }}
+              >
+                <input
+                  id="terms-accept-all"
+                  type="checkbox"
+                  checked={allTermsAccepted}
+                  onChange={toggleAllTerms}
+                  className="h-4 w-4 accent-[#315C49] cursor-pointer"
+                />
+                <CheckSquare className="h-3.5 w-3.5" />
+                <span>
+                  {t(`register.terms.byRole.${roleTermsKey}.acceptAll`, {
+                    defaultValue: t('register.terms.acceptAll'),
+                  })}
+                </span>
+              </label>
+            </div>
+
+            {errorKeys.termsChecklist && (
+              <p role="alert" className="text-xs font-medium" style={{ color: 'var(--danger)' }}>
+                {t(errorKeys.termsChecklist)}
+              </p>
+            )}
+          </section>
+
           <div className="flex flex-col-reverse gap-3 border-t pt-6 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
               {t('register.haveAccount')}{' '}
@@ -908,6 +1131,66 @@ export function RegisterPage() {
             </Button>
           </div>
         </form>
+
+        <Modal
+          open={termsModalOpen}
+          onClose={() => setTermsModalOpen(false)}
+          title={t(`register.terms.byRole.${roleTermsKey}.modalTitle`, {
+            defaultValue: t('register.terms.modalTitle'),
+          })}
+        >
+          <div className="space-y-3 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            {(Array.isArray(roleTermsSections) && roleTermsSections.length > 0
+              ? roleTermsSections
+              : Array.isArray(t('register.terms.sections', { returnObjects: true }))
+              ? t('register.terms.sections', { returnObjects: true })
+              : []
+            ).map((sec, idx) => (
+              <div
+                key={idx}
+                className="rounded-lg border p-3"
+                style={{
+                  backgroundColor: 'var(--surface-subtle)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                <p className="font-semibold" style={{ color: 'var(--text)' }}>
+                  {sec.heading}
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  {(sec.points || []).map((pt, pIdx) => (
+                    <li key={pIdx}>{pt}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <p className="rounded-lg border p-2.5 font-semibold" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+              {t(`register.terms.byRole.${roleTermsKey}.modalFooter`, {
+                defaultValue: t('register.terms.modalFooter'),
+              })}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              {!allTermsAccepted && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (!allTermsAccepted) toggleAllTerms();
+                    setTermsModalOpen(false);
+                  }}
+                >
+                  {t('register.terms.agreeButton')}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setTermsModalOpen(false)}
+              >
+                {t('register.terms.closeModal')}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       </div>
     </div>
   );
@@ -955,7 +1238,7 @@ export function LoginPage() {
     const trimmed = identifier.trim();
     const isEmail = trimmed.includes('@');
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
-    const isValidMobile = normalizeMobile(trimmed).length === 10;
+    const isValidMobile = isStrictTenDigitMobile(trimmed);
 
     if (!trimmed || (isEmail ? !isValidEmail : !isValidMobile)) {
       setErrorKey('login.errors.identifierRequired');
@@ -967,10 +1250,14 @@ export function LoginPage() {
     }
 
     setSubmitting(true);
-    const result = await login(trimmed, password);
+    const result = await login(trimmed, password, selectedRole);
     setSubmitting(false);
     if (!result.ok) {
-      setErrorKey(result.errorCode ? `login.errors.${result.errorCode}` : result.error);
+      if (result.errorCode === 'roleMismatch' && result.error) {
+        setErrorKey(result.error);
+      } else {
+        setErrorKey(result.errorCode ? `login.errors.${result.errorCode}` : result.error);
+      }
       return;
     }
 
@@ -999,7 +1286,7 @@ export function LoginPage() {
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     setFpMessage({ type: '', key: '' });
-    if (normalizeMobile(fpMobile).length !== 10) {
+    if (!isStrictTenDigitMobile(fpMobile)) {
       setFpMessage({ type: 'error', key: 'login.reset.invalidMobile' });
       return;
     }

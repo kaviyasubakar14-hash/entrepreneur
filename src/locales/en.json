@@ -157,7 +157,8 @@
       "identifierRequired": "Please enter your registered email address or 10-digit mobile number.",
       "passwordRequired": "Please enter your password.",
       "accountNotFound": "No account found with that email address or mobile number.",
-      "wrongPassword": "Incorrect password. Please try again."
+      "wrongPassword": "Incorrect password. Please try again.",
+      "roleMismatch": "Selected role does not match your registered account role."
     },
     "reset": {
       "title": "Reset password",
@@ -250,6 +251,279 @@
       "networkSize": "Retail network size",
       "networkPlaceholder": "e.g., 250 retail outlets"
     },
+    "terms": {
+      "title": "4. Founder Terms & Conditions and Disclaimer",
+      "subtitle": "Please review all sections carefully and tick every confirmation below to proceed.",
+      "progress": "{{checked}} of {{total}} accepted",
+      "acceptAll": "I Agree — Accept all Founder Terms & Conditions",
+      "agreeButton": "I Agree",
+      "viewFull": "Read Full Terms",
+      "modalTitle": "Founder Terms & Conditions and Disclaimer",
+      "modalFooter": "By clicking \"I Agree\", you acknowledge and accept these Founder Terms & Conditions.",
+      "closeModal": "Close",
+      "items": {
+        "accuracy": {
+          "title": "1. Accuracy of Information and Business Ideas",
+          "desc": "I am solely responsible for the accuracy, originality, legality, and completeness of submitted information; Udyora does not guarantee or endorse any business idea."
+        },
+        "financialRisks": {
+          "title": "2. Financial Risks, Losses & No Success Guarantee",
+          "desc": "I understand Udyora is not liable for financial or investment losses and does not guarantee funding, revenue, profits, or commercial success."
+        },
+        "dataSecurity": {
+          "title": "3. Data Loss and Information Security",
+          "desc": "I understand Udyora does not guarantee uninterrupted access or permanent storage and I should maintain independent backups of important documents."
+        },
+        "thirdParty": {
+          "title": "4. Third-Party Interactions & Limitation of Liability",
+          "desc": "I engage mentors, investors, and distributors at my own risk; Udyora is not responsible for third-party conduct or indirect/consequential losses."
+        },
+        "acceptance": {
+          "title": "5. Acceptance of Terms & Platform Risk",
+          "desc": "I have read and understood these Terms & Conditions and agree to use Udyora at my own discretion and risk."
+        }
+      },
+      "byRole": {
+        "founder": {
+          "title": "4. Founder Terms & Conditions and Disclaimer",
+          "acceptAll": "I Agree — Accept Founder Terms & Conditions",
+          "modalTitle": "Founder Terms & Conditions and Disclaimer",
+          "modalFooter": "By clicking \"I Agree\", you acknowledge and accept these Founder Terms & Conditions.",
+          "sections": [
+            {
+              "heading": "1. Accuracy of Information and Business Ideas",
+              "points": [
+                "Founders are solely responsible for the accuracy, originality, legality, and completeness of the business ideas, proposals, documents, and information they submit.",
+                "Udyora does not verify, guarantee, or endorse the accuracy, feasibility, originality, profitability, or success of any business idea.",
+                "Any decisions made based on information available on the platform are entirely at the user's own discretion and risk."
+              ]
+            },
+            {
+              "heading": "2. Financial Risks and Losses",
+              "points": [
+                "Udyora is not responsible or liable for any financial loss, investment loss, business failure, transaction dispute, or monetary damage arising from interactions, agreements, investments, or business activities conducted through the platform.",
+                "Founders are responsible for independently evaluating investors, distributors, suppliers, mentors, and other business partners before entering into financial commitments.",
+                "Udyora does not guarantee funding, revenue, profits, investment returns, or business success."
+              ]
+            },
+            {
+              "heading": "3. Data Loss and Information Security",
+              "points": [
+                "Although Udyora takes reasonable measures to protect platform information, it does not guarantee uninterrupted access, permanent data storage, or complete protection against data loss, unauthorized access, technical failures, or cyber incidents.",
+                "Udyora shall not be held responsible for losses resulting from data corruption, accidental deletion, system failures, or circumstances beyond its reasonable control.",
+                "Founders are encouraged to maintain independent backups of important business information and documents."
+              ]
+            },
+            {
+              "heading": "4. Third-Party Interactions",
+              "points": [
+                "Udyora acts as a platform connecting founders with mentors, investors, distributors, and other business participants.",
+                "Udyora is not responsible for the conduct, representations, services, commitments, or agreements of third parties.",
+                "Any agreement or transaction between founders and other users is entered into at their own risk."
+              ]
+            },
+            {
+              "heading": "5. No Guarantee of Business Success",
+              "points": [
+                "Udyora provides networking, mentorship, business support, and related platform facilities.",
+                "These services do not constitute a guarantee of business success, funding approval, market acceptance, or commercial viability.",
+                "Founders are responsible for their own business strategies and decisions."
+              ]
+            },
+            {
+              "heading": "6. Limitation of Liability",
+              "points": [
+                "To the maximum extent permitted by applicable law, Udyora and its operators shall not be liable for indirect, incidental, special, or consequential losses arising from the use of the platform, including financial losses, loss of business opportunities, data loss, or reliance on inaccurate information submitted by users.",
+                "Nothing in these terms excludes liability that cannot legally be excluded under applicable law."
+              ]
+            },
+            {
+              "heading": "7. Acceptance of Terms",
+              "points": [
+                "You have read and understood these Terms and Conditions.",
+                "You accept responsibility for your business ideas, information, decisions, and financial activities.",
+                "You understand that Udyora does not guarantee the accuracy or success of your business idea.",
+                "You agree to use the platform at your own discretion and risk."
+              ]
+            }
+          ]
+        },
+        "mentor": {
+          "title": "4. Mentor Terms & Conditions and Disclaimer",
+          "acceptAll": "I Agree — Accept Mentor Terms & Conditions",
+          "modalTitle": "Mentor Terms & Conditions and Disclaimer",
+          "modalFooter": "By clicking \"I Agree\", you acknowledge and accept these Mentor Terms & Conditions.",
+          "sections": [
+            {
+              "heading": "1. Accuracy of Qualifications and Advisory Profile",
+              "points": [
+                "Mentors are solely responsible for the accuracy and truthfulness of their credentials, industry domain, experience, organization details, and guidance.",
+                "Udyora verifies basic account onboarding where applicable, but does not endorse or warrant specific legal, tax, financial, or regulatory outcomes of mentorship sessions."
+              ]
+            },
+            {
+              "heading": "2. Independent Advisory Nature & No Financial Liability",
+              "points": [
+                "Mentorship guidance shared on Udyora is advisory in nature. Mentors and Udyora do not guarantee founder revenue, funding approval, compliance clearance, or business success.",
+                "Udyora is not liable for disputes, reliance losses, or commercial damages arising between mentors and founders."
+              ]
+            },
+            {
+              "heading": "3. Confidentiality and Respect for Founder Ideas",
+              "points": [
+                "Mentors agree to treat founder business plans, financial figures, and confidential documents shared during sessions respectfully and responsibly.",
+                "Mentors must not misuse confidential founder information or bypass platform session policies."
+              ]
+            },
+            {
+              "heading": "4. Sessions, Availability, Meeting Modes & Fees",
+              "points": [
+                "Mentors must provide accurate meeting links or physical venue details when accepting session requests and maintain agreed session schedules.",
+                "Demo/sandbox payments are simulated in prototype mode; any live settlement or cancellation/refund policies follow the published platform rules."
+              ]
+            },
+            {
+              "heading": "5. Data Loss and Information Security",
+              "points": [
+                "Udyora takes reasonable security measures but does not guarantee uninterrupted platform uptime or permanent storage against technical failures.",
+                "Mentors should maintain independent records of their own scheduling and session notes where needed."
+              ]
+            },
+            {
+              "heading": "6. Limitation of Liability",
+              "points": [
+                "To the maximum extent permitted by law, Udyora is not liable for indirect, incidental, or consequential losses resulting from mentoring interactions, missed sessions, or third-party actions.",
+                "Nothing in these terms excludes liability that cannot legally be excluded under applicable law."
+              ]
+            },
+            {
+              "heading": "7. Acceptance of Terms",
+              "points": [
+                "You confirm that your mentor profile details and domain expertise are accurate.",
+                "You agree to uphold ethical mentoring standards and provide accurate session details.",
+                "You agree to participate on Udyora at your own discretion and responsibility."
+              ]
+            }
+          ]
+        },
+        "distributor": {
+          "title": "4. Distributor Terms & Conditions and Disclaimer",
+          "acceptAll": "I Agree — Accept Distributor Terms & Conditions",
+          "modalTitle": "Distributor Terms & Conditions and Disclaimer",
+          "modalFooter": "By clicking \"I Agree\", you acknowledge and accept these Distributor Terms & Conditions.",
+          "sections": [
+            {
+              "heading": "1. Accuracy of Company, Service Districts & Catalogue Details",
+              "points": [
+                "Distributors are solely responsible for the accuracy of their registered company name, GST/trade eligibility, service districts, business domains, and contact details.",
+                "Udyora connects buyers (distributors) with sellers (founders) and does not guarantee product quality, statutory compliance, or supply continuity on behalf of any party."
+              ]
+            },
+            {
+              "heading": "2. Commercial Orders, Payment Terms & Financial Risks",
+              "points": [
+                "Distributors are responsible for independently verifying product specifications, wholesale pricing, Minimum Order Quantities (MOQ), stock availability, and agreed payment terms before placing purchase orders.",
+                "Udyora is not liable for commercial losses, delayed deliveries, defective goods, credit defaults, or payment disputes between distributors and founders."
+              ]
+            },
+            {
+              "heading": "3. Data Loss and Information Security",
+              "points": [
+                "While Udyora protects platform records using reasonable safeguards, it does not guarantee uninterrupted access or permanent storage against technical failures.",
+                "Distributors are advised to keep independent copies of invoices, purchase orders, and dispatch records."
+              ]
+            },
+            {
+              "heading": "4. Third-Party Interactions & Independent Contracting",
+              "points": [
+                "All enquiries, purchase orders, payment terms, and fulfilment arrangements are strictly between the distributor and the respective founder/seller.",
+                "Udyora acts only as a discovery and coordination platform and is not a party to buyer-seller commercial contracts."
+              ]
+            },
+            {
+              "heading": "5. Demo Payments & Settlement Guidelines",
+              "points": [
+                "Simulated demo payments in prototype mode do not represent real fund transfers.",
+                "Where live gateway settlements or deferred payment terms (e.g., Net 15 / Cash on Delivery) are configured, distributors must honour agreed settlement schedules."
+              ]
+            },
+            {
+              "heading": "6. Limitation of Liability",
+              "points": [
+                "To the maximum extent permitted by applicable law, Udyora is not liable for indirect, incidental, or consequential commercial losses arising from orders, supply delays, or third-party representations.",
+                "Nothing in these terms excludes liability that cannot legally be excluded under applicable law."
+              ]
+            },
+            {
+              "heading": "7. Acceptance of Terms",
+              "points": [
+                "You confirm that your company, region, and distribution credentials are accurate.",
+                "You accept responsibility for independent due diligence on orders, payments, and supplier agreements.",
+                "You agree to use Udyora at your own business discretion and risk."
+              ]
+            }
+          ]
+        }
+      },
+      "sections": [
+        {
+          "heading": "1. Accuracy of Information and Business Ideas",
+          "points": [
+            "Founders are solely responsible for the accuracy, originality, legality, and completeness of the business ideas, proposals, documents, and information they submit.",
+            "Udyora does not verify, guarantee, or endorse the accuracy, feasibility, originality, profitability, or success of any business idea.",
+            "Any decisions made based on information available on the platform are entirely at the user's own discretion and risk."
+          ]
+        },
+        {
+          "heading": "2. Financial Risks and Losses",
+          "points": [
+            "Udyora is not responsible or liable for any financial loss, investment loss, business failure, transaction dispute, or monetary damage arising from interactions, agreements, investments, or business activities conducted through the platform.",
+            "Founders are responsible for independently evaluating investors, distributors, suppliers, mentors, and other business partners before entering into financial commitments.",
+            "Udyora does not guarantee funding, revenue, profits, investment returns, or business success."
+          ]
+        },
+        {
+          "heading": "3. Data Loss and Information Security",
+          "points": [
+            "Although Udyora takes reasonable measures to protect platform information, it does not guarantee uninterrupted access, permanent data storage, or complete protection against data loss, unauthorized access, technical failures, or cyber incidents.",
+            "Udyora shall not be held responsible for losses resulting from data corruption, accidental deletion, system failures, or circumstances beyond its reasonable control.",
+            "Founders are encouraged to maintain independent backups of important business information and documents."
+          ]
+        },
+        {
+          "heading": "4. Third-Party Interactions",
+          "points": [
+            "Udyora acts as a platform connecting founders with mentors, investors, distributors, and other business participants.",
+            "Udyora is not responsible for the conduct, representations, services, commitments, or agreements of third parties.",
+            "Any agreement or transaction between founders and other users is entered into at their own risk."
+          ]
+        },
+        {
+          "heading": "5. No Guarantee of Business Success",
+          "points": [
+            "Udyora provides networking, mentorship, business support, and related platform facilities.",
+            "These services do not constitute a guarantee of business success, funding approval, market acceptance, or commercial viability.",
+            "Founders are responsible for their own business strategies and decisions."
+          ]
+        },
+        {
+          "heading": "6. Limitation of Liability",
+          "points": [
+            "To the maximum extent permitted by applicable law, Udyora and its operators shall not be liable for indirect, incidental, special, or consequential losses arising from the use of the platform, including financial losses, loss of business opportunities, data loss, or reliance on inaccurate information submitted by users.",
+            "Nothing in these terms excludes liability that cannot legally be excluded under applicable law."
+          ]
+        },
+        {
+          "heading": "7. Acceptance of Terms",
+          "points": [
+            "You have read and understood these Terms and Conditions.",
+            "You accept responsibility for your business ideas, information, decisions, and financial activities.",
+            "You understand that Udyora does not guarantee the accuracy or success of your business idea.",
+            "You agree to use the platform at your own discretion and risk."
+          ]
+        }
+      ]
+    },
     "haveAccount": "Already have an account?",
     "loginLink": "Login",
     "submit": "Register",
@@ -268,7 +542,9 @@
       "companyRequired": "Company or agency name is required.",
       "regionRequired": "Distribution region is required.",
       "duplicateMobile": "An account with this mobile number already exists.",
-      "duplicateEmail": "An account with this email address already exists."
+      "duplicateEmail": "An account with this email address already exists.",
+      "customDomainRequired": "Please type your primary business domain.",
+      "termsRequired": "Please tick every Terms & Conditions checklist item and click I Agree before registering."
     }
   },
   "translation": {
