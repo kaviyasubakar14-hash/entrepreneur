@@ -19,6 +19,7 @@ import complianceRoutes from './routes/complianceRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import navigationRoutes, { getNavigationSarvamStatus } from './routes/navigationRoutes.js';
 import paymentRoutes, { getPaymentGatewayStatus } from './routes/paymentRoutes.js';
+import intelligenceRoutes from './routes/intelligenceRoutes.js';
 
 const PORT = Number(process.env.PORT) || 5000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -115,6 +116,7 @@ app.use('/api/compliance', complianceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/navigation', navigationRoutes);
 app.use('/api/payments', paymentRoutes);
+app.use('/api/intelligence', intelligenceRoutes);
 
 // Secure Gemini dynamic UI translation endpoint (preserved)
 const ai = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
@@ -178,10 +180,13 @@ app.post('/api/translate', async (req, res) => {
   }
 });
 
-// Centralized error handler
+// Centralized error handler (never leaks raw internal details on 500s)
 app.use((err, _req, res, _next) => {
   console.error('[Udyora Backend Error]:', err?.message || err);
-  res.status(err.status || 500).json({ error: err.message || 'Internal server error' });
+  const status = Number(err?.status) || 500;
+  res.status(status).json({
+    error: status >= 500 ? 'Internal server error' : err?.message || 'Request error',
+  });
 });
 
 const server = app.listen(PORT, '127.0.0.1', () => {

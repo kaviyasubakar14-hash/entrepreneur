@@ -25,6 +25,7 @@ import {
 } from './aiContent';
 import {
   fetchAllSchemesApi,
+  fetchDomainComplianceApi,
   loadJsonState,
   recommendSchemesApi,
   saveJsonState,
@@ -61,6 +62,45 @@ export default function ComplianceFundingPage({
   const [recommended, setRecommended] = useState(savedRecs);
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState('');
+  const [domainCompliance, setDomainCompliance] = useState(null);
+
+  // Pre-fill founder's real business context & load domain-specific compliance evaluation
+  useEffect(() => {
+    let active = true;
+    const details = currentUser?.details || {};
+    const inferredBiz = [
+      activeBusiness?.business_name || details.businessName || '',
+      activeBusiness?.category || details.businessCategory || details.industry || '',
+    ]
+      .filter(Boolean)
+      .join(' — ');
+    const inferredLoc = [currentUser?.city, currentUser?.state].filter(Boolean).join(', ') || 'Tamil Nadu';
+
+    if (inferredBiz) {
+      setBusinessContext((prev) => prev || inferredBiz);
+      setSchemeForm((prev) => ({
+        ...prev,
+        businessType: prev.businessType || activeBusiness?.category || details.businessCategory || details.industry || '',
+        location: prev.location === 'Tamil Nadu' && inferredLoc ? inferredLoc : prev.location,
+        investment:
+          prev.investment ||
+          (activeBusiness?.estimated_investment ? `₹${Number(activeBusiness.estimated_investment).toLocaleString('en-IN')}` : ''),
+      }));
+    }
+
+    if (section === 'compliance' && currentUser?.role && ['founder', 'admin'].includes(currentUser.role)) {
+      fetchDomainComplianceApi()
+        .then((res) => {
+          if (active && res && Array.isArray(res.requirements)) {
+            setDomainCompliance(res);
+          }
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [section, currentUser?.id, currentUser?.role, currentUser?.city, currentUser?.state, activeBusiness?.business_id, activeBusiness?.business_name, activeBusiness?.category, activeBusiness?.estimated_investment]);
 
   // Tailored Compliance / Funding Q&A helper
   const [question, setQuestion] = useState('');
@@ -185,14 +225,18 @@ export default function ComplianceFundingPage({
           businessContext ? `Business: ${businessContext}. ` : ''
         }${question.trim()}`,
       });
+      const providerUsed = res?.provider || res?.providerUsed || 'gemini';
+      const modelUsed = res?.provider || res?.modelUsed || 'gemini-3.5-flash-lite';
       onProviderUsed?.({
-        providerUsed: res.providerUsed,
-        modelUsed: res.modelUsed,
-        fallbackUsed: res.fallbackUsed,
+        providerUsed,
+        modelUsed,
+        fallbackUsed: Boolean(res?.fallbackUsed),
       });
       setAiReply({
-        ...res.data,
-        providerUsed: res.providerUsed,
+        answer: res?.answer || res?.data?.answer || '',
+        tomorrowActions: Array.isArray(res?.data?.tomorrowActions) ? res.data.tomorrowActions : [],
+        providerUsed,
+        detectedLanguage: res?.detectedLanguage || res?.language || language,
       });
     } catch (err) {
       setError(err?.message || 'Could not load AI guidance.');
@@ -301,19 +345,40 @@ export default function ComplianceFundingPage({
 
           <div className="space-y-6">
             <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">
-              <h2 className="mb-3 text-base font-semibold text-[#1E3529]">
-                Common Licences Information
-              </h2>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-semibold text-[#1E3529]">
+                  {domainCompliance?.context?.primaryDomainLabel
+                    ? `Licences for ${domainCompliance.context.primaryDomainLabel}`
+                    : 'Domain-Specific Licences Reference'}
+                </h2>
+                {domainCompliance?.summary && (
+                  <span className="rounded-full bg-[#E8F3EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#315C49]">
+                    {domainCompliance.summary.completedCount}/{domainCompliance.requirements.length} Done
+                  </span>
+                )}
+              </div>
               <div className="space-y-3">
-                {LICENCES_DATA.map((lic) => (
+                {(domainCompliance?.requirements?.length > 0
+                  ? domainCompliance.requirements.slice(0, 8).map((req) => ({
+                      key: req.id,
+                      name: req.title,
+                      authority: req.authority || req.category?.toUpperCase(),
+                      whenNeeded: req.applicabilityReason || req.description,
+                      costNote: req.estimatedFee || (req.category === 'mandatory' ? 'Mandatory for this domain' : 'Conditional / recommended'),
+                      lastUpdated: req.lastVerified || 'Verify on official portal',
+                      sourceUrl: req.officialPortal || '',
+                      category: req.category,
+                    }))
+                  : LICENCES_DATA.map((lic) => ({ ...lic, key: lic.name }))
+                ).map((lic) => (
                   <div
-                    key={lic.name}
+                    key={lic.key}
                     className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-3.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-sm font-semibold text-[#315C49]">{lic.name}</h3>
                       <span className="text-[11px] text-[#1E3529]/65">
-                        Last checked: {lic.lastUpdated}
+                        {lic.category ? `${lic.category.toUpperCase()} · ` : ''}Last checked: {lic.lastUpdated}
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs font-medium text-[#1E3529]/75">{lic.authority}</p>
@@ -328,19 +393,24 @@ export default function ComplianceFundingPage({
                         <ClipboardCheck className="h-3.5 w-3.5" />
                         <span>View Eligibility</span>
                       </button>
-                      <a
-                        href={lic.sourceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
-                      >
-                        <span>Official Portal</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </a>
+                      {lic.sourceUrl && (
+                        <a
+                          href={lic.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#315C49] underline"
+                        >
+                          <span>Official Portal</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
+              <p className="mt-3 text-[11px] text-[#1E3529]/65">
+                General guidance only — confirm final legal, tax, and licensing applicability with official portals or a qualified CA/advisor.
+              </p>
             </section>
 
             <section className="rounded-2xl border border-[#315C49]/20 bg-white p-5 shadow-xs">

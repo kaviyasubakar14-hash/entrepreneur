@@ -15,19 +15,25 @@ import {
   generateActionChecklistApi,
   generateBusinessPlanApi,
   loadJsonState,
+  saveBusinessPlanApi,
   saveJsonState,
 } from './aiService';
 import { FormattedText, TomorrowActionPlan } from './AiLayout';
 
 const PLAN_SECTIONS = [
+  { key: 'executive_summary', title: 'Executive Summary' },
   { key: 'business_overview', title: '1. Business Overview' },
   { key: 'products_and_services', title: '2. Products & Services' },
   { key: 'target_market', title: '3. Target Market' },
-  { key: 'marketing_approach', title: '4. Marketing Approach' },
-  { key: 'investment_plan', title: '5. Project Cost & Investment Plan' },
-  { key: 'estimated_expenses', title: '6. Estimated Monthly Expenses' },
-  { key: 'revenue_assumptions', title: '7. Financial & Revenue Projections' },
-  { key: 'growth_strategy', title: '8. Growth Strategy' },
+  { key: 'competitor_analysis', title: '4. Competitor Analysis' },
+  { key: 'marketing_approach', title: '5. Marketing Approach' },
+  { key: 'operational_requirements', title: '6. Operational Requirements' },
+  { key: 'investment_plan', title: '7. Project Cost & Investment Plan' },
+  { key: 'estimated_expenses', title: '8. Estimated Monthly Expenses' },
+  { key: 'revenue_assumptions', title: '9. Financial & Revenue Projections' },
+  { key: 'risk_analysis', title: '10. Risk Analysis' },
+  { key: 'growth_strategy', title: '11. Growth Strategy' },
+  { key: 'implementation_roadmap', title: '12. Implementation Roadmap' },
 ];
 
 export default function BusinessPlanPage({ language, onProviderUsed }) {
@@ -51,8 +57,37 @@ export default function BusinessPlanPage({ language, onProviderUsed }) {
   const [checklist, setChecklist] = useState(savedChecklist || null);
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [loadingChecklist, setLoadingChecklist] = useState(false);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [saveNotice, setSaveNotice] = useState({ type: '', text: '' });
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+
+  async function handleSavePlanToAccount() {
+    if (!plan || savingPlan) return;
+    setSavingPlan(true);
+    setSaveNotice({ type: '', text: '' });
+    try {
+      const budgetDigits = Number(String(form.budget || '').replace(/[^0-9.]/g, '')) || 0;
+      await saveBusinessPlanApi({
+        businessIdea: `${plan.title || form.businessName || form.idea}\n\n${plan.executive_summary || plan.business_overview || form.idea}`,
+        targetMarket: plan.target_market || form.targetCustomers || '',
+        businessModel: plan.revenue_assumptions || plan.products_and_services || '',
+        estimatedCost: budgetDigits,
+        status: 'active',
+      });
+      setSaveNotice({
+        type: 'success',
+        text: 'Saved to your HexaHive Business Plans. View it anytime on your Founder Dashboard.',
+      });
+    } catch (err) {
+      setSaveNotice({
+        type: 'error',
+        text: err?.message || 'Unable to save business plan to your account.',
+      });
+    } finally {
+      setSavingPlan(false);
+    }
+  }
 
   function updateField(field, value) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -343,7 +378,16 @@ export default function BusinessPlanPage({ language, onProviderUsed }) {
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSavePlanToAccount}
+                  disabled={savingPlan}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#315C49] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#254738] disabled:opacity-50"
+                >
+                  {savingPlan ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  <span>{savingPlan ? 'Saving...' : 'Save to My Plans'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleCopy}
@@ -368,8 +412,20 @@ export default function BusinessPlanPage({ language, onProviderUsed }) {
               </div>
             </div>
 
+            {saveNotice.text && (
+              <div
+                className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                  saveNotice.type === 'error'
+                    ? 'border-red-200 bg-red-50 text-red-800'
+                    : 'border-[#315C49]/25 bg-[#E8F3EC] text-[#1E3529]'
+                }`}
+              >
+                {saveNotice.text}
+              </div>
+            )}
+
             <div className="grid gap-4 md:grid-cols-2">
-              {PLAN_SECTIONS.map((sec) => (
+              {PLAN_SECTIONS.filter((sec) => Boolean(plan[sec.key])).map((sec) => (
                 <div
                   key={sec.key}
                   className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-4"

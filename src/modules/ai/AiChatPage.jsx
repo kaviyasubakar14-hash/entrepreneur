@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
@@ -25,7 +26,9 @@ import {
   createChatThread,
   deleteAiConversationApi,
   deriveThreadTitle,
+  executeConfirmedAiActionApi,
   fetchAiConversationsApi,
+  fetchBusinessIntelligenceContextApi,
   generateSarvamTtsAudio,
   getVoiceCapabilities,
   loadActiveThreadId,
@@ -55,7 +58,51 @@ function formatShortTime(isoString) {
 
 export default function AiChatPage({ userId = '', language, backendStatus, onProviderUsed }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
   const copy = UI_COPY[language] || UI_COPY.en;
+  const [bizContext, setBizContext] = useState(null);
+  const [executedActions, setExecutedActions] = useState({});
+  const [actionBusyKey, setActionBusyKey] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    if (!userId) return undefined;
+    fetchBusinessIntelligenceContextApi()
+      .then((ctx) => {
+        if (active && ctx) setBizContext(ctx);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  useEffect(() => {
+    const incoming = location.state?.initialPrompt;
+    if (incoming && typeof incoming === 'string') {
+      setInput(incoming);
+    }
+  }, [location.state?.initialPrompt]);
+
+  async function handleConfirmSuggestedAction(actionKey, action) {
+    if (!action || action.type === 'navigate') {
+      if (action?.route) navigate(action.route);
+      return;
+    }
+    setActionBusyKey(actionKey);
+    try {
+      await executeConfirmedAiActionApi({
+        actionType: action.type,
+        payload: action.payload || {},
+      });
+      setExecutedActions((prev) => ({ ...prev, [actionKey]: 'done' }));
+    } catch (err) {
+      setError(err?.message || 'Unable to execute confirmed action.');
+    } finally {
+      setActionBusyKey('');
+    }
+  }
 
   const localizedQuestions = useMemo(
     () => [
@@ -381,6 +428,8 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
         isPreview: Boolean(response?.isPreview),
         isStreaming: false,
         detectedLanguage: response?.language || response?.detectedLanguage || language,
+        suggestedActions: Array.isArray(response?.suggestedActions) ? response.suggestedActions : [],
+        contextUsed: Boolean(response?.contextUsed),
         providerUsed,
         modelUsed,
         fallbackUsed: Boolean(response?.fallbackUsed),
@@ -757,6 +806,43 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
           </div>
         </div>
 
+        {/* Compact Connected Business Context Strip */}
+        {bizContext?.business && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-[#315C49]/10 bg-[#F7FBF8] px-4 py-2 text-[11px] text-[#1E3529]">
+            <span className="font-semibold text-[#315C49]">
+              Connected: {bizContext.business.name}
+            </span>
+            {bizContext.business.domainLabel && (
+              <span className="rounded-full bg-[#E8F3EC] px-2 py-0.5 text-[#315C49]">
+                {bizContext.business.domainLabel}
+              </span>
+            )}
+            {bizContext.financials?.hasData && (
+              <span className="rounded-full bg-white border border-[#315C49]/15 px-2 py-0.5">
+                Net Profit: ₹{Number(bizContext.financials.netProfit || 0).toLocaleString('en-IN')}
+              </span>
+            )}
+            {bizContext.inventory?.lowStockCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSend('Review my low stock items and suggest restocking priorities.')}
+                className="cursor-pointer rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-medium text-amber-900 hover:bg-amber-100"
+              >
+                {bizContext.inventory.lowStockCount} Low Stock
+              </button>
+            )}
+            {bizContext.compliance?.pendingMandatoryCount > 0 && (
+              <button
+                type="button"
+                onClick={() => handleSend('Which mandatory compliance items are pending for my business?')}
+                className="cursor-pointer rounded-full border border-[#315C49]/25 bg-white px-2 py-0.5 font-medium text-[#315C49] hover:bg-[#E8F3EC]"
+              >
+                {bizContext.compliance.pendingMandatoryCount} Compliance Pending
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Scrollable Message Thread */}
         <div className="flex-1 space-y-5 overflow-y-auto bg-white px-4 py-5 sm:px-6">
           {messages.length === 0 ? (
@@ -942,6 +1028,41 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
                         actions={msg.tomorrowActions}
                         language={msg.detectedLanguage || language}
                       />
+
+                      {Array.isArray(msg.suggestedActions) && msg.suggestedActions.length > 0 && (
+                        <div className="mt-3 flex flex-wrap gap-2 border-t border-[#315C49]/15 pt-2.5">
+                          {msg.suggestedActions.map((act, idx) => {
+                            const actionKey = `${msg.id}-${idx}`;
+                            const done = executedActions[actionKey] === 'done';
+                            const busy = actionBusyKey === actionKey;
+                            return (
+                              <button
+                                key={actionKey}
+                                type="button"
+                                disabled={done || busy}
+                                onClick={() => handleConfirmSuggestedAction(actionKey, act)}
+                                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition ${
+                                  done
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                    : act.type === 'navigate'
+                                    ? 'border-[#315C49]/25 bg-white text-[#315C49] hover:bg-[#E8F3EC]'
+                                    : 'border-[#315C49] bg-[#315C49] text-white hover:bg-[#254738]'
+                                } disabled:opacity-60`}
+                              >
+                                <span>
+                                  {done
+                                    ? 'Confirmed & Saved'
+                                    : busy
+                                    ? 'Saving...'
+                                    : act.type === 'navigate'
+                                    ? act.label
+                                    : `Confirm: ${act.label}`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

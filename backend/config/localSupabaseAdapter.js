@@ -39,6 +39,7 @@ const ALL_TABLES = [
   'notifications',
   'compliance_records',
   'compliance_documents',
+  'ai_insight_states',
 ];
 
 function futureDateISO(daysAhead) {
@@ -978,12 +979,32 @@ class LocalQueryBuilder {
         return { data: projected, error: null };
       }
 
+const PRIMARY_KEY_BY_TABLE = {
+  businesses: 'business_id',
+  daily_stock_records: 'record_id',
+  production_batches: 'batch_id',
+  product_recipes: 'recipe_id',
+  raw_materials: 'material_id',
+  employees: 'employee_id',
+  utility_bills: 'bill_id',
+  expense_categories: 'category_id',
+  admin_audit_logs: 'audit_id',
+};
+
+function ensurePrimaryKey(tableName, item) {
+  const generatedId = item.id || crypto.randomUUID();
+  const customPk = PRIMARY_KEY_BY_TABLE[tableName];
+  if (customPk && !item[customPk]) {
+    return { id: generatedId, [customPk]: generatedId, ...item };
+  }
+  return { id: generatedId, ...item };
+}
+
       if (this.op === 'insert') {
         const inserted = [];
         for (const item of this.payload) {
           const row = {
-            id: item.id || crypto.randomUUID(),
-            ...item,
+            ...ensurePrimaryKey(this.tableName, item),
             created_at: item.created_at || now,
             updated_at: item.updated_at || now,
           };
@@ -1040,8 +1061,7 @@ class LocalQueryBuilder {
             affected.push(table[idx]);
           } else {
             const newRow = {
-              id: item.id || crypto.randomUUID(),
-              ...item,
+              ...ensurePrimaryKey(this.tableName, item),
               created_at: item.created_at || now,
               updated_at: now,
             };

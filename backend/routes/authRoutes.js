@@ -12,7 +12,7 @@ import {
 
 const router = express.Router();
 const SUPPORTED_LANG_CODES = ['en', 'ta', 'te', 'kn', 'hi'];
-const ALLOWED_ROLES = ['founder', 'mentor', 'distributor', 'admin'];
+const ALLOWED_ROLES = ['founder', 'mentor', 'distributor'];
 
 function normalizeLangCode(input) {
   const map = {

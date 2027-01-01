@@ -27,7 +27,14 @@ router.get('/dashboard', requireAuth, async (req, res) => {
             .eq('business_id', activeBusiness.business_id)
             .order('sale_date', { ascending: false })
         : Promise.resolve({ data: [] }),
-      supabaseAdmin.from('expenses').select('*').eq('user_id', userId).order('expense_date', { ascending: false }),
+      activeBusiness
+        ? supabaseAdmin
+            .from('expenses')
+            .select('*')
+            .eq('user_id', userId)
+            .eq('business_id', activeBusiness.business_id)
+            .order('expense_date', { ascending: false })
+        : Promise.resolve({ data: [] }),
       supabaseAdmin.from('notifications').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(10),
     ]);
 
@@ -489,35 +496,51 @@ router.delete('/sales/:id', requireAuth, async (req, res) => {
   }
 });
 
-// Expenses CRUD
+// Expenses CRUD — scoped to active confirmed business when present
 router.get('/expenses', requireAuth, async (req, res) => {
-  const { data, error } = await supabaseAdmin
-    .from('expenses')
-    .select('*')
-    .eq('user_id', req.user.id)
-    .order('expense_date', { ascending: false });
-  if (error) return res.status(400).json({ error: error.message });
-  return res.json({ expenses: data || [] });
+  try {
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    let query = supabaseAdmin
+      .from('expenses')
+      .select('*')
+      .eq('user_id', req.user.id);
+    if (activeBusiness) {
+      query = query.eq('business_id', activeBusiness.business_id);
+    }
+    const { data, error } = await query.order('expense_date', { ascending: false });
+    if (error) return res.status(400).json({ error: error.message });
+    return res.json({ expenses: data || [] });
+  } catch (err) {
+    console.error('[founder/expenses GET] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to load expenses.' });
+  }
 });
 
 router.post('/expenses', requireAuth, async (req, res) => {
-  const { category, amount = 0, description = '', expenseDate } = req.body || {};
-  if (!String(category || '').trim()) {
-    return res.status(400).json({ error: 'Expense category is required.' });
+  try {
+    const { category, amount = 0, description = '', expenseDate } = req.body || {};
+    if (!String(category || '').trim()) {
+      return res.status(400).json({ error: 'Expense category is required.' });
+    }
+    const activeBusiness = await getActiveConfirmedBusiness(req.user.id);
+    const { data, error } = await supabaseAdmin
+      .from('expenses')
+      .insert({
+        user_id: req.user.id,
+        business_id: activeBusiness?.business_id || null,
+        category: String(category).trim(),
+        amount: Math.max(0, Number(amount) || 0),
+        description: String(description).trim(),
+        expense_date: expenseDate || new Date().toISOString().slice(0, 10),
+      })
+      .select()
+      .single();
+    if (error) return res.status(400).json({ error: error.message });
+    return res.status(201).json({ expense: data });
+  } catch (err) {
+    console.error('[founder/expenses POST] error:', err?.message || err);
+    return res.status(500).json({ error: 'Unable to record expense.' });
   }
-  const { data, error } = await supabaseAdmin
-    .from('expenses')
-    .insert({
-      user_id: req.user.id,
-      category: String(category).trim(),
-      amount: Math.max(0, Number(amount) || 0),
-      description: String(description).trim(),
-      expense_date: expenseDate || new Date().toISOString().slice(0, 10),
-    })
-    .select()
-    .single();
-  if (error) return res.status(400).json({ error: error.message });
-  return res.status(201).json({ expense: data });
 });
 
 router.delete('/expenses/:id', requireAuth, async (req, res) => {

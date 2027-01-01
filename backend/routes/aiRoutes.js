@@ -6,8 +6,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../config/supabase.js';
-import { requireAuth } from '../middleware/authMiddleware.js';
+import { requireAuth, requireRole } from '../middleware/authMiddleware.js';
 import { getActiveConfirmedBusiness } from './businessesRoutes.js';
+import {
+  buildFounderBusinessContext,
+  formatContextForAiPrompt,
+  loadVerifiedSchemes,
+  matchVerifiedSchemes,
+} from '../services/businessIntelligenceService.js';
 import {
   CLARIFY_LANGUAGE_MESSAGE,
   SUPPORTED_LANGUAGES,
@@ -17,17 +23,6 @@ import {
 const router = express.Router();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-const SCHEMES_PATH = path.resolve(__dirname, '../../server/data/schemes.json');
-function loadVerifiedSchemes() {
-  try {
-    const raw = fs.readFileSync(SCHEMES_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
 
 function parseJsonResponse(text) {
   const cleaned = String(text || '')
@@ -233,22 +228,44 @@ router.post('/chat', requireAuth, async (req, res) => {
     const langMeta = SUPPORTED_LANGUAGES[detectedLanguage] || SUPPORTED_LANGUAGES.en;
     const responseLanguage = langMeta.code;
 
-    // Optionally attach ONLY this authenticated user's confirmed active business
-    let activeBiz = null;
+    // Retrieve ONLY this authenticated user's real business intelligence context & recent thread turns
+    let bizCtx = null;
+    let recentHistoryText = '';
     if (supabaseAdmin) {
-      activeBiz = await getActiveConfirmedBusiness(userId).catch(() => null);
+      bizCtx = await buildFounderBusinessContext(userId, req.profile).catch(() => null);
+      if (existingTitle) {
+        const { data: prevRows } = await supabaseAdmin
+          .from('ai_chat_history')
+          .select('message, response, created_at')
+          .eq('user_id', userId)
+          .eq('conversation_id', activeConversationId)
+          .order('created_at', { ascending: false })
+          .limit(5);
+        if (Array.isArray(prevRows) && prevRows.length > 0) {
+          recentHistoryText = prevRows
+            .reverse()
+            .map((r) => `Founder: ${String(r.message || '').slice(0, 300)}\nCo-Founder: ${String(r.response || '').slice(0, 400)}`)
+            .join('\n\n');
+        }
+      }
     }
-    const safeBizContext =
-      businessContext ||
-      (activeBiz
-        ? `${activeBiz.business_name} (${activeBiz.category}): ${activeBiz.description || ''}`
-        : '');
 
-    // 2. Enforce exact system instructions for same-language response & natural language tolerance
+    const activeBiz = bizCtx?.business
+      ? { business_id: bizCtx.business.id, business_name: bizCtx.business.name, category: bizCtx.business.category }
+      : await getActiveConfirmedBusiness(userId).catch(() => null);
+
+    const groundedBizContext = [
+      bizCtx ? formatContextForAiPrompt(bizCtx) : '',
+      businessContext ? `Additional context provided by founder: ${String(businessContext).slice(0, 400)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    // 2. Enforce exact system instructions for same-language response, grounded facts & decision support
     const systemInstruction = [
-      `You are Udyora's multilingual business guidance assistant.`,
+      `You are HexaHive (Udyora)'s intelligent AI Co-Founder and multilingual business companion for entrepreneurs.`,
       ``,
-      `Your responsibility is to understand customers and provide useful business guidance in their own language.`,
+      `Your responsibility is to understand the founder's real business context and provide practical, honest, actionable guidance in their own language.`,
       ``,
       `Always detect the language of the latest customer message.`,
       `Detected language for THIS message: ${langMeta.name} (${langMeta.nativeName}) [code: ${responseLanguage}]${
@@ -257,22 +274,18 @@ router.post('/chat', requireAuth, async (req, res) => {
       ``,
       `Understand natural language effortlessly, including spelling mistakes, phonetic typos, SMS shorthand, colloquial expressions, and regional dialect variations across Tamil/Tanglish, Telugu/Tenglish, Kannada/Kanglish, Hindi/Hinglish, and English without criticizing typos.`,
       `Respond in the same language as the customer's message (${langMeta.name} — ${langMeta.nativeName}).`,
+      `Support English, Tamil, Telugu, Kannada and Hindi. Do not automatically switch to English or mix languages unnecessarily.`,
       ``,
-      `Support English, Tamil, Telugu, Kannada and Hindi.`,
-      ``,
-      `Understand regional-language messages written in English letters, including Tanglish and other romanized language inputs.`,
-      ``,
-      `Use natural, grammatically correct and culturally appropriate language.`,
-      ``,
-      `Do not automatically switch to English.`,
-      ``,
-      `Do not mix two languages unnecessarily.`,
-      ``,
-      `Do not provide bilingual responses unless the customer explicitly requests them.`,
-      ``,
-      `Keep your business guidance accurate, practical and easy to understand.`,
-      `Preserve only proper names (like Udyora, Udyam, MUDRA, FSSAI, GST, PMEGP) and official URLs.`,
-      safeBizContext ? `User business context: ${String(safeBizContext).slice(0, 600)}` : '',
+      `CORE OPERATING RULES:`,
+      `- Use the verified business context below directly; DO NOT ask the founder to repeat information already shown there.`,
+      `- Never invent financial statistics, sales, expenses, profit figures, government schemes, deadlines, or licence rules.`,
+      `- Quote exact verified figures from the DB context below. Label any AI projections or rough assumptions clearly as [Estimate].`,
+      `- For business decisions (pricing, expansion, hiring, cost cutting), structure your answer clearly: Situation, Options with pros/cons, Financial/operational implications, Risks, Recommended approach, and Next steps.`,
+      `- For compliance, tax, or funding topics, remind the founder to verify final eligibility on official portals or with a CA — never guarantee loan/subsidy approval.`,
+      `- Never claim you performed an action (created a task, booked a mentor, modified stock) — instead suggest what the founder can confirm or do next in the platform.`,
+      `- Preserve proper names (Udyora, HexaHive, Udyam, MUDRA, FSSAI, GST, PMEGP, NEEDS, UYEGP) and official URLs.`,
+      groundedBizContext ? `\n--- VERIFIED FOUNDER BUSINESS CONTEXT (PRIVATE TO THIS USER) ---\n${groundedBizContext}\n--- END CONTEXT ---` : '',
+      recentHistoryText ? `\n--- RECENT CONVERSATION HISTORY ---\n${recentHistoryText}\n--- END HISTORY ---` : '',
     ]
       .filter((line) => line !== undefined)
       .join('\n');
@@ -342,6 +355,48 @@ router.post('/chat', requireAuth, async (req, res) => {
       }
     }
 
+    // Build safe, confirmation-gated next-step action suggestions grounded in real context
+    const suggestedActions = [];
+    if (bizCtx?.inventory?.lowStockCount > 0 && /stock|inventory|reorder|buy|restock/i.test(cleanMessage)) {
+      suggestedActions.push({
+        type: 'create_task_reminder',
+        label: `Save restock reminder (${bizCtx.inventory.lowStockCount} low-stock item${bizCtx.inventory.lowStockCount > 1 ? 's' : ''})`,
+        payload: {
+          title: 'Restock Low-Inventory Products',
+          message: `Review and reorder: ${bizCtx.inventory.lowStockItems.slice(0, 3).map((i) => `${i.product_name} (${i.quantity} left)`).join(', ')}.`,
+        },
+        route: '/founder-hub/inventory',
+      });
+    }
+    if (bizCtx?.compliance?.pendingMandatoryCount > 0 && /licen|gst|fssai|udyam|compliance|register|permit/i.test(cleanMessage)) {
+      suggestedActions.push({
+        type: 'navigate',
+        label: 'Open Compliance Centre',
+        route: '/founder-hub/compliance',
+      });
+    }
+    if (/mentor|expert|advisor|coach|consult/i.test(cleanMessage)) {
+      suggestedActions.push({
+        type: 'navigate',
+        label: 'Explore Matching Mentors',
+        route: '/mentor/discover',
+      });
+    }
+    if (/distribut|wholesal|retailer|channel|supply/i.test(cleanMessage)) {
+      suggestedActions.push({
+        type: 'navigate',
+        label: 'Explore Matching Distributors',
+        route: '/distributor/discover',
+      });
+    }
+    if (/scheme|loan|fund|subsid|mudra|pmegp|needs|uyegp/i.test(cleanMessage)) {
+      suggestedActions.push({
+        type: 'navigate',
+        label: 'Explore Verified Schemes',
+        route: '/ai/funding',
+      });
+    }
+
     return res.json({
       answer,
       messageId: savedRowId,
@@ -354,6 +409,8 @@ router.post('/chat', requireAuth, async (req, res) => {
       isRomanized: detection.isRomanized,
       provider: GEMINI_MODEL,
       isDemo: false,
+      contextUsed: Boolean(bizCtx?.business),
+      suggestedActions: suggestedActions.slice(0, 3),
     });
   } catch (err) {
     console.error('[ai/chat] error:', err?.message || err);
@@ -515,7 +572,7 @@ router.get('/history', requireAuth, async (req, res) => {
 
 // POST /api/ai/business/analyze
 // Validates and evaluates a founder's business idea using Gemini without activating/saving it.
-router.post('/business/analyze', requireAuth, async (req, res) => {
+router.post('/business/analyze', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const {
@@ -556,6 +613,8 @@ router.post('/business/analyze', requireAuth, async (req, res) => {
       ``,
       `Return JSON with EXACTLY these keys:`,
       `{`,
+      `  "verdict": "Go | Fix First | Rethink (be honest — do NOT blindly approve unrealistic ideas)",`,
+      `  "verdict_summary": "concise honest reason for the verdict and biggest viability factor",`,
       `  "business_name": "concise memorable brand name",`,
       `  "idea_summary": "2-3 sentence clear summary of the business and value proposition",`,
       `  "category": "clean business category string",`,
@@ -566,13 +625,16 @@ router.post('/business/analyze', requireAuth, async (req, res) => {
       `  "selling_price": 80,`,
       `  "profit_per_product": 35,`,
       `  "profit_margin": 44,`,
-      `  "break_even_estimate": "practical monthly break-even estimate sentence",`,
+      `  "operating_expenses_note": "estimated monthly fixed & variable operating expenses [Estimate]",`,
+      `  "break_even_estimate": "practical monthly break-even estimate sentence [Estimate]",`,
       `  "target_customers": ["segment 1", "segment 2", "segment 3"],`,
-      `  "potential_demand": "local demand assessment",`,
+      `  "potential_demand": "local demand assessment clearly separating observation vs assumption",`,
       `  "competitor_research": "key competitors and differentiation",`,
+      `  "growth_opportunities": ["opportunity 1", "opportunity 2"],`,
       `  "risks": ["risk 1", "risk 2", "risk 3"],`,
       `  "recommendations": ["improvement 1", "improvement 2", "improvement 3"],`,
-      `  "assumptions_note": "short note clarifying estimates vs verified local quotes",`,
+      `  "verified_inputs": ["facts directly supplied by the founder"],`,
+      `  "assumptions_note": "clear distinction between founder inputs, assumptions, and AI-generated [Estimate] figures",`,
       `  "tomorrow_actions": ["step 1", "step 2", "step 3"]`,
       `}`,
     ].join('\n');
@@ -619,6 +681,9 @@ router.post('/business/analyze', requireAuth, async (req, res) => {
       fallbackUsed: false,
       data: {
         ...parsed,
+        verdict: ['Go', 'Fix First', 'Rethink'].includes(parsed.verdict) ? parsed.verdict : 'Fix First',
+        verdict_summary: String(parsed.verdict_summary || '').trim(),
+        operating_expenses_note: String(parsed.operating_expenses_note || '').trim(),
         business_name: String(parsed.business_name || String(idea).trim().slice(0, 60)).trim(),
         idea_summary: String(parsed.idea_summary || String(idea).trim()).trim(),
         category: String(parsed.category || category || 'Other').trim(),
@@ -630,6 +695,8 @@ router.post('/business/analyze', requireAuth, async (req, res) => {
         profit_per_product: profitPerUnit,
         profit_margin: profitMargin,
         target_customers: Array.isArray(parsed.target_customers) ? parsed.target_customers : [],
+        growth_opportunities: Array.isArray(parsed.growth_opportunities) ? parsed.growth_opportunities : [],
+        verified_inputs: Array.isArray(parsed.verified_inputs) ? parsed.verified_inputs : [],
         risks: Array.isArray(parsed.risks) ? parsed.risks : [],
         recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
         tomorrow_actions: Array.isArray(parsed.tomorrow_actions) ? parsed.tomorrow_actions : [],
@@ -670,7 +737,7 @@ router.post('/config', requireAuth, (req, res) => {
 });
 
 // POST /api/ai/business/plan
-router.post('/business/plan', requireAuth, async (req, res) => {
+router.post('/business/plan', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const {
@@ -712,15 +779,20 @@ router.post('/business/plan', requireAuth, async (req, res) => {
       `Return JSON with EXACTLY these keys:`,
       `{`,
       `  "title": "concise title including business name",`,
+      `  "executive_summary": "sharp 2-3 sentence executive summary",`,
       `  "business_overview": "clear overview paragraph",`,
       `  "products_and_services": "offerings, packs, and pricing summary",`,
       `  "target_market": "target segments and demand note",`,
+      `  "competitor_analysis": "direct and indirect alternatives and competitive advantage",`,
       `  "marketing_approach": "practical local & digital customer acquisition plan",`,
-      `  "investment_plan": "estimated startup project cost breakdown in INR",`,
-      `  "estimated_expenses": "estimated monthly operating expenses in INR",`,
-      `  "revenue_assumptions": "realistic monthly sales & margin assumptions in INR",`,
+      `  "operational_requirements": "equipment, suppliers, staff, licences & daily operations",`,
+      `  "investment_plan": "estimated startup project cost breakdown in INR [Estimate]",`,
+      `  "estimated_expenses": "estimated monthly operating expenses in INR [Estimate]",`,
+      `  "revenue_assumptions": "realistic monthly sales & margin assumptions in INR [Estimate]",`,
+      `  "risk_analysis": "top practical risks and concrete mitigations",`,
       `  "growth_strategy": "6 to 12 month growth roadmap",`,
-      `  "loan_application_draft": "ready-to-use bank loan application summary paragraph with purpose, project cost, own contribution, and suitable scheme note",`,
+      `  "implementation_roadmap": "30-day, 60-day, and 90-day implementation milestones",`,
+      `  "loan_application_draft": "ready-to-use bank loan application summary paragraph with purpose, project cost, own contribution, and suitable scheme note (never guarantee approval)",`,
       `  "assumptions_note": "brief note clarifying estimates vs verified local quotes",`,
       `  "tomorrow_actions": ["action 1", "action 2", "action 3"]`,
       `}`,
@@ -749,7 +821,7 @@ router.post('/business/plan', requireAuth, async (req, res) => {
 });
 
 // POST /api/ai/business/checklist
-router.post('/business/checklist', requireAuth, async (req, res) => {
+router.post('/business/checklist', requireAuth, requireRole('founder', 'admin'), async (req, res) => {
   try {
     const { language = 'en', payload = {} } = req.body || {};
     const { businessName = '', idea = '', category = '', location = '' } = payload || {};
@@ -897,14 +969,23 @@ router.post('/schemes/recommend', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Please enter your business type.' });
     }
 
-    const schemes = loadVerifiedSchemes();
+    const matched = matchVerifiedSchemes({
+      businessType,
+      location,
+      investment,
+      stage,
+      category: `${businessType} ${genderOrCategory}`,
+      limit: 4,
+    });
+    const schemes = matched.length > 0 ? matched : loadVerifiedSchemes().slice(0, 3);
     if (!ai || schemes.length === 0) {
       return res.json({
         providerUsed: 'rag',
         modelUsed: 'verified-schemes-kb',
-        retrievalMethod: 'Verified Schemes Knowledge Base',
+        retrievalMethod: 'Domain-Filtered Verified Schemes Knowledge Base',
         data: {
-          schemes: schemes.slice(0, 3),
+          schemes,
+          disclaimer: 'Informational matching only. Eligibility and approval are decided solely by the implementing agency or bank. Always verify on official portals.',
           tomorrow_actions: [
             'Check eligibility on jansamarth.in with your KYC and project estimate.',
             'Complete Udyam Registration on udyamregistration.gov.in if not registered yet.',

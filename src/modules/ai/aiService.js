@@ -349,6 +349,48 @@ export async function fetchAllSchemesApi() {
   return apiRequest('/ai/schemes');
 }
 
+export async function fetchBusinessIntelligenceContextApi() {
+  if (!getAccessToken()) return null;
+  return apiRequest('/intelligence/context');
+}
+
+export async function fetchProactiveInsightsApi() {
+  if (!getAccessToken()) return null;
+  return apiRequest('/intelligence/insights');
+}
+
+export async function updateInsightStatusApi(insightKey, status, businessId = null) {
+  return apiRequest(`/intelligence/insights/${encodeURIComponent(insightKey)}/status`, {
+    method: 'POST',
+    body: JSON.stringify({ status, businessId }),
+  });
+}
+
+export async function executeConfirmedAiActionApi({ actionType, payload = {} }) {
+  return apiRequest('/intelligence/actions/execute', {
+    method: 'POST',
+    body: JSON.stringify({ actionType, confirmed: true, payload }),
+  });
+}
+
+export async function fetchDomainComplianceApi() {
+  if (!getAccessToken()) return null;
+  return apiRequest('/compliance');
+}
+
+export async function saveBusinessPlanApi(payload) {
+  return apiRequest('/business-plans', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchSavedBusinessPlansApi() {
+  if (!getAccessToken()) return [];
+  const data = await apiRequest('/business-plans');
+  return Array.isArray(data?.businessPlans) ? data.businessPlans : [];
+}
+
 export async function requestAiGeneration({ task, language, payload, history = [] }) {
   return apiRequest('/ai/generate', {
     method: 'POST',

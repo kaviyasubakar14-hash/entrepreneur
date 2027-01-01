@@ -339,7 +339,7 @@
       "bio": "",
       "verification_status": "verified",
       "created_at": "2026-12-28T08:02:21.180Z",
-      "updated_at": "2026-12-30T09:20:11.894Z",
+      "updated_at": "2027-01-01T13:15:40.943Z",
       "account_status": "active",
       "preferred_theme": "light"
     },
@@ -1346,18 +1346,18 @@
       "user_id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
       "title": "Welcome to Udyora",
       "message": "Your mentor account has been created successfully.",
-      "is_read": false,
+      "is_read": true,
       "created_at": "2026-12-30T09:38:50.444Z",
-      "updated_at": "2026-12-30T09:38:50.444Z"
+      "updated_at": "2027-01-01T13:17:34.219Z"
     },
     {
       "id": "ce5150b0-c2db-4e21-9985-c1e1e7df4fb4",
       "user_id": "0310c3a1-67b5-474a-9232-e54bbd63d88b",
       "title": "Profile Updated",
       "message": "Your profile details were updated successfully.",
-      "is_read": false,
+      "is_read": true,
       "created_at": "2026-12-30T09:39:55.172Z",
-      "updated_at": "2026-12-30T09:39:55.172Z"
+      "updated_at": "2027-01-01T13:17:34.219Z"
     }
   ],
   "compliance_records": [],
@@ -1876,5 +1876,6 @@
       "created_at": "2026-12-29T10:38:35.145Z"
     }
   ],
-  "subscriptions": []
+  "subscriptions": [],
+  "ai_insight_states": []
 }

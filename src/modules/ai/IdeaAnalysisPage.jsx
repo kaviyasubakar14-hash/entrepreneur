@@ -289,6 +289,19 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
                   <h2 className="text-lg font-semibold text-[#1E3529]">
                     {analysis.business_name}
                   </h2>
+                  {analysis.verdict && (
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                        analysis.verdict === 'Go'
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          : analysis.verdict === 'Rethink'
+                          ? 'border-rose-300 bg-rose-50 text-rose-800'
+                          : 'border-amber-300 bg-amber-50 text-amber-900'
+                      }`}
+                    >
+                      Verdict: {analysis.verdict}
+                    </span>
+                  )}
                   {analysis.providerUsed && (
                     <span className="rounded-full border border-[#315C49]/25 bg-[#E8F3EC] px-2.5 py-0.5 text-xs font-medium text-[#315C49]">
                       {analysis.providerUsed.toUpperCase()}
@@ -296,6 +309,11 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
                   )}
                 </div>
                 <p className="mt-1 text-sm text-[#1E3529]/85">{analysis.idea_summary}</p>
+                {analysis.verdict_summary && (
+                  <p className="mt-1.5 text-xs font-medium text-[#315C49]">
+                    {analysis.verdict_summary}
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -464,10 +482,40 @@ export default function IdeaAnalysisPage({ language, onProviderUsed }) {
               </ul>
             </div>
 
-            {analysis.assumptions_note && (
-              <div className="rounded-xl border border-[#315C49]/20 bg-white p-3.5 text-xs text-[#1E3529]/80">
-                <strong className="text-[#315C49]">Estimates vs. Verified Facts: </strong>
-                {analysis.assumptions_note}
+            {analysis.operating_expenses_note && (
+              <div className="rounded-xl border border-[#315C49]/15 bg-[#F4FAF6] p-3.5 text-xs text-[#1E3529]">
+                <strong className="text-[#315C49]">Estimated Operating Expenses: </strong>
+                {analysis.operating_expenses_note}
+              </div>
+            )}
+
+            {Array.isArray(analysis.growth_opportunities) && analysis.growth_opportunities.length > 0 && (
+              <div className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] p-4">
+                <h3 className="mb-1.5 text-sm font-semibold text-[#315C49]">
+                  Growth Opportunities
+                </h3>
+                <ul className="space-y-1 text-xs leading-relaxed text-[#1E3529]">
+                  {analysis.growth_opportunities.map((opp, idx) => (
+                    <li key={idx}>• {opp}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {(analysis.assumptions_note || (Array.isArray(analysis.verified_inputs) && analysis.verified_inputs.length > 0)) && (
+              <div className="space-y-1.5 rounded-xl border border-[#315C49]/20 bg-white p-3.5 text-xs text-[#1E3529]/80">
+                {Array.isArray(analysis.verified_inputs) && analysis.verified_inputs.length > 0 && (
+                  <p>
+                    <strong className="text-[#315C49]">Verified Founder Inputs: </strong>
+                    {analysis.verified_inputs.join(' · ')}
+                  </p>
+                )}
+                {analysis.assumptions_note && (
+                  <p>
+                    <strong className="text-[#315C49]">Estimates vs. Verified Facts: </strong>
+                    {analysis.assumptions_note}
+                  </p>
+                )}
               </div>
             )}
 

@@ -53,6 +53,7 @@ import {
 import DailyProfitAnalytics from './DailyProfitAnalytics.jsx';
 import { GOVERNMENT_SCHEMES } from '../ai/aiContent.js';
 import { getFounderWorkspaceCopy, translateKey, translateWithGoogleAPI } from './founderI18n.js';
+import { fetchProactiveInsightsApi, updateInsightStatusApi } from '../ai/aiService.js';
 import ComplianceCentre from './ComplianceCentre.jsx';
 import { FounderSellerHubSection } from '../network/FounderSellerWorkspace.jsx';
 import {
@@ -1677,6 +1678,37 @@ export function FounderOverview() {
   const { business, activeBusiness, activeBusinessLoading, summary, sales, expenses, t } = useFounder();
   const { t: ti } = useTranslation();
   const { currentUser, notifications } = useApp();
+  const navigate = useNavigate();
+  const [insights, setInsights] = useState([]);
+  const [insightsLoading, setInsightsLoading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentUser?.id) return undefined;
+    setInsightsLoading(true);
+    fetchProactiveInsightsApi()
+      .then((res) => {
+        if (active && Array.isArray(res?.insights)) {
+          setInsights(res.insights.slice(0, 4));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setInsightsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUser?.id, activeBusiness?.business_id, sales.length, expenses.length]);
+
+  async function handleInsightStatus(insightKey, status) {
+    setInsights((prev) => prev.filter((item) => item.key !== insightKey));
+    try {
+      await updateInsightStatusApi(insightKey, status, activeBusiness?.business_id || null);
+    } catch {
+      // Non-blocking UI feedback
+    }
+  }
 
   const profileFields = [
     business.name,
@@ -1934,6 +1966,89 @@ export function FounderOverview() {
           );
         })}
       </div>
+
+      {/* Proactive Business Intelligence Insights */}
+      {!insightsLoading && insights.length > 0 && (
+        <section className="bg-white border border-[#DCE4DD] rounded-xl p-5 mb-6">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg bg-[#E8EFE9] text-[#315C49] flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-semibold text-[#24332B]">
+                  Proactive Business Insights
+                </h2>
+                <p className="text-xs text-[#5B6B62]">
+                  Calculated from your live inventory, expenses, profit, compliance, and network records.
+                </p>
+              </div>
+            </div>
+            <Link
+              to="/ai/chat"
+              className="text-xs font-semibold text-[#315C49] hover:underline whitespace-nowrap"
+            >
+              Open AI Co-Founder
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {insights.map((item) => (
+              <div
+                key={item.key}
+                className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
+                  item.severity === 'high'
+                    ? 'border-amber-300 bg-amber-50/50'
+                    : 'border-[#DCE4DD] bg-[#F7F8F5]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#315C49]">
+                      {item.module}
+                    </span>
+                    <span className="text-[10px] text-[#6B7A71]">{item.dataSource}</span>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold text-[#24332B]">{item.title}</p>
+                  <p className="mt-0.5 text-xs text-[#5B6B62] leading-relaxed">{item.message}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {item.actionRoute && (
+                    <Link
+                      to={item.actionRoute}
+                      className="rounded-lg bg-[#315C49] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#254738]"
+                    >
+                      {item.actionLabel || 'Open'}
+                    </Link>
+                  )}
+                  {item.aiPrompt && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/ai/chat', { state: { initialPrompt: item.aiPrompt } })}
+                      className="cursor-pointer rounded-lg border border-[#315C49]/30 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#315C49] hover:bg-[#E8EFE9]"
+                    >
+                      Ask AI
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleInsightStatus(item.key, 'completed')}
+                    className="ml-auto cursor-pointer text-[11px] font-medium text-[#315C49] hover:underline"
+                  >
+                    Done
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleInsightStatus(item.key, 'dismissed')}
+                    className="cursor-pointer text-[11px] font-medium text-[#6B7A71] hover:underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Primary KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
