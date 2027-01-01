@@ -410,15 +410,6 @@ export default function MentorDiscover({
     <div className="space-y-5">
       <SectionHeader
         title="Udhyora Mentor Connect"
-        subtitle={
-          founderDomainLabel
-            ? `Showing mentors classified by business domain (defaulted to ${founderDomainLabel}${
-                founderSecondaryDomains.length
-                  ? ` +${founderSecondaryDomains.length} secondary domain`
-                  : ''
-              }). Browse domain categories below or explore cross-domain advisors.`
-            : 'Browse registered mentors classified by business domain for scaling, branding, finance, logistics, and compliance.'
-        }
         actions={
           <Link
             to="/mentor/bookings"
@@ -540,9 +531,11 @@ export default function MentorDiscover({
               aria-label="Filter by verification status"
               className="w-full px-3 py-2 text-sm bg-[#F7F8F5] border border-[#789783]/35 rounded-md text-[#24332B] focus:outline-none focus:ring-1 focus:ring-[#315C49]"
             >
-              <option value="all">All Eligible (Verified &amp; Pending)</option>
+              <option value="all">Verified Mentors</option>
               <option value="verified">Verified Only</option>
-              <option value="pending">Pending Verification</option>
+              {activeRole === 'admin' && (
+                <option value="pending">Pending Verification</option>
+              )}
             </select>
           </div>
 
@@ -600,7 +593,7 @@ export default function MentorDiscover({
             <span>
               {fetchingMentors ? 'Updating results… · ' : ''}
               Showing <strong className="text-[#24332B]">{filtered.length}</strong> of{' '}
-              {totalMentorCount} registered mentor(s)
+              {totalMentorCount} verified mentor(s)
               {domainFilter !== 'All'
                 ? ` in ${getDomainMeta(domainFilter).label}`
                 : ' across all domains'}

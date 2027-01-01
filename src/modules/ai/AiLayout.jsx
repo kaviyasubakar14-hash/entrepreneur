@@ -204,20 +204,12 @@ export default function AiLayout({
                     <h1 className="text-base font-semibold tracking-tight text-white sm:text-lg">
                       {t('ai.moduleTitle')}
                     </h1>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                        !isLiveReady
-                          ? 'border border-white/30 bg-white/15 text-white'
-                          : 'bg-white text-[#315C49]'
-                      }`}
-                    >
-                      {!isLiveReady ? (
-                        <Info className="h-3 w-3" />
-                      ) : (
+                    {isLiveReady && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#315C49]">
                         <CheckCircle2 className="h-3 w-3" />
-                      )}
-                      {!isLiveReady ? t('ai.demoBadge') : t('ai.liveBadge')}
-                    </span>
+                        {t('ai.liveBadge')}
+                      </span>
+                    )}
                   </div>
                   <p className="truncate text-xs text-white/85">{t('ai.moduleSubtitle')}</p>
                 </div>
@@ -289,35 +281,6 @@ export default function AiLayout({
             })}
           </nav>
         </header>
-
-        {/* Compact Collapsible Setup Notice (only when no API key active) */}
-        {!isLiveReady && (
-          <div className="rounded-xl border border-[#315C49]/20 bg-[#F4FAF6] px-4 py-2.5 text-xs text-[#1E3529]">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 shrink-0 text-[#315C49]" />
-                <span>{t('ai.demoBadge')}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSetupDetails((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#315C49]/25 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#315C49] hover:bg-[#E8F3EC]"
-              >
-                <span>{showSetupDetails ? t('ai.setupHide') : t('ai.setupShow')}</span>
-                {showSetupDetails ? (
-                  <ChevronUp className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown className="h-3.5 w-3.5" />
-                )}
-              </button>
-            </div>
-            {showSetupDetails && (
-              <div className="mt-2.5 border-t border-[#315C49]/15 pt-2.5 text-xs text-[#1E3529]/85 space-y-1">
-                <p>{(UI_COPY[language] || UI_COPY.en).demoBanner}</p>
-              </div>
-            )}
-          </div>
-        )}
 
         {lastProviderInfo?.providerUsed && isLiveReady && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#1E3529]/70">

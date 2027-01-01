@@ -725,16 +725,6 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
             <span>{t('ai.clearAllChats')}</span>
           </button>
         )}
-
-        <div className="rounded-xl border border-[#315C49]/15 bg-white p-2.5 text-[11px] text-[#1E3529]/80">
-          <p className="font-semibold text-[#315C49]">{t('ai.voiceStatusTitle')}</p>
-          <p className="mt-0.5">
-            STT: <span className="font-medium">{t('ai.browserFallback')}</span>
-          </p>
-          <p className="mt-0.5">
-            TTS: <span className="font-medium">{t('ai.browserFallback')}</span>
-          </p>
-        </div>
       </div>
     </div>
   );
@@ -778,9 +768,6 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
               <h2 className="truncate text-sm font-semibold text-[#1E3529] sm:text-base">
                 {activeThread?.messages?.length > 0 ? activeThread.title : t('ai.askTitle')}
               </h2>
-              <p className="truncate text-xs text-[#1E3529]/65">
-                {t('ai.chatSubtitle')}
-              </p>
             </div>
           </div>
 
@@ -1183,30 +1170,6 @@ export default function AiChatPage({ userId = '', language, backendStatus, onPro
                 <span>{t('ai.send')}</span>
               </button>
             </div>
-          </div>
-
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[#1E3529]/70">
-            <div className="flex flex-wrap items-center gap-4">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-                <input
-                  type="checkbox"
-                  checked={autoSendVoice}
-                  onChange={(e) => setAutoSendVoice(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#315C49]"
-                />
-                <span>{t('ai.autoSendVoice')}</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-                <input
-                  type="checkbox"
-                  checked={autoSpeakReply}
-                  onChange={(e) => setAutoSpeakReply(e.target.checked)}
-                  className="h-3.5 w-3.5 accent-[#315C49]"
-                />
-                <span>{t('ai.speakReply')}</span>
-              </label>
-            </div>
-            <span className="hidden sm:inline">{t('ai.composerHint')}</span>
           </div>
         </form>
       </section>
